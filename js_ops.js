@@ -1600,14 +1600,22 @@ prevEl.innerHTML = `Optional receiving translation: <strong>${val} ${escapeCashO
 
 var _lastAuphanLinkConfirmation = '';
 
+function normHubLinkKey(rawName) {
+  return String(rawName || '')
+    .replace(/\s*\[[^\]]+\]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
 function findOtherHubItemLinkedToAuphan(auphanProd, auphanSku, excludeHubName) {
   const pLow = String(auphanProd || '').trim().toLowerCase();
   const sLow = String(auphanSku || '').trim().toLowerCase();
+  const exNorm = normHubLinkKey(excludeHubName);
   if (!pLow && !sLow) return '';
   const keys = Object.keys(auphanItemLinks || {});
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
-    if (k === excludeHubName) continue;
+    if (k === excludeHubName || (exNorm && normHubLinkKey(k) === exNorm)) continue;
     const lnk = auphanItemLinks[k];
     if (!lnk) continue;
     const lp = String(lnk.auphanProduct || '').trim().toLowerCase();
@@ -1617,6 +1625,18 @@ function findOtherHubItemLinkedToAuphan(auphanProd, auphanSku, excludeHubName) {
     }
   }
   return '';
+}
+
+function findCurrentHubLinkObj(hubName) {
+  if (!hubName || !auphanItemLinks) return null;
+  if (auphanItemLinks[hubName]) return auphanItemLinks[hubName];
+  const targetNorm = normHubLinkKey(hubName);
+  if (!targetNorm) return null;
+  const keys = Object.keys(auphanItemLinks);
+  for (let i = 0; i < keys.length; i++) {
+    if (normHubLinkKey(keys[i]) === targetNorm) return auphanItemLinks[keys[i]];
+  }
+  return null;
 }
 
 function confirmAuphanLinkClick(btnEl, hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath) {
@@ -1637,7 +1657,7 @@ const unitSel = document.getElementById('auphan-picker-auphanunit-select');
 const perHub = Math.max(0.01, Number(perInp && perInp.value) || 1);
 const aUnit = (unitSel && unitSel.value) ? unitSel.value : 'unit';
 const pathInfo = getAuphanMenuPathInfo(auphanMenuPath || auphanCategory || '');
-auphanItemLinks[hubName] = {
+const linkRecord = {
 auphanProduct: auphanProd || '',
 auphanProductId: auphanProdId || '',
 auphanSku: auphanSku || '',
@@ -1647,28 +1667,33 @@ parentCategory: pathInfo.parentCategory || '',
 menuPath: pathInfo.menuPath || '',
 isInternalSupply: pathInfo.isInternalSupply,
 auphanPerHub: perHub,
-auphanUnit: aUnit
+auphanUnit: aUnit,
+userConfirmedRatio: true,
+updatedAt: Date.now()
 };
-auphanItemLinks[hubName].userConfirmedRatio = true;
-auphanItemLinks[hubName].updatedAt = Date.now();
-auphanLinkerPickingHubName = null;
+const targetNorm = normHubLinkKey(hubName);
+let storedKeys = 0;
+Object.keys(auphanItemLinks || {}).forEach(k => {
+  if (normHubLinkKey(k) === targetNorm) {
+    auphanItemLinks[k] = Object.assign({}, linkRecord);
+    storedKeys++;
+  }
+});
+if (storedKeys === 0 || !auphanItemLinks[hubName]) {
+  auphanItemLinks[hubName] = Object.assign({}, linkRecord);
+}
 updateAuphanLinkerCountBadge();
 saveSombrerosState(true);
-if (window._auphanSingleItemMode) {
-window._auphanSingleItemMode = false;
-const cm = document.getElementById('custom-modal');
-if (cm) cm.style.display = 'none';
 if (Array.isArray(auphanLastPulledReceiving) && auphanLastPulledReceiving.length > 0) {
-applyAuphanLiveReceivingEntries(auphanLastPulledReceiving, 'Auphan Link Applied', false);
-} else {
-pullReceivingFromAuphanAPI(14, false, { silent: true });
+  applyAuphanLiveReceivingEntries(auphanLastPulledReceiving, 'Auphan Link Applied', false, { silent: true });
 }
 if (typeof renderHistoryView === 'function') renderHistoryView();
+if (!window._auphanSingleItemMode) {
+  auphanLinkerPickingHubName = null;
+  renderAuphanItemLinkerModalContent();
 } else {
-renderAuphanItemLinkerModalContent();
-if (Array.isArray(auphanLastPulledReceiving) && auphanLastPulledReceiving.length > 0) {
-applyAuphanLiveReceivingEntries(auphanLastPulledReceiving, 'Auphan Link Applied', false, { silent: true });
-}
+  window._auphanSingleItemMode = false;
+  renderAuphanItemLinkerModalContent();
 }
 showTopToast({
 title: '✓ Linked to Auphan',
@@ -1835,7 +1860,7 @@ const escPath = String(it.menuPath || it.category || '').replace(/\\/g, '\\\\').
 const pathBadge = buildAuphanMenuPathBadgeHtml(it);
 const thumbHtml = (typeof buildAuphanVisualThumbButtonHtml === 'function') ? buildAuphanVisualThumbButtonHtml(it, false) : '';
 const otherHubOwner = findOtherHubItemLinkedToAuphan(it.product, it.sku, auphanLinkerPickingHubName);
-const curLnkObj = auphanItemLinks && auphanItemLinks[auphanLinkerPickingHubName];
+const curLnkObj = findCurrentHubLinkObj(auphanLinkerPickingHubName);
 const isAlreadyThisLink = Boolean(curLnkObj && ((it.sku && curLnkObj.auphanSku && String(it.sku).toLowerCase() === String(curLnkObj.auphanSku).toLowerCase()) || (it.product && curLnkObj.auphanProduct && String(it.product).toLowerCase() === String(curLnkObj.auphanProduct).toLowerCase())));
 const ownerBadge = otherHubOwner
   ? `<span style="font-size:10px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); padding:1px 7px; border-radius:999px;">Linked to: ${escapeCashOutHtml(otherHubOwner)}</span>`
@@ -1881,7 +1906,7 @@ editorEl.style.display = 'flex';
 editorEl.style.flexDirection = 'column';
 
 if (auphanLinkerPickingHubName) {
-const existingLnk = auphanItemLinks[auphanLinkerPickingHubName];
+const existingLnk = findCurrentHubLinkObj(auphanLinkerPickingHubName);
 const hubUnit = getHubUnitForName(auphanLinkerPickingHubName);
 const sug = getSuggestedAuphanConversion(auphanLinkerPickingHubName, hubUnit);
 const curPerHub = existingLnk ? getLinkAuphanPerHub(existingLnk) : sug.auphanPerHub;

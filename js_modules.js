@@ -8683,6 +8683,7 @@ ${linkPillHtml}
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'supplier', false)" title="Lock quantity &amp; mark Ordered with Supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.52); color:#38BDF8; font-weight:700;">Ordered</button>
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false)" title="Lock quantity &amp; mark Buying Myself" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.52); color:#C084FC; font-weight:700;">Self</button>
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" title="Mark full quantity delivered immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.52); color:var(--green-zone); font-weight:700;">✓ All Delivered</button>
+<button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this item from To Order" style="width:28px; height:28px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">✕</button>
 </div>
 </div>`;
 }).join('');
@@ -8836,7 +8837,6 @@ ${statusActionBtn}
 <span style="width:1px; height:18px; background:var(--card-border); margin:0 2px;"></span>
 <button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" title="Only part of the order arrived — click to enter how many arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.52); color:var(--amber-zone);">Partial / Short</button>
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ All Delivered</button>
-<button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this order item without marking delivered" style="width:28px; height:28px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">✕</button>
 `;
 }
 
@@ -9061,8 +9061,7 @@ const selfBtn = isSelf
 : `<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.5); color:#C084FC;">Self</button>`;
 const shortBtn = `<button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.5); color:var(--amber-zone);">Partial / Short</button>`;
 const delBtn = `<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.58); color:var(--green-zone);">✓ All Delivered</button>`;
-const rmItemBtn = `<button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this item" style="width:26px; height:26px; border-radius:7px; font-size:11.5px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center;">✕</button>`;
-rightBtnsHtml = `${qtyPill}${ordBtn}${selfBtn}${shortBtn}${delBtn}${rmItemBtn}`;
+rightBtnsHtml = `${qtyPill}${ordBtn}${selfBtn}${shortBtn}${delBtn}`;
 }
 
 return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${leftCol}; border-radius:8px; margin-bottom:6px;">
