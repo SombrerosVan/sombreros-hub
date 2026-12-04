@@ -1639,6 +1639,18 @@ function findCurrentHubLinkObj(hubName) {
   return null;
 }
 
+function confirmAuphanLinkByKey(btnEl, candKey) {
+  const reg = window._auphanLinkCandidateRegistry || {};
+  const c = reg[candKey];
+  if (!c) {
+    if (auphanLinkerPickingHubName) {
+      saveAuphanItemLinkSelection(auphanLinkerPickingHubName, '', '', '', '', '', '');
+    }
+    return;
+  }
+  confirmAuphanLinkClick(btnEl, c.hubName, c.auphanProd, c.auphanSku, c.auphanProdId, c.supplier, c.auphanCategory, c.auphanMenuPath);
+}
+
 function confirmAuphanLinkClick(btnEl, hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath) {
   if (btnEl) {
     btnEl.style.background = 'var(--green-zone)';
@@ -1835,6 +1847,15 @@ if (recHits.length > 0) {
 recentMatchBannerHtml = `<div style="padding:8px 10px; background:rgba(16,185,129,0.10); border-bottom:1.5px solid rgba(16,185,129,0.45);">
 <div style="font-size:10px; font-weight:900; color:var(--green-zone); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">✨ Recently Received in Auphan (1-Tap Match)</div>
 ${recHits.slice(0, 4).map(r => {
+const candRecKey = registerLinkCand({
+  hubName: auphanLinkerPickingHubName,
+  auphanProd: r.product || '',
+  auphanSku: r.sku || '',
+  auphanProdId: r.productId || '',
+  supplier: r.supplier || '',
+  auphanCategory: '',
+  auphanMenuPath: ''
+});
 const escP = String(r.product || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const escS = String(r.sku || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const escId = String(r.productId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -1844,13 +1865,28 @@ return `<div style="display:flex; justify-content:space-between; align-items:cen
 <div style="font-size:12.5px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(r.product || '')}</div>
 <div style="font-size:10.5px; color:var(--text-muted);">Received Qty ${escapeCashOutHtml(String(r.qty || ''))} · ${escapeCashOutHtml(r.receiveDate || '')}${r.sku ? ' · SKU ' + escapeCashOutHtml(r.sku) : ''}</div>
 </div>
-<button type="button" onclick="confirmAuphanLinkClick(this, '${escHub}', '${escP}', '${escS}', '${escId}', '${escSup}', '', '')" style="padding:6px 12px; border-radius:7px; background:var(--green-zone); border:none; color:#0F172A; font-size:11.5px; font-weight:900; cursor:pointer; flex-shrink:0;">Link Now ✓</button>
+<button type="button" data-auphan-cand="${candRecKey}" onclick="confirmAuphanLinkByKey(this, this.getAttribute('data-auphan-cand'))" style="padding:6px 12px; border-radius:7px; background:var(--green-zone); border:none; color:#0F172A; font-size:11.5px; font-weight:900; cursor:pointer; flex-shrink:0;">Link Now ✓</button>
 </div>`;
 }).join('')}
 </div>`;
 }
 }
+window._auphanLinkCandidateRegistry = window._auphanLinkCandidateRegistry || {};
+const registerLinkCand = (candObj) => {
+  const ck = 'lkc_' + Math.random().toString(36).slice(2, 10);
+  window._auphanLinkCandidateRegistry[ck] = candObj;
+  return ck;
+};
 listBox.innerHTML = recentMatchBannerHtml + displayList.map(it => {
+const candKey = registerLinkCand({
+  hubName: auphanLinkerPickingHubName,
+  auphanProd: it.product || '',
+  auphanSku: it.sku || '',
+  auphanProdId: it.productId || '',
+  supplier: it.supplier || '',
+  auphanCategory: it.category || '',
+  auphanMenuPath: it.menuPath || it.category || ''
+});
 const escP = String(it.product || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const escS = String(it.sku || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const escId = String(it.productId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -1881,7 +1917,7 @@ ${ownerBadge}
 ${it.sku ? 'SKU: <strong style="color:var(--text-secondary);">' + escapeCashOutHtml(it.sku) + '</strong>' : 'No SKU'}${it.supplier ? ' · Supplier: ' + escapeCashOutHtml(it.supplier) : ''}
 </div>
 </div>
-<button type="button" onclick="confirmAuphanLinkClick(this, '${escHub}', '${escP}', '${escS}', '${escId}', '${escSup}', '${escCat}', '${escPath}')" style="${btnStyle}">
+<button type="button" data-auphan-cand="${candKey}" onclick="confirmAuphanLinkByKey(this, this.getAttribute('data-auphan-cand'))" style="${btnStyle}">
 ${isAlreadyThisLink ? '✓ Linked' : 'Link'}
 </button>
 </div>
