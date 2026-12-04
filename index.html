@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sombreros Kitchen & Operations Hub</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sombreros">
+  <meta name="application-name" content="Sombreros">
+  <meta name="theme-color" content="#0B0E14">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23FF5A5F%22/%3E%3Crect%20x%3D%2234%22%20y%3D%2234%22%20width%3D%22444%22%20height%3D%22444%22%20rx%3D%2288%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-opacity%3D%220.22%22%20stroke-width%3D%226%22/%3E%3Ctext%20x%3D%22256%22%20y%3D%22242%22%20text-anchor%3D%22middle%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20Segoe%20UI%2C%20Roboto%2C%20Helvetica%2C%20Arial%2C%20sans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2266%22%20letter-spacing%3D%224%22%3ESOMBREROS%3C/text%3E%3Crect%20x%3D%2286%22%20y%3D%22272%22%20width%3D%22340%22%20height%3D%2246%22%20rx%3D%2210%22%20fill%3D%22%23FFFFFF%22/%3E%3Ctext%20x%3D%22256%22%20y%3D%22302%22%20text-anchor%3D%22middle%22%20fill%3D%22%23FF5A5F%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20Segoe%20UI%2C%20Roboto%2C%20Helvetica%2C%20Arial%2C%20sans-serif%22%20font-weight%3D%22800%22%20font-size%3D%2222%22%20letter-spacing%3D%222.5%22%3EOPERATIONS%20HUB%3C/text%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23FF5A5F%22/%3E%3Crect%20x%3D%2234%22%20y%3D%2234%22%20width%3D%22444%22%20height%3D%22444%22%20rx%3D%2288%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-opacity%3D%220.22%22%20stroke-width%3D%226%22/%3E%3Ctext%20x%3D%22256%22%20y%3D%22242%22%20text-anchor%3D%22middle%22%20fill%3D%22%23FFFFFF%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20Segoe%20UI%2C%20Roboto%2C%20Helvetica%2C%20Arial%2C%20sans-serif%22%20font-weight%3D%22900%22%20font-size%3D%2266%22%20letter-spacing%3D%224%22%3ESOMBREROS%3C/text%3E%3Crect%20x%3D%2286%22%20y%3D%22272%22%20width%3D%22340%22%20height%3D%2246%22%20rx%3D%2210%22%20fill%3D%22%23FFFFFF%22/%3E%3Ctext%20x%3D%22256%22%20y%3D%22302%22%20text-anchor%3D%22middle%22%20fill%3D%22%23FF5A5F%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20Segoe%20UI%2C%20Roboto%2C%20Helvetica%2C%20Arial%2C%20sans-serif%22%20font-weight%3D%22800%22%20font-size%3D%2222%22%20letter-spacing%3D%222.5%22%3EOPERATIONS%20HUB%3C/text%3E%3C/svg%3E">
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- SheetJS CDN for Bookkeeping Excel (.xlsx) Export -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <!-- Tesseract.js OCR CDN for Automatic Receipt Scanning -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+
+    <meta name="theme-color" content="#0B1220">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json?v=182">
+  <link rel="stylesheet" href="styles.css?v=182">
+</head>
+<body class="tips-enabled">
+<div id="training-viewport-frame" class="training-viewport-frame">
+<button type="button" class="training-viewport-pill" onclick="toggleTrainingPracticeMode(false)" title="Tap to exit Training Mode">
+<span>● TRAINING MODE</span>
+<span style="opacity:0.75;">| EXIT ✕</span>
+</button>
+</div>
+<div id="top-toast-container" class="top-toast-container"></div>
+<button type="button" id="notif-pull-tab" class="notif-pull-tab" onclick="toggleNotificationShade(true)" title="Pull or tap for notifications">
+<span class="notif-pull-pill"></span>
+<span id="notif-pull-count" style="display:none; font-size:10px; font-weight:900; color:var(--red-zone);">0</span>
+</button>
+<div id="notif-shade-overlay" class="notif-shade-overlay" onclick="if (event.target === this) toggleNotificationShade(false);">
+<div id="notif-shade-panel" class="notif-shade-panel">
+<div class="notif-shade-header">
+<div style="display:flex; align-items:center; gap:8px;">
+<span style="font-size:14px; font-weight:800; color:var(--text-main);">Notifications</span>
+<span id="notif-shade-unread-pill" style="display:none; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(239,68,68,0.16); color:var(--red-zone); border:1px solid rgba(239,68,68,0.4);">0 new</span>
+</div>
+<div style="display:flex; align-items:center; gap:6px;">
+<button type="button" onclick="markAllAdminNotificationsRead()" class="co-subtle-toggle-btn" style="font-size:10.5px; padding:4px 8px;">Mark Read</button>
+<button type="button" onclick="clearAllAdminNotifications()" class="co-subtle-toggle-btn" style="font-size:10.5px; padding:4px 8px;">Clear All</button>
+<button type="button" onclick="toggleNotificationShade(false)" class="notif-item-dismiss" aria-label="Hide notifications">✕</button>
+</div>
+</div>
+<div id="notif-shade-list" class="notif-shade-list"></div>
+<div class="notif-shade-footer-handle" onclick="toggleNotificationShade(false)" title="Tap to hide">
+<span class="notif-pull-pill" style="width:44px;"></span>
+</div>
+</div>
+</div>
+<div id="pin-login-overlay" class="pin-overlay">
+<div class="pin-card">
+<div class="logo-text" style="font-size: 32px; letter-spacing: 2.5px;">SOMBREROS</div>
+<div class="logo-sub" style="font-size: 11px; font-weight: 800; letter-spacing: 1.4px; margin-top: 5px; margin-bottom: 12px;">Mexican Products & Taqueria</div>
+<p id="pin-status-msg" style="font-size: 12.5px; color: var(--text-muted);">Enter your personal 4-digit POS PIN</p>
+<div id="device-pairing-panel" style="display:none; text-align:left; background:var(--bg-dark); border:1.5px solid var(--brand-teal); border-radius:14px; padding:14px; margin:10px 0 8px 0;">
+<div style="font-size:12.5px; font-weight:900; color:var(--brand-teal); margin-bottom:4px;">🔐 One-Time Store Device Setup</div>
+<p style="font-size:11px; color:var(--text-muted); line-height:1.4; margin-bottom:10px;">
+Pair this phone or tablet once with Sombreros Hub. Get these from management (or tap their 1-tap Pairing Link).
+</p>
+<label style="display:block; font-size:10.5px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Apps Script Web App URL (/exec)</label>
+<input type="url" id="pair-webapp-url-input" class="notes-box" style="min-height:36px; margin-bottom:8px; padding:7px 9px; font-size:12px;" placeholder="https://script.google.com/macros/s/.../exec">
+<label style="display:block; font-size:10.5px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Private Store Setup Key</label>
+<input type="password" id="pair-setup-key-input" class="notes-box" style="min-height:36px; margin-bottom:8px; padding:7px 9px; font-size:13px; letter-spacing:1px;" placeholder="SMBR-XXXX-XXXX-XXXX" onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitDevicePairingForm(); }">
+<div id="pair-status-msg" style="font-size:11px; font-weight:700; min-height:16px; margin-bottom:8px; color:var(--amber-zone);"></div>
+<div style="display:flex; gap:6px;">
+<button type="button" id="pair-submit-btn" onclick="submitDevicePairingForm()" class="btn btn-green" style="flex:1; padding:11px; font-size:12.5px; border-radius:10px;">Connect Store Device ✓</button>
+<button type="button" id="pair-cancel-btn" onclick="closeDevicePairingPanelToKeypad()" style="display:none; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-muted); padding:0 12px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer;">Back</button>
+</div>
+</div>
+<div id="pin-keypad-wrap">
+<div id="pin-cloud-sync-pill" style="display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-size:10.5px; font-weight:700; color:#38BDF8; background:rgba(56,189,248,0.10); border:1px solid rgba(56,189,248,0.35); padding:3px 10px; border-radius:999px;">
+☁ Syncing staff PINs…
+</div>
+<div class="pin-dots">
+<div class="pin-dot" id="pindot-0"></div>
+<div class="pin-dot" id="pindot-1"></div>
+<div class="pin-dot" id="pindot-2"></div>
+<div class="pin-dot" id="pindot-3"></div>
+</div>
+<div class="pin-keypad">
+<button type="button" class="pin-key" onclick="pressPinDigit('1')">1</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('2')">2</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('3')">3</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('4')">4</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('5')">5</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('6')">6</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('7')">7</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('8')">8</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('9')">9</button>
+<button type="button" class="pin-key" style="font-size: 13px; color: var(--text-muted);" onclick="clearPinBuffer()">CLR</button>
+<button type="button" class="pin-key" onclick="pressPinDigit('0')">0</button>
+<button type="button" class="pin-key" style="font-size: 16px; color: var(--text-secondary);" onclick="backspacePinDigit()" aria-label="Backspace">⌫</button>
+</div>
+<div id="pin-authenticated-actions" style="display:none; gap:8px; margin-bottom:12px;">
+<button type="button" id="pin-stay-btn" onclick="closePinLoginOverlay()" style="flex:1; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); padding:9px 10px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer;">Cancel</button>
+<button type="button" onclick="lockSombrerosApp()" style="background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:var(--red-zone); padding:9px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">🔒 Lock</button>
+</div>
+<div style="font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--card-border); padding-top: 10px; display:flex; flex-direction:column; gap:6px; align-items:center;">
+<span>Forgot your PIN? Ask Patricia or Benedict to reset it in Settings.</span>
+<div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px; margin-top:2px;">
+<span id="pin-session-policy-lbl" style="font-size:10.5px; color:var(--text-muted);">🔐 12-hour shift login</span>
+<button type="button" onclick="openDevicePairingPanel()" style="background:none; border:none; color:var(--brand-teal); font-size:10.5px; font-weight:700; cursor:pointer; text-decoration:underline;">⚙ Device Setup</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="nav-bar" id="main-nav">
+<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+<button class="hamburger" onclick="toggleMenu()">☰</button>
+<button type="button" id="header-home-btn" class="topbar-home-btn is-home" onclick="switchView('home')" data-tip="Jump straight back to your Home Dashboard" title="Home Dashboard">
+<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+<span>Home</span>
+</button>
+<button type="button" id="header-settings-btn" class="topbar-home-btn" style="padding:0 9px; color:var(--text-secondary); border-color:var(--card-border);" onclick="switchView('settings')" data-tip="Jump straight to App Settings" title="App Settings">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+</button>
+</div>
+<div class="main-nav-controls">
+<button type="button" id="header-notif-btn" class="notif-bell-btn" onclick="toggleNotificationShade()" data-tip="Open Notification Center (same alerts sent to ntfy)" title="Notifications">
+<svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+<span id="header-notif-badge" class="notif-bell-badge">0</span>
+</button>
+<button type="button" id="header-training-btn" class="header-training-active-btn" onclick="toggleTrainingPracticeMode()" data-tip="Toggle Training Mode: practice freely without saving or submitting anything to the back end" style="background: var(--card-bg); border: 1.5px solid rgba(255,255,255,0.65); color: var(--text-main); padding: 5px 9px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
+Training
+</button>
+<button type="button" id="header-lang-btn" onclick="toggleLanguage()" data-tip="Instantly translate all menus, items, and checklists between English and Español" style="background: var(--card-bg); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer; letter-spacing: 0.5px;" title="Switch Language / Cambiar Idioma">
+EN|ES
+</button>
+<button type="button" class="active-user-pill" id="header-user-pill" onclick="openPinLoginOverlay()" data-tip="Tap to enter your 4-digit POS PIN and switch to your personal role dashboard" title="Tap to switch staff user">
+<span class="user-dot-indicator" id="header-user-dot" style="background: #F59E0B;"></span>
+<span id="header-user-name">Oscar</span>
+</button>
+</div>
+</div>
+<div class="side-menu" id="sideMenu">
+<div class="menu-header">
+<div>
+<h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver</div>
+</div>
+<button class="close-menu" onclick="toggleMenu()">✕</button>
+</div>
+<div id="menu-role-banner" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; background: var(--bg-layer-2); color: var(--text-secondary); border: 1px solid var(--card-border);">
+Role: Kitchen & Management (Full Access)
+</div>
+<button type="button" class="menu-item active" id="nav-home" onclick="switchView('home'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+<span data-i18n="nav_home">Home Dashboard</span>
+</button>
+<div class="role-kitchen-only">
+<div class="menu-divider"></div>
+<div class="menu-section-label" data-i18n="sec_boh">Kitchen & Back of House</div>
+<button type="button" class="menu-item" id="nav-count" onclick="startNewSession(); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/></svg>
+<span data-i18n="nav_count">Daily Inventory Count</span>
+</button>
+<button type="button" class="menu-item" id="nav-order" onclick="goToManualOrder(); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 1.9-1.4L22 7H6"/></svg>
+<span data-i18n="nav_order">Kitchen Order Form</span>
+</button>
+<button type="button" class="menu-item" id="nav-boh-single" onclick="switchView('boh-single'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg>
+<span data-i18n="nav_boh_single">BOH Containers Count & Order</span>
+</button>
+<button type="button" class="menu-item" id="nav-recipes" onclick="switchView('recipes'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>
+<span data-i18n="nav_recipes">House Recipes</span>
+</button>
+</div>
+<div class="role-cashier-only">
+<div class="menu-divider"></div>
+<div class="menu-section-label" data-i18n="sec_foh">Front of House / Cashier</div>
+<button type="button" class="menu-item" id="nav-foh-veggies" onclick="switchView('foh-veggies'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 1.9-1.4L22 7H6"/></svg>
+<span data-i18n="nav_foh_veggies">Cashier Veggie Order</span>
+</button>
+<button type="button" class="menu-item" id="nav-foh-single" onclick="switchView('foh-single'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg>
+<span data-i18n="nav_foh_single">FOH Store Supplies Count & Order</span>
+</button>
+<button type="button" class="menu-item" id="nav-cashout" onclick="switchView('cashout'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/></svg>
+<span data-i18n="nav_cashout">End-of-Day Cash-Out</span>
+</button>
+<button type="button" class="menu-item" id="nav-expiration" onclick="switchView('expiration'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/><path d="M18.5 5.5l2-2"/></svg>
+<span data-i18n="nav_expiration">Expiration Control</span>
+</button>
+</div>
+<div class="menu-divider"></div>
+<div class="menu-section-label" data-i18n="sec_team">Team & Operations</div>
+<button type="button" class="menu-item" id="nav-training" onclick="switchView('training'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>
+<span data-i18n="nav_training">Shift Checklists</span>
+</button>
+<button type="button" class="menu-item" id="nav-feedback" onclick="switchView('feedback'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+<span data-i18n="nav_feedback">Team Feedback & Bottlenecks</span>
+</button>
+<button type="button" class="menu-item" id="nav-schedule" onclick="switchView('schedule'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+<span data-i18n="nav_schedule">Staff Schedule</span>
+</button>
+<button type="button" class="menu-item" id="nav-timesheets" onclick="switchView('timesheets'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/><path d="M9 2h6"/></svg>
+<span data-i18n="nav_timesheets">Timesheets &amp; Hours</span>
+</button>
+<button type="button" class="menu-item" id="nav-checklist-history" onclick="switchView('checklist-history'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+<span data-i18n="nav_checklist_history">Checklist History & Audit</span>
+</button>
+<button type="button" class="menu-item role-kitchen-only" id="nav-stock-trends" onclick="switchView('stock-trends'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+<span data-i18n="nav_stock_trends">Stock Trends &amp; History</span>
+</button>
+<button type="button" class="menu-item" id="nav-catering" onclick="switchView('catering'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M3 18h18"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 7V5"/><path d="M9 5h6"/><path d="M2 21h20"/></svg>
+<span data-i18n="nav_catering">Catering &amp; Quotes</span>
+</button>
+<button type="button" class="menu-item" id="nav-history" onclick="switchView('history'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+<span data-i18n="nav_history">Order & Count History</span>
+</button>
+<div class="menu-divider"></div>
+<button type="button" class="menu-item role-kitchen-only" id="nav-auphan-linker" onclick="closeMenuDrawer(); openAuphanItemLinkerModal('all');">
+<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+<span>Auphan POS Linker</span>
+</button>
+<button type="button" class="menu-item role-kitchen-only" id="nav-audit-vault" onclick="switchView('audit-vault'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+<span>Permanent Input Log</span>
+</button>
+<button type="button" class="menu-item" id="nav-settings" onclick="switchView('settings'); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+<span data-i18n="nav_settings">App Settings</span>
+</button>
+
+<div class="menu-divider"></div>
+<div class="menu-section-label">Quick Tools</div>
+<button type="button" id="menu-bottom-training-btn" class="menu-item" onclick="openFocusedVideoGuide(null); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+<span data-i18n="nav_video_guides">Video Training Guides</span>
+</button>
+<button type="button" id="menu-bottom-tips-btn" class="menu-item" onclick="toggleUserTips();" style="justify-content: space-between;">
+<span style="display:flex; align-items:center; gap:11px;">
+<svg id="menu-tips-icon" viewBox="0 0 24 24" style="color:#38BDF8; fill:rgba(56,189,248,0.22);"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+<span>Help Tips</span>
+</span>
+<span id="menu-tips-pill" style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(56,189,248,0.18); border:1px solid #38BDF8; color:#38BDF8;">ON</span>
+</button>
+<div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--card-border); display:flex; flex-direction:column; gap:6px;">
+<button type="button" id="menu-bottom-sync-btn" onclick="pullSombrerosStateFromCloud(true);" style="width:100%; display:flex; align-items:center; justify-content:center; gap:8px; background:rgba(16,185,129,0.14); border:1px solid var(--green-zone); color:var(--green-zone); padding:9px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
+<span id="menu-bottom-sync-label">☁ Synced</span>
+</button>
+<button type="button" onclick="closeMenuDrawer(); lockSombrerosApp();" style="width:100%; display:flex; align-items:center; justify-content:center; gap:6px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); color:var(--red-zone); padding:8px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
+🔒 Lock Screen / Sign Out
+</button>
+</div>
+</div>
+<aside class="studio-rail" id="studio-rail">
+<button type="button" class="studio-rail-close-btn" onclick="toggleStudioRail()" title="Close Menu">✕</button>
+<button type="button" class="rail-nav-btn active" id="rail-home" onclick="switchView('home')" title="Dashboard">
+<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+<span data-i18n="rail_dashboard">Dashboard</span>
+</button>
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-count" onclick="startNewSession()" title="Daily Inventory Count">
+<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/></svg>
+<span data-i18n="rail_count">Daily Count</span>
+</button>
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-order" onclick="goToManualOrder()" title="Kitchen Order Form">
+<svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 1.9-1.4L22 7H6"/></svg>
+<span data-i18n="rail_purchase">Purchase</span>
+</button>
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-boh-single" onclick="switchView('boh-single')" title="BOH Containers Count & Order">
+<svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg>
+<span data-i18n="rail_containers">Containers</span>
+</button>
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-recipes" onclick="switchView('recipes')" title="House Recipes (Chef & Admin)">
+<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>
+<span data-i18n="rail_recipes">Recipes</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-timesheets" onclick="switchView('timesheets')" title="Timesheets &amp; Payroll">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/><path d="M9 2h6"/></svg>
+<span data-i18n="rail_timesheets">Hours</span>
+</button>
+<button type="button" class="rail-nav-btn role-cashier-only" id="rail-foh-veggies" onclick="switchView('foh-veggies')" title="Cashier Veggie Order">
+<svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 1.9-1.4L22 7H6"/></svg>
+<span data-i18n="rail_veggies">Veggies</span>
+</button>
+<button type="button" class="rail-nav-btn role-cashier-only" id="rail-foh-single" onclick="switchView('foh-single')" title="FOH Store Supplies Count & Order">
+<svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg>
+<span data-i18n="rail_supplies">Supplies</span>
+</button>
+<button type="button" class="rail-nav-btn role-cashier-only" id="rail-cashout" onclick="switchView('cashout')" title="End-of-Day Cash-Out">
+<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/></svg>
+<span data-i18n="rail_cashout">Cash-Out</span>
+</button>
+<button type="button" class="rail-nav-btn role-cashier-only" id="rail-expiration" onclick="switchView('expiration')" title="Expiration Control (Caducidades)">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+<span data-i18n="rail_expiration">Expiry</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-training" onclick="switchView('training')" title="Shift Checklists">
+<svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>
+<span data-i18n="rail_checklists">Checklists</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-video-guides" onclick="openFocusedVideoGuide(null)" title="Video Training Guides">
+<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+<span>Videos</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-checklist-history" onclick="switchView('checklist-history')" title="Checklist History & Audit">
+<svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+<span data-i18n="rail_chk_history">Chk Log</span>
+</button>
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-stock-trends" onclick="switchView('stock-trends')" title="Stock Trends &amp; History">
+<svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+<span data-i18n="rail_stock_trends">Trends</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-catering" onclick="switchView('catering')" title="Catering &amp; Quotes">
+<svg viewBox="0 0 24 24"><path d="M3 18h18"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 7V5"/><path d="M9 5h6"/><path d="M2 21h20"/></svg>
+<span>Catering</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-history" onclick="switchView('history')" title="Orders Log">
+<svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+<span data-i18n="rail_orders">Orders Log</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-schedule" onclick="switchView('schedule')" title="Staff Schedule">
+<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+<span data-i18n="rail_schedule">Schedule</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-feedback" onclick="switchView('feedback')" title="Team Feedback & Ideas">
+<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+<span data-i18n="rail_feedback">Team Ideas</span>
+</button>
+<div style="margin-top: auto; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; border-top: 1px solid var(--card-border);">
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-auphan-linker" onclick="openAuphanItemLinkerModal('all')" title="Auphan POS Item Linker">
+<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+<span>POS Linker</span>
+</button>
+<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-audit-vault" onclick="switchView('audit-vault')" title="Permanent Input Log &amp; Backups">
+<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+<span>DB Log</span>
+</button>
+<button type="button" class="rail-nav-btn" id="rail-settings" onclick="switchView('settings')" title="App Settings">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+<span data-i18n="rail_settings">Settings</span>
+</button>
+</div>
+</aside>
+<main class="studio-workspace" id="studio-workspace">
+<div class="studio-topbar">
+<div class="studio-topbar-left">
+<button type="button" id="studio-rail-toggle-btn" class="studio-rail-toggle-btn" onclick="toggleStudioRail()" title="Open / Close Left Icon Menu">
+☰
+</button>
+<button type="button" id="studio-home-btn" class="topbar-home-btn is-home" onclick="switchView('home')" data-tip="Jump straight back to your Home Dashboard" title="Home Dashboard">
+<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+<span>Home</span>
+</button>
+<button type="button" id="studio-settings-btn" class="topbar-home-btn" style="padding:0 9px; color:var(--text-secondary); border-color:var(--card-border);" onclick="switchView('settings')" data-tip="Jump straight to App Settings" title="App Settings">
+<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+</button>
+</div>
+<div class="studio-topbar-controls">
+<button type="button" id="studio-notif-btn" class="notif-bell-btn" onclick="toggleNotificationShade()" data-tip="Open Notification Center (same alerts sent to ntfy)" title="Notifications">
+<svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+<span id="studio-notif-badge" class="notif-bell-badge">0</span>
+</button>
+<button type="button" id="studio-training-btn" class="studio-ctrl-pill" onclick="toggleTrainingPracticeMode()" data-tip="Toggle Training Mode: practice freely without saving or submitting anything to the back end" style="border: 1.5px solid rgba(255,255,255,0.65); color: var(--text-main);">
+Training
+</button>
+<button type="button" id="studio-lang-btn" class="studio-ctrl-pill" onclick="toggleLanguage()" data-tip="Instantly translate all menus, items, and checklists between English and Español" style="color: #2563EB;">
+EN|ES
+</button>
+<button type="button" class="active-user-pill studio-user-pill-right" id="studio-user-pill" onclick="openPinLoginOverlay()" data-tip="Tap to enter your 4-digit POS PIN and switch to your personal role dashboard">
+<span class="user-dot-indicator" id="studio-user-dot" style="background: #F59E0B;"></span>
+<span id="studio-user-name">Oscar</span>
+</button>
+</div>
+</div>
+<div class="studio-page-title-row">
+<h1 class="studio-page-title" id="studio-main-heading">Kitchen & Store Dashboard</h1>
+<span style="color: var(--text-muted); font-size: 15px; cursor: pointer;" onclick="switchView('settings')" title="Customize">✎</span>
+</div>
+<div id="view-home" class="view active">
+<div class="studio-kpi-grid role-kitchen-only" id="home-studio-kpis">
+<div class="studio-kpi-card" onclick="openLowPrepAlertsModal()" style="cursor: pointer;" data-tip="Click to inspect all stews, beans & rice currently at or below their Par Target">
+<div class="studio-kpi-icon-circle" style="color: var(--amber-zone);">
+<svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+</div>
+<div>
+<div class="studio-kpi-label" id="kpi-home-2-lbl">Low Prep Alerts</div>
+<div class="studio-kpi-value" id="kpi-home-2-val" style="color: var(--amber-zone);">4 Items</div>
+</div>
+</div>
+<div class="studio-kpi-card" onclick="openQuickCookingPickerModal()" style="cursor: pointer;" data-tip="Mark or view proteins, beans, rice & tamales currently being cooked">
+<div class="studio-kpi-icon-circle" style="color: #38BDF8;">
+<svg viewBox="0 0 24 24"><path d="M12 2c1 3 4 4 4 8a4 4 0 1 1-8 0c0-2 1-4 2-5 0 1.5 1 2.5 2 2.5 0-2-1-4 0-5.5z"/><path d="M5 19h14"/><path d="M7 15h10"/></svg>
+</div>
+<div>
+<div class="studio-kpi-label" id="kpi-home-3-lbl">Currently Cooking</div>
+<div class="studio-kpi-value" id="kpi-home-3-val" style="color: #38BDF8;">None Active</div>
+</div>
+</div>
+</div>
+<div class="home-splash" style="align-items: flex-start; text-align: left;">
+<div id="admin-ask-gemini-home-box" style="display:none; width:100%;"></div>
+<div id="admin-today-shift-bar" style="display:none; width:100%; background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--brand-teal); border-radius:12px; padding:10px 14px; margin-bottom:14px;"></div>
+<div id="home-upcoming-catering-strip" style="display:none; width:100%; margin-bottom:14px;"></div>
+<!-- Activity pills moved to Order History & Notifications to keep kitchen top bar clean -->
+<div class="role-kitchen-only" style="width: 100%; display: flex; flex-direction: column; align-items: center;">
+<div id="chef-home-timesheet-card" style="width: 100%; max-width: 600px; margin-bottom: 12px;"></div>
+<div class="home-btn-group">
+<button class="home-pill-btn primary" onclick="startNewSession()" data-tip="Log daily liter levels for all 7 Proteins, 2 Beans, and Rice to auto-calculate prep & order needs">
+<span data-i18n="btn_start_daily_count">Start Daily Count</span>
+</button>
+<button class="home-pill-btn classic-only-low-btn" onclick="openLowPrepAlertsModal()" data-tip="Tap to view all kitchen items currently at or below Par Target" style="border-color: var(--amber-zone); color: var(--amber-zone);">
+<span id="classic-low-prep-btn-label">Low Prep Alerts (4 Items)</span>
+</button>
+</div>
+<div class="levels-widget">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+<span style="font-size: 12px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase; letter-spacing: 0.8px;" data-i18n="home_live_stew_status">Live Kitchen Production Status (Proteins | Beans | Rice | Tamales)</span>
+<div style="display:flex; align-items:center; gap:8px;">
+<span id="home-levels-timestamp" style="font-size: 11px; color: var(--text-muted);">Loaded Live Defaults</span>
+<button type="button" onclick="switchView('stock-trends')" style="background:var(--bg-layer-2); border:1px solid var(--brand-teal); color:var(--brand-teal); padding:3px 9px; border-radius:7px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">History &amp; Trends ➔</button>
+</div>
+</div>
+<div id="home-cooking-status-strip" style="margin-bottom: 10px;"></div>
+<div style="font-size: 10.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 2px 0 6px 2px;" id="chart-sub-liters">
+Cooked Proteins, Beans & Rice (0 – 10 L) · Tap any bar for item history
+</div>
+<div class="chart-container" style="height: 365px; max-height: 390px; margin-bottom: 12px;">
+<canvas id="inventoryChart"></canvas>
+</div>
+<div style="font-size: 10.5px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase; letter-spacing: 0.06em; margin: 8px 0 6px 2px;" id="chart-sub-tamales">
+Steamed Tamales (0 – 20 pcs)
+</div>
+<div class="chart-container" style="height: 118px; max-height: 130px; margin-bottom: 16px; padding-top: 8px;">
+<canvas id="tamalesChart"></canvas>
+</div>
+<div class="levels-grid" id="home-levels-grid"></div>
+</div>
+<div id="chef-home-checklist-card" style="width: 100%; max-width: 600px; margin-top: 14px;"></div>
+</div>
+<div class="role-cashier-only" style="width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+<div id="cashier-home-checklist-card" style="width: 100%; max-width: 640px;"></div>
+<div id="cashier-home-monthly-stock-card" style="width: 100%; max-width: 640px; display: none;"></div>
+<div id="cashier-home-cashout-card" style="width: 100%; max-width: 640px;"></div>
+<div id="cashier-home-veggie-card" style="width: 100%; max-width: 640px;"></div>
+<div id="cashier-home-grocery-order-card" style="width: 100%; max-width: 640px;"></div>
+<div id="cashier-home-expiration-card" style="width: 100%; max-width: 640px;"></div>
+<div id="cashier-home-schedule-card" style="width: 100%; max-width: 640px;"></div>
+</div>
+</div>
+</div>
+<div id="view-count" class="view">
+<div class="session-tracker-container" id="session-history"></div>
+<div class="delivery-info-bar">
+<span><strong>Meats Delivery:</strong> Mon – Sat</span>
+<span><strong>Veggies & Kitchen Goods:</strong> Mon – Fri</span>
+<span><strong>Containers & Supplies:</strong> Tue & Fri</span>
+</div>
+<div class="section-title" data-i18n="count_meats_header">Count Prepared Proteins, Beans, Rice & Tamales</div>
+<div id="proteins-container"></div>
+<div style="background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px 14px; margin-top: 10px;">
+<div onclick="const el = document.getElementById('sauces-ref-list'); el.style.display = el.style.display === 'none' ? 'grid' : 'none';" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;">
+<span style="font-size: 12px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase;" data-i18n="sauces_ref_title">House Production Sauces Reference (Tap to View)</span>
+<span style="font-size: 11px; color: var(--text-muted);" data-i18n="sauces_ref_sub">View Only • Not Counted</span>
+</div>
+<div id="sauces-ref-list" style="display: none; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--card-border);">
+<div style="background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; font-size: 12px;"><strong>Salsa Verde Cruda</strong><br><span style="font-size:10px; color:var(--text-muted);">Tomatillo, Avocado, Serrano, Cilantro</span></div>
+<div style="background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; font-size: 12px;"><strong>Salsa Verde Clásica / Enchiladas</strong><br><span style="font-size:10px; color:var(--text-muted);">Simmered Tomatillo, Onion, Serrano</span></div>
+<div style="background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; font-size: 12px;"><strong>Salsa Roja Picosa</strong><br><span style="font-size:10px; color:var(--text-muted);">Charred Tomato, Jalapeño, Peeled Garlic</span></div>
+<div style="background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; font-size: 12px;"><strong>Salsa Roja Clásica</strong><br><span style="font-size:10px; color:var(--text-muted);">Grilled Tomato, White Onion, Jalapeño</span></div>
+<div style="background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; font-size: 12px;"><strong>Salsa Mole (Enchiladas)</strong><br><span style="font-size:10px; color:var(--text-muted);">House Mole Sauce for Enchiladas</span></div>
+<div style="background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; font-size: 12px;"><strong>Consomé de Birria</strong><br><span style="font-size:10px; color:var(--text-muted);">Braised Beef Chili Broth</span></div>
+</div>
+</div>
+<div style="height: 80px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="switchView('home')">Cancel</button>
+<button class="btn btn-primary" onclick="generateOrder()">Analyze Needs ➔</button>
+</div>
+</div>
+<div id="view-order" class="view">
+<div class="delivery-info-bar">
+<span><strong>Meats Delivery:</strong> Monday – Saturday</span>
+<span><strong>Veggies & Pantry:</strong> Monday – Friday</span>
+<span><strong>Containers:</strong> Tuesday & Friday</span>
+</div>
+<div class="section-title">Auto-Generated Meats & Dry Production Goods</div>
+<div id="auto-meat-list"></div>
+<div class="foh-dock-card" id="quick-add-meats-card" style="margin-top: 12px; border-left: 3.5px solid var(--brand-red);">
+<button type="button" class="foh-dock-header" style="padding: 10px 13px;" onclick="toggleQuickAddMeatsDrawer()">
+<div class="foh-dock-left">
+<div style="min-width:0;">
+<div class="foh-dock-title" style="font-size: 13px;">
+<span>+ Quick Add Meats (Beef / Pork / Chicken)</span>
+</div>
+<div class="foh-dock-sub" style="font-size: 11px;">Tap to manually add extra meats even if not low yet (Mon–Sat delivery)</div>
+</div>
+</div>
+<div class="foh-dock-right">
+<span class="foh-dock-chevron"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</div>
+</button>
+<div id="quick-add-meats-body" class="foh-dock-body" style="display: none; padding-top: 10px;">
+<div class="icon-grid" id="kitchen-meats-icon-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 2px;">
+<div class="icon-btn" id="btn-meat-beef" data-hub-item="Beef - 1 Pack [Trimpac - Mon-Fri]" data-kitchen-sec="meats" onclick="addQuickMeatWithAnim('Beef - 1 Pack [Trimpac - Mon-Fri]', 5, 'kg', this)">
+<span class="icon-emoji">🥩</span><span class="icon-label">Beef Outside Flats<span class="order-qty-sub">+5 kg</span></span>
+<span class="btn-counter" id="counter-meat-beef" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-meat-pork" data-hub-item="Pork - 1 Pack [Trimpac - Mon-Fri]" data-kitchen-sec="meats" onclick="addQuickMeatWithAnim('Pork - 1 Pack [Trimpac - Mon-Fri]', 5, 'kg', this)">
+<span class="icon-emoji">🐖</span><span class="icon-label">Pork Shoulder BNL<span class="order-qty-sub">+5 kg</span></span>
+<span class="btn-counter" id="counter-meat-pork" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-meat-chicken" data-hub-item="Chicken - Kilos [Other - Mon-Fri]" data-kitchen-sec="meats" onclick="addQuickMeatWithAnim('Chicken - Kilos [Other - Mon-Fri]', 5, 'kg', this)">
+<span class="icon-emoji">🍗</span><span class="icon-label">Chicken Fillet<span class="order-qty-sub">+5 kg</span></span>
+<span class="btn-counter" id="counter-meat-chicken" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+</div>
+</div>
+</div>
+<div class="section-title" style="margin-top: 22px;">Auto-Generated Veggies & Produce</div>
+<div id="auto-veggie-list"></div>
+<div class="separator-line"></div>
+<div class="section-title">Sombreros Signature Salsa Bundles (Quick Add Produce)</div>
+<div class="quick-select-grid">
+<button class="qs-btn" id="btn-verde_cruda" onclick="addBundle('verde_cruda', this)">
+<span class="qs-title">Verde Cruda <span class="btn-counter" id="counter-verde_cruda"></span></span>
+<span class="qs-desc">1 Case Tomatillo (35lb), 1 Case Avocado, 2 kg Serrano, 5 Bunches Cilantro</span>
+</button>
+<button class="qs-btn" id="btn-roja_picosa" onclick="addBundle('roja_picosa', this)">
+<span class="qs-title">Roja Picosa <span class="btn-counter" id="counter-roja_picosa"></span></span>
+<span class="qs-desc">1 Case Roma Tomato (25lb), 2 kg Jalapeño, 1 Bag Peeled Garlic</span>
+</button>
+<button class="qs-btn" id="btn-verde_classica" onclick="addBundle('verde_classica', this)">
+<span class="qs-title">Verde Classica <span class="btn-counter" id="counter-verde_classica"></span></span>
+<span class="qs-desc">1 Case Tomatillo (35lb), 2 kg Serrano, 5 Bunches Cilantro</span>
+</button>
+<button class="qs-btn" id="btn-salsa_roja" onclick="addBundle('salsa_roja', this)">
+<span class="qs-title">Salsa Roja <span class="btn-counter" id="counter-salsa_roja"></span></span>
+<span class="qs-desc">1 Case Roma Tomato (25lb), 1 Sack White Onion (50lb), 2 kg Jalapeño</span>
+</button>
+</div>
+<div class="section-title" style="margin-top: 22px;">Kitchen Vegetables (Delivery Mon–Fri • Qty per Tap Shown)</div>
+<div class="icon-grid" id="kitchen-veggies-icon-grid">
+<div class="icon-btn" id="btn-single-onion" data-hub-item="White Onion - 50lbs [Freshpoint]" onclick="addSingleExtraWithAnim('White Onion - 50lbs [Freshpoint]', 'Sacks (50lb)', this)">
+<span class="icon-emoji">🧅</span><span class="icon-label">White Onion<span class="order-qty-sub">+1 Sack (50lb)</span></span>
+<span class="btn-counter" id="counter-single-onion" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-redonion" data-hub-item="Red Onion - 5lbs [Freshpoint]" onclick="addSingleExtraWithAnim('Red Onion - 5lbs [Freshpoint]', 'Bags (5lb)', this)">
+<span class="icon-emoji">🟣</span><span class="icon-label">Red Onion<span class="order-qty-sub">+1 Bag (5lb)</span></span>
+<span class="btn-counter" id="counter-single-redonion" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-tomato" data-hub-item="Roma Tomato - 25lbs [Freshpoint]" onclick="addSingleExtraWithAnim('Roma Tomato - 25lbs [Freshpoint]', 'Cases (25lb)', this)">
+<span class="icon-emoji">🍅</span><span class="icon-label">Roma Tomato<span class="order-qty-sub">+1 Case (25lb)</span></span>
+<span class="btn-counter" id="counter-single-tomato" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-tomatillo" data-hub-item="Peeled Tomatillo - 35lbs [Freshpoint]" onclick="addSingleExtraWithAnim('Peeled Tomatillo - 35lbs [Freshpoint]', 'Cases (35lb)', this)">
+<span class="icon-emoji">🍏</span><span class="icon-label">Peeled Tomatillo<span class="order-qty-sub">+1 Case (35lb)</span></span>
+<span class="btn-counter" id="counter-single-tomatillo" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-cilantro" data-hub-item="Cilantro - Bunch [Freshpoint]" onclick="addSingleExtraWithAnim('Cilantro - Bunch [Freshpoint]', 'Bunches', this)">
+<span class="icon-emoji">🌿</span><span class="icon-label">Cilantro<span class="order-qty-sub">+1 Bunch</span></span>
+<span class="btn-counter" id="counter-single-cilantro" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-limes" data-hub-item="Limes" onclick="addSingleExtraWithAnim('Limes', 'kg', this)">
+<span class="icon-emoji">🍋‍🟩</span><span class="icon-label">Limes<span class="order-qty-sub">+1 kg</span></span>
+<span class="btn-counter" id="counter-single-limes" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-jalapeno" data-hub-item="Jalapeño" onclick="addSingleExtraWithAnim('Jalapeño', 'kg', this)">
+<span class="icon-emoji">🌶️</span><span class="icon-label">Jalapeño<span class="order-qty-sub">+1 kg</span></span>
+<span class="btn-counter" id="counter-single-jalapeno" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-serrano" data-hub-item="Serrano" onclick="addSingleExtraWithAnim('Serrano', 'kg', this)">
+<span class="icon-emoji">🫑</span><span class="icon-label">Serrano<span class="order-qty-sub">+1 kg</span></span>
+<span class="btn-counter" id="counter-single-serrano" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-poblano" data-hub-item="Poblano Pepper - 5lbs [Freshpoint]" onclick="addSingleExtraWithAnim('Poblano Pepper - 5lbs [Freshpoint]', '5 lb', this)">
+<span class="icon-emoji">🫑</span><span class="icon-label">Poblano Pepper<span class="order-qty-sub">+5 lb</span></span>
+<span class="btn-counter" id="counter-single-poblano" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-bananaleaves" data-hub-item="Banana Leaves [Freshpoint]" onclick="addSingleExtraWithAnim('Banana Leaves [Freshpoint]', 'Packs', this)">
+<span class="icon-emoji">🍃</span><span class="icon-label">Banana Leaves<span class="order-qty-sub">+1 Pack</span></span>
+<span class="btn-counter" id="counter-single-bananaleaves" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+</div>
+<div class="section-title" style="margin-top: 22px;">Kitchen Supplies & Dry Goods (Qty / Weight per Tap Shown)</div>
+<div class="icon-grid" id="kitchen-supplies-icon-grid">
+<div class="icon-btn" id="btn-single-garlic" data-hub-item="Peeled Garlic Bags [Supermarket - Persia Foods]" onclick="addSingleExtraWithAnim('Peeled Garlic Bags [Supermarket - Persia Foods]', 'Bags', this)">
+<span class="icon-emoji">🧄</span><span class="icon-label">Peeled Garlic<span class="order-qty-sub">+1 Bag</span></span>
+<span class="btn-counter" id="counter-single-garlic" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-salt" data-hub-item="Table Salt [Supermarket - Persia Foods / Sunrise]" onclick="addSingleExtraWithAnim('Table Salt [Supermarket - Persia Foods / Sunrise]', 'Bags/Boxes', this)">
+<span class="icon-emoji">🧂</span><span class="icon-label">Table Salt<span class="order-qty-sub">+1 Bag/Box</span></span>
+<span class="btn-counter" id="counter-single-salt" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-bakingpowder" data-hub-item="Baking Powder [Other]" onclick="addSingleExtraWithAnim('Baking Powder [Other]', 'Containers', this)">
+<span class="icon-emoji">🧁</span><span class="icon-label">Baking Powder<span class="order-qty-sub">+1 Container</span></span>
+<span class="btn-counter" id="counter-single-bakingpowder" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-knorr" data-hub-item="Knorr 1 Large Bottle [Molienda - Mon ONLY]" onclick="addSingleExtraWithAnim('Knorr 1 Large Bottle [Molienda - Mon ONLY]', 'Bottles', this)">
+<span class="icon-emoji">🍲</span><span class="icon-label">Knorr Seasoning<span class="order-qty-sub">+1 Large Bottle</span></span>
+<span class="btn-counter" id="counter-single-knorr" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-beans" data-hub-item="Pinto Bean 25lbs [Don Chendo]" onclick="addSingleExtraWithAnim('Pinto Bean 25lbs [Don Chendo]', 'Sacks (25lb)', this)">
+<span class="icon-emoji">🫘</span><span class="icon-label">Pinto Bean<span class="order-qty-sub">+1 Sack (25lb)</span></span>
+<span class="btn-counter" id="counter-single-beans" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-rice" data-hub-item="Parboiled Rice 25lbs [Don Chendo]" onclick="addSingleExtraWithAnim('Parboiled Rice 25lbs [Don Chendo]', 'Sacks (25lb)', this)">
+<span class="icon-emoji">🍚</span><span class="icon-label">Parboiled Rice<span class="order-qty-sub">+1 Sack (25lb)</span></span>
+<span class="btn-counter" id="counter-single-rice" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-delfuerte" data-hub-item="Del Fuerte Pure Tomate Case 24 [Horizonte - Tue ONLY]" onclick="addSingleExtraWithAnim('Del Fuerte Pure Tomate Case 24 [Horizonte - Tue ONLY]', 'Cases (24)', this)">
+<span class="icon-emoji">🥫</span><span class="icon-label">Del Fuerte Tomate<span class="order-qty-sub">+1 Case (24)</span></span>
+<span class="btn-counter" id="counter-single-delfuerte" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-chips" data-hub-item="Chilaquiles Chips 7kg [Santa Rosa]" onclick="addSingleExtraWithAnim('Chilaquiles Chips 7kg [Santa Rosa]', 'Boxes (7kg)', this)">
+<span class="icon-emoji">🔺</span><span class="icon-label">Chilaquiles Chips<span class="order-qty-sub">+1 Box (7kg)</span></span>
+<span class="btn-counter" id="counter-single-chips" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-oil" data-hub-item="Aceite / Cooking Oil [Sunrise]" onclick="addSingleExtraWithAnim('Aceite / Cooking Oil [Sunrise]', 'Jugs', this)">
+<span class="icon-emoji">🛢️</span><span class="icon-label">Cooking Oil<span class="order-qty-sub">+1 Jug</span></span>
+<span class="btn-counter" id="counter-single-oil" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-mushrooms" data-hub-item="Mushrooms 500g [Other]" onclick="addSingleExtraWithAnim('Mushrooms 500g [Other]', 'Packs (500g)', this)">
+<span class="icon-emoji">🍄</span><span class="icon-label">Mushrooms<span class="order-qty-sub">+1 Pack (500g)</span></span>
+<span class="btn-counter" id="counter-single-mushrooms" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-sourcream" data-hub-item="Sour Cream [Other]" onclick="addSingleExtraWithAnim('Sour Cream [Other]', 'Tubs', this)">
+<span class="icon-emoji">🥣</span><span class="icon-label">Sour Cream<span class="order-qty-sub">+1 Tub</span></span>
+<span class="btn-counter" id="counter-single-sourcream" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-corn" data-hub-item="Frozen Corn [Other]" onclick="addSingleExtraWithAnim('Frozen Corn [Other]', 'Bags', this)">
+<span class="icon-emoji">🌽</span><span class="icon-label">Frozen Corn<span class="order-qty-sub">+1 Bag</span></span>
+<span class="btn-counter" id="counter-single-corn" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-taquera" data-hub-item="Tortilla Taquera (Min 7) [Store Restock]" onclick="addSingleExtraWithAnim('Tortilla Taquera (Min 7) [Store Restock]', 'Packs', this)">
+<span class="icon-emoji">🫓</span><span class="icon-label">Tortilla Taquera<span class="order-qty-sub">+1 Pack (Min 7)</span></span>
+<span class="btn-counter" id="counter-single-taquera" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-enchilada-tort" data-hub-item="Tortilla Enchiladas 90ct (Min 1) [Store Restock]" onclick="addSingleExtraWithAnim('Tortilla Enchiladas 90ct (Min 1) [Store Restock]', 'Packs (90ct)', this)">
+<span class="icon-emoji">🌮</span><span class="icon-label">Tortilla Enchiladas<span class="order-qty-sub">+1 Pack (90ct)</span></span>
+<span class="btn-counter" id="counter-single-enchilada-tort" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-mole" data-hub-item="Mole Paste (Min 2) [Store Restock]" onclick="addSingleExtraWithAnim('Mole Paste (Min 2) [Store Restock]', 'Tubs', this)">
+<span class="icon-emoji">🟤</span><span class="icon-label">Mole Paste<span class="order-qty-sub">+1 Tub (Min 2)</span></span>
+<span class="btn-counter" id="counter-single-mole" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-single-chiles-secos" data-hub-item="Dried Chiles: Ancho / Guajillo / Pasilla (2lbs ea)" onclick="addSingleExtraWithAnim('Dried Chiles: Ancho / Guajillo / Pasilla (2lbs ea)', 'Bags (2lb)', this)">
+<span class="icon-emoji">🌶️</span><span class="icon-label">Ancho/Guajillo/Pasilla<span class="order-qty-sub">+1 Bag (2lb)</span></span>
+<span class="btn-counter" id="counter-single-chiles-secos" style="position:absolute; top:-5px; right:-5px;"></span>
+</div>
+<div class="icon-btn" id="btn-kitchen-add-extra" onclick="promptCustomExtra()">
+<span class="icon-emoji" style="color: var(--brand-red);">➕</span><span class="icon-label" style="font-weight:bold; color:var(--brand-red);">Add Extra...<span class="order-qty-sub">Custom Qty</span></span>
+</div>
+</div>
+<div id="manual-veggie-list"></div>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="switchView('count')">Back</button>
+<button class="btn btn-primary" onclick="compileFinalList()">Review Order ➔</button>
+</div>
+</div>
+<div id="view-review" class="view">
+<div class="section-title">Consolidated Kitchen Order</div>
+<p style="color:var(--text-muted); font-size: 13px; margin-bottom: 16px;">Combines auto-calculated prep needs & manual extras. Automatically routes each item to the right distributor in the back-end on submit.</p>
+<div id="final-consolidation-list"></div>
+<div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid #38BDF8; border-radius:12px; padding:12px 14px; margin-top:16px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+<div>
+<div style="font-size:13px; font-weight:800; color:var(--text-main);">Local Buy / Self Pickup</div>
+<div style="font-size:11px; color:var(--text-muted);">Turn on if you are buying these items yourself at a local store instead of waiting on a supplier order.</div>
+</div>
+<label class="toggle-switch">
+<input type="checkbox" id="review-local-buy-toggle">
+<span class="slider"></span>
+</label>
+</div>
+<div class="section-title" style="margin-top: 18px;">Additional Supplier Notes & Delivery Day</div>
+<textarea id="kitchen-order-notes" class="notes-box" placeholder="e.g., 'Meat delivery requested for tomorrow (Mon–Sat window). Extra ripe avocados.'"></textarea>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="switchView('order')">Back</button>
+<button class="btn btn-green" onclick="submitFinalOrder()">Confirm & Send ✓</button>
+</div>
+</div>
+<div id="view-foh-veggies" class="view">
+<div style="margin-bottom: 14px;">
+<h2 style="font-size: 20px; font-weight: 900; color: var(--brand-teal);">CASHIER VEGGIE & FRIDGE ORDER</h2>
+<p style="font-size: 12px; color: var(--text-muted);">Tap produce or retail fridge items running low in Front of House. Items already ordered today are flagged in amber.</p>
+</div>
+<div class="icon-grid" id="grid-foh-veggies"></div>
+<div class="section-title">Cashier Order List</div>
+<div id="list-foh-veggies"></div>
+<div class="section-title" style="margin-top: 18px;">Cashier Notes</div>
+<textarea id="notes-foh-veggies" class="notes-box" placeholder="Optional note (e.g. 'Out of retail cilantro bunches in front cooler')"></textarea>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="switchView('home')">Cancel</button>
+<button class="btn btn-primary" onclick="submitDepartmentOrder('foh-veggies', 'FOH Cashier Veggie Order')">Submit Veggie Order ✓</button>
+</div>
+</div>
+<div id="view-foh-single" class="view">
+<div style="margin-bottom: 12px;">
+<h2 style="font-size: 20px; font-weight: 900; color: var(--text-main);">FOH SINGLE-USE COUNT & ORDER</h2>
+<p style="font-size: 12px; color: var(--text-muted);">Check Mon/Thu • Deliveries Tue & Fri. Reconcile shelf stock or send manual override.</p>
+</div>
+<div class="mode-switcher-bar">
+<button type="button" id="tab-count-foh-single" class="mode-switch-btn active-count" onclick="setSingleUseMode('foh-single', 'count')" data-tip="Count physical shelf stock. Items below Par automatically queue a restock request.">
+Stock Count
+</button>
+<button type="button" id="tab-order-foh-single" class="mode-switch-btn" onclick="setSingleUseMode('foh-single', 'order')" data-tip="Request an emergency supply order without doing a full shelf count">
+Manual Override Order
+</button>
+</div>
+<div id="panel-count-foh-single">
+<div id="audit-list-foh-single"></div>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="switchView('home')">Cancel</button>
+<button class="btn btn-primary" onclick="analyzeSingleUseCount('foh-single')">Analyze Needs ➔</button>
+</div>
+</div>
+<div id="panel-order-foh-single" style="display: none;">
+<div class="icon-grid" id="grid-foh-single"></div>
+<div class="section-title">Manual Override List</div>
+<div id="list-foh-single"></div>
+<textarea id="notes-foh-single" class="notes-box" placeholder="Reason for POS override (deliveries Tue & Fri)..."></textarea>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="setSingleUseMode('foh-single', 'count')">Back to Count</button>
+<button class="btn btn-primary" onclick="submitDepartmentOrder('foh-single', 'FOH Single-Use Override Order')">Send Override Order ✓</button>
+</div>
+</div>
+</div>
+<div id="view-boh-single" class="view">
+<div style="margin-bottom: 12px;">
+<h2 style="font-size: 20px; font-weight: 900; color: var(--text-main);">BOH SINGLE-USE COUNT & ORDER</h2>
+<p style="font-size: 12px; color: var(--text-muted);">Check Mon/Thu • Deliveries Tue & Fri. Kitchen containers, clamshells, deli tubs & jars.</p>
+</div>
+<div class="mode-switcher-bar">
+<button type="button" id="tab-count-boh-single" class="mode-switch-btn active-count" onclick="setSingleUseMode('boh-single', 'count')" data-tip="Count kitchen containers & packaging. Items below Par automatically queue a restock request.">
+Stock Count
+</button>
+<button type="button" id="tab-order-boh-single" class="mode-switch-btn" onclick="setSingleUseMode('boh-single', 'order')" data-tip="Request an emergency kitchen container order without doing a full count">
+Manual Override Order
+</button>
+</div>
+<div id="panel-count-boh-single">
+<div id="audit-list-boh-single"></div>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="switchView('home')">Cancel</button>
+<button class="btn btn-primary" onclick="analyzeSingleUseCount('boh-single')">Analyze Needs ➔</button>
+</div>
+</div>
+<div id="panel-order-boh-single" style="display: none;">
+<div class="icon-grid" id="grid-boh-single"></div>
+<div class="section-title">Manual Override List</div>
+<div id="list-boh-single"></div>
+<textarea id="notes-boh-single" class="notes-box" placeholder="Reason for POS override (deliveries Tue & Fri)..."></textarea>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="setSingleUseMode('boh-single', 'count')">Back to Count</button>
+<button class="btn btn-primary" onclick="submitDepartmentOrder('boh-single', 'BOH Single-Use Override Order')">Send Override Order ✓</button>
+</div>
+</div>
+</div>
+<div id="view-single-use-review" class="view">
+<h2 id="su-review-header" style="font-size: 19px; font-weight: 900; color: var(--brand-teal); margin-bottom: 4px;">Single-Use Count & Restock Review</h2>
+<p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">Items counted at or below par are queued below (Deliveries Tue & Fri).</p>
+<div class="section-title">Auto-Recommended Restock Order</div>
+<div id="su-review-order-list"></div>
+<div class="section-title" style="margin-top: 20px;">Add Any Extra Supplies to Order</div>
+<div class="icon-grid" id="su-review-extra-grid"></div>
+<div class="section-title" style="margin-top: 18px;">Physical Stock Count Snapshot (POS Sync)</div>
+<div id="su-review-snapshot-box" style="background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px; margin-bottom: 16px;"></div>
+<textarea id="su-review-notes" class="notes-box" placeholder="Optional audit or delivery notes..."></textarea>
+<div style="height: 100px;"></div>
+<div class="action-container">
+<button class="btn btn-secondary" onclick="backFromSingleUseReview()">Back</button>
+<button class="btn btn-green" onclick="submitSingleUseCountAndOrder()">Send Order & Sync Count ✓</button>
+</div>
+</div>
+<div id="view-splash" class="view">
+<div class="splash-container">
+<div class="splash-check">✓</div>
+<div class="logo-text" style="font-size: 32px; margin-bottom: 6px;">SOMBREROS</div>
+<div class="logo-sub" style="font-size: 12px; margin-bottom: 20px;">Mexican Products & Taqueria</div>
+<p id="splash-confirm-msg" style="color: var(--text-muted); margin-bottom: 16px; font-size: 14px;">Logged & Submitted Successfully.</p>
+<div id="splash-distributor-drafts" style="width: 100%; max-width: 380px; margin-bottom: 16px; display: none; text-align: left;">
+<div style="background: var(--card-bg); border: 1px solid var(--brand-teal); border-left: 4px solid var(--brand-teal); border-radius: 14px; padding: 14px;">
+<div id="splash-silent-draft-title" style="font-size: 12px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">
+Auto-Saved to Management Gmail Drafts
+</div>
+<p id="splash-silent-draft-desc" style="font-size: 12px; color: var(--text-muted); line-height: 1.45; margin-bottom: 10px;">
+Your request has been automatically split by distributor (Butcher Mon–Sat, Produce — FreshPoint, FE Containers) and saved as ready-to-send drafts in Management's <strong>info@sombreros</strong> Gmail account.
+</p>
+<div id="splash-distributor-cards" style="display: flex; flex-direction: column; gap: 6px;"></div>
+</div>
+</div>
+<div id="splash-whatsapp-box" style="width: 100%; max-width: 380px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; margin-bottom: 20px; text-align: left; display: none;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+<span style="font-size: 10px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase;">Combined WhatsApp / SMS Summary</span>
+<span id="splash-copy-feedback" style="font-size: 10px; font-weight: 800; color: var(--green-zone); display: none;">Copied! ✓</span>
+</div>
+<pre id="splash-whatsapp-preview" style="font-size: 11px; color: var(--text-main); white-space: pre-wrap; font-family: monospace; background: var(--bg-dark); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--card-border); max-height: 120px; overflow-y: auto; margin-bottom: 10px;"></pre>
+<button type="button" onclick="copyLastOrderToClipboard()" style="width: 100%; background: var(--bg-layer-2); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 800; text-transform: uppercase; cursor: pointer;">
+Copy Order Text for WhatsApp
+</button>
+</div>
+<div class="home-btn-group" style="width: 100%; max-width: 320px; margin: 0 auto;">
+<button class="home-pill-btn primary" onclick="switchView('home')">
+<span id="splash-stay-user-label">Return to Home</span>
+</button>
+<button class="home-pill-btn" onclick="switchView('home'); openPinLoginOverlay();" style="border-color: var(--brand-teal); color: var(--brand-teal);">
+<span data-i18n="btn_switch_staff_pin">Switch Staff PIN (Shared Tablet)</span>
+</button>
+</div>
+</div>
+</div>
+<div id="view-training" class="view">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+<div>
+<h2 style="font-size: 20px; font-weight: 900; color: var(--brand-red);" data-i18n="training_header">SHIFT TO-DO LISTS & CHECKLISTS</h2>
+<p style="font-size: 12px; color: var(--text-muted);" data-i18n="training_sub">Weekly & Daily Kitchen Checklists and Morning, Midday, Evening & Weekly Cashier Checklists.</p>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+<button type="button" onclick="switchView('checklist-history')" style="background:rgba(16,185,129,0.12); border:1px solid var(--green-zone); color:var(--green-zone); padding:6px 12px; border-radius:12px; cursor:pointer; font-weight:800; font-size:12px;">History &amp; Audit ➔</button>
+<button type="button" onclick="openFocusedVideoGuideForCurrentTab()" style="background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); padding:6px 12px; border-radius:12px; cursor:pointer; font-weight:700; font-size:12px;">Video Guide ➔</button>
+<button onclick="promptAddTrainingVideo()" style="background:var(--bg-layer-2); border:1px solid var(--brand-teal); color:var(--brand-teal); padding:6px 12px; border-radius:12px; cursor:pointer; font-weight:bold; font-size:12px;" data-i18n="btn_add_video">+ Add Checklist</button>
+</div>
+</div>
+<div id="manager-daily-requests-box" class="history-card" style="padding: 16px; margin-bottom: 16px; border: 1px solid oklch(52% 0.12 22 / 45%); border-left: 4px solid var(--brand-red);"></div>
+<div style="background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 10px 12px; margin-bottom: 16px;">
+<div class="role-kitchen-only" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+<span style="font-size: 10px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase; letter-spacing: 0.8px; margin-right: 4px;" data-i18n="lbl_kitchen_checklists">Kitchen:</span>
+<button class="training-filter-btn active" onclick="filterTrainingCategory('all', this)" data-i18n="tab_all_kitchen">All Kitchen Checklists</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('kitchen_weekly', this)" data-i18n="tab_kitchen_weekly">Kitchen Weekly</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('kitchen_daily', this)" data-i18n="tab_kitchen_daily">Kitchen Daily</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('logs', this)" data-i18n="tab_logs">Submitted Logs</button>
+</div>
+<div class="role-cashier-only" style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+<span style="font-size: 10px; font-weight: 800; color: var(--amber-zone); text-transform: uppercase; letter-spacing: 0.8px; margin-right: 4px;" data-i18n="lbl_cashier_checklists">Cashier:</span>
+<button class="training-filter-btn active" onclick="filterTrainingCategory('all', this)" data-i18n="tab_all_caja">All Cashier Checklists</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('caja_morning', this)" data-i18n="tab_caja_morning">Cashier Morning</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('caja_midday', this)" data-i18n="tab_caja_midday">Cashier Midday & Handover</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('caja_evening', this)" data-i18n="tab_caja_evening">Cashier Evening</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('caja_weekly', this)" data-i18n="tab_caja_weekly">Cashier Weekly Cleaning</button>
+<button class="training-filter-btn" onclick="filterTrainingCategory('logs', this)" data-i18n="tab_logs">Submitted Logs</button>
+</div>
+</div>
+<div id="training-cards-grid"></div>
+<div id="training-submissions-section" style="margin-top: 24px;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+<div class="section-title" style="margin: 0;" data-i18n="submitted_checklists_log">Submitted Shift Checklists Log</div>
+<span id="submission-total-count" style="font-size: 11px; color: var(--text-muted); font-weight: bold;">0 Submissions Today</span>
+</div>
+<div id="training-submissions-log"></div>
+</div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-video-guides" class="view">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+<div>
+<h2 style="font-size: 20px; font-weight: 900; color: var(--brand-red);" data-i18n="video_guides_header">VIDEO TRAINING GUIDES</h2>
+<p style="font-size: 12px; color: var(--text-muted);" data-i18n="video_guides_sub">Step-by-step training videos and chapter timestamps for kitchen and cashier procedures.</p>
+</div>
+<div style="display: flex; gap: 8px;">
+<button type="button" onclick="switchView('training')" style="background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); padding:6px 12px; border-radius:12px; cursor:pointer; font-weight:700; font-size:12px;">‹ Back to Checklists</button>
+<button type="button" onclick="promptAddTrainingVideo()" style="background:var(--bg-layer-2); border:1px solid var(--brand-teal); color:var(--brand-teal); padding:6px 12px; border-radius:12px; cursor:pointer; font-weight:bold; font-size:12px;">+ Add Video Guide</button>
+</div>
+</div>
+<div id="video-guides-cards-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-feedback" class="view" style="width: 100%; max-width: 100%;">
+<div style="margin-bottom: 14px;">
+<h2 style="font-size: 20px; font-weight: 900; color: var(--brand-red);" data-i18n="feedback_header">TEAM FEEDBACK & BOTTLENECKS</h2>
+<p style="font-size: 12px; color: var(--text-muted);" data-i18n="feedback_sub">Share recurring issues that slow you down or ideas to improve the kitchen & store. Vote on teammates' suggestions so we fix the biggest bottlenecks first!</p>
+</div>
+<div id="feedback-admin-requests-full-card" class="history-card" style="width: 100%; max-width: 100%; padding: 16px; margin-bottom: 18px; border-left: 4px solid var(--brand-red);"></div>
+<div class="history-card" style="width: 100%; max-width: 100%; padding: 16px; margin-bottom: 20px; border-left: 4px solid var(--brand-teal);">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+<span style="font-size: 12px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase;" data-i18n="feedback_add_title">Post a Bottleneck or Improvement Idea</span>
+<span id="feedback-posting-as" style="font-size: 11px; font-weight: 700; color: var(--text-main);"></span>
+</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;" id="feedback-cat-pills">
+<button type="button" class="training-filter-btn active" onclick="selectFeedbackCategory('slowdown', this)" style="font-size: 11px; padding: 6px 12px;" data-i18n="fb_cat_slowdown">Slows Us Down</button>
+<button type="button" class="training-filter-btn" onclick="selectFeedbackCategory('equipment', this)" style="font-size: 11px; padding: 6px 12px;" data-i18n="fb_cat_equipment">Equipment</button>
+<button type="button" class="training-filter-btn" onclick="selectFeedbackCategory('supplies', this)" style="font-size: 11px; padding: 6px 12px;" data-i18n="fb_cat_supplies">Supplies / Prep</button>
+<button type="button" class="training-filter-btn" onclick="selectFeedbackCategory('idea', this)" style="font-size: 11px; padding: 6px 12px;" data-i18n="fb_cat_idea">Workflow Idea</button>
+</div>
+<textarea id="feedback-input-text" class="notes-box" style="min-height: 70px; margin-bottom: 10px;" placeholder="Describe what slows you down or could work better (e.g., 'Need a second ladle for Birria consomé during lunch rush')..."></textarea>
+<button type="button" onclick="submitTeamFeedbackItem()" class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 13px;" data-i18n="btn_post_feedback">
+Post Suggestion & Add My Vote ▲
+</button>
+</div>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+<div class="section-title" style="margin: 0;" data-i18n="feedback_list_title">Ranked by Team Votes (Tap ▲ to Vote)</div>
+<span id="feedback-count-badge" style="font-size: 11px; color: var(--text-muted); font-weight: 700;"></span>
+</div>
+<div id="feedback-items-container"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-cashout" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+<div>
+<h2 id="co-view-heading" style="font-size:20px; font-weight:900; color:var(--brand-red);">END-OF-DAY CASH-OUT</h2>
+<p id="co-view-sub" style="font-size:12px; color:var(--text-muted);">1. Pull Net Cash Excl. Foreign $ into envelope • 2. Count $300 float • 3. Submit.</p>
+</div>
+<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+<span style="font-size:11px; font-weight:800; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:5px 10px; border-radius:999px; color:var(--text-main);" id="co-today-date-pill"></span>
+<button type="button" id="co-hdr-excel-btn" onclick="exportCashOutBookkeepingExcel('month', cashOutLedgerMonth || getLocalDateKey().slice(0,7))" style="display:none; background:rgba(16,185,129,0.16); border:1px solid var(--green-zone); color:var(--green-zone); padding:6px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer;">
+⬇ Excel for Books (.xlsx)
+</button>
+<button type="button" id="co-open-folder-btn" onclick="openCashOutReceiptsFolder()" style="background:var(--bg-layer-2); border:1px solid var(--brand-teal); color:var(--brand-teal); padding:6px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer;">
+📁 Receipts Folder ↗
+</button>
+</div>
+</div>
+<div id="co-admin-tab-bar" class="mode-switcher-bar" style="display:none; margin-bottom:14px;">
+<button type="button" id="co-tab-reconcile" class="mode-switch-btn active-count" onclick="setCashOutActiveTab('reconcile')">
+★ Admin Reconciliation &amp; Safe
+</button>
+<button type="button" id="co-tab-form" class="mode-switch-btn" onclick="setCashOutActiveTab('form')">
+Cashier Cash-Out Form
+</button>
+</div>
+<div id="co-panel-form-parking">
+<div id="co-panel-form">
+<div class="co-step-card" id="co-card-1-take" style="border-left:4px solid var(--green-zone);">
+<div class="co-compact-row">
+<div style="min-width:0;">
+<div class="co-step-badge" style="margin-bottom:2px;">
+<span class="co-step-num" style="background:var(--green-zone);">1</span>
+<span id="co-step1-lbl">Net Cash Excl. Foreign $ (Take Out)</span>
+</div>
+<div id="co-card1-mini-sub" style="font-size:11px; color:var(--text-muted); padding-left:29px;">
+From Auphan Cash Out Report (Non Cash Tips already deducted)
+</div>
+</div>
+<div style="display:flex; align-items:center; gap:8px; margin-left:auto;">
+<span id="co-val-target-take" style="font-size:23px; font-weight:900; color:var(--green-zone); font-variant-numeric:tabular-nums;">—</span>
+<button type="button" id="co-card1-expand-btn" class="co-subtle-toggle-btn" onclick="toggleCard1Details()">
+Details ▾
+</button>
+</div>
+</div>
+<div id="co-card1-details-drawer" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--card-border);">
+<div class="co-mini-strip" style="justify-content:space-between; align-items:center;">
+<div style="display:flex; flex-wrap:wrap; gap:6px 12px;">
+<span>Cash: <strong id="co-disp-pos-grosscash" style="color:var(--text-main);">—</strong></span>
+<span>Non Cash Tips: <strong id="co-disp-pos-tips" style="color:var(--amber-zone);">($0.00)</strong></span>
+<span>Net Cash Excl. Foreign $: <strong id="co-disp-pos-cash" style="color:var(--green-zone);">—</strong></span>
+<span id="co-disp-po-wrap" style="display:none;">− Supply Paid-Outs: <strong id="co-disp-po-val" style="color:var(--amber-zone);">$0.00</strong></span>
+</div>
+<div style="display:flex; gap:5px; align-items:center;">
+<span id="co-auphan-pill" style="font-size:10px; font-weight:800; color:#38BDF8;">☁ Auphan</span>
+<button type="button" onclick="fetchAuphanEodSummaryForCashOut(true)" title="Sync Auphan Cash Out Report" style="background:var(--bg-layer-2); border:1px solid var(--card-border); color:#38BDF8; padding:3px 7px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer;">↻</button>
+<button type="button" id="co-manual-edit-pos-btn" onclick="toggleManualPosEditMode()" style="background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-muted); padding:3px 7px; border-radius:7px; font-size:10.5px; font-weight:700; cursor:pointer;">✎ Manual</button>
+</div>
+</div>
+<div id="co-pos-manual-drawer" style="display:none; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:10px; margin-bottom:10px;">
+<div id="co-auphan-status-txt" style="font-size:11px; color:var(--amber-zone); font-weight:700; margin-bottom:8px;">
+Auphan Cash Out Report sync pending — enter values from the printed report below if needed.
+</div>
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px;">
+<div>
+<label for="co-pos-netcash-input" style="display:block; font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase; margin-bottom:3px;" id="co-lbl-pos-netcash">Net Cash Excl. Foreign $ *</label>
+<input type="number" step="0.01" min="0" inputmode="decimal" id="co-pos-netcash-input" class="co-denom-input" style="font-size:14px; padding:6px 8px; border-color:rgba(16,185,129,0.5);" placeholder="e.g. 135.54" oninput="onManualNetCashInput()">
+</div>
+<div>
+<label for="co-pos-grosscash-input" style="display:block; font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:3px;" id="co-lbl-pos-grosscash">Cash (Gross)</label>
+<input type="number" step="0.01" min="0" inputmode="decimal" id="co-pos-grosscash-input" class="co-denom-input" style="font-size:14px; padding:6px 8px;" placeholder="e.g. 177.85" oninput="onManualGrossCashOrTipsInput()">
+</div>
+<div>
+<label for="co-card-tips-input" style="display:block; font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:3px;" id="co-lbl-card-tips">Non Cash Tips</label>
+<input type="number" step="0.01" min="0" inputmode="decimal" id="co-card-tips-input" class="co-denom-input" style="font-size:14px; padding:6px 8px;" placeholder="e.g. 42.31" oninput="onManualGrossCashOrTipsInput()">
+</div>
+<div>
+<label for="co-pos-card-input" style="display:block; font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:3px;" id="co-lbl-pos-card">Non-Cash (MC/Visa/Debit)</label>
+<input type="number" step="0.01" min="0" inputmode="decimal" id="co-pos-card-input" class="co-denom-input" style="font-size:14px; padding:6px 8px;" placeholder="e.g. 1167.11" oninput="recalcCashOutForm()">
+</div>
+<div>
+<label for="co-pos-totalsales-input" style="display:block; font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:3px;" id="co-lbl-pos-totalsales">Total Revenue</label>
+<input type="number" step="0.01" min="0" inputmode="decimal" id="co-pos-totalsales-input" class="co-denom-input" style="font-size:14px; padding:6px 8px;" placeholder="e.g. 1302.65" oninput="recalcCashOutForm()">
+</div>
+</div>
+<div style="font-size:10.5px; color:var(--text-muted); margin-top:6px;">
+Note: <strong>Net Cash Excl. Foreign $</strong> already equals <em>Cash − Non Cash Tips</em>. Non Cash Tips are never deducted a second time.
+</div>
+</div>
+<div id="co-paidouts-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;"></div>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<button type="button" id="co-add-paidout-btn" onclick="addCashOutPaidOutRow()" style="background:none; border:none; color:var(--brand-teal); font-size:11.5px; font-weight:800; cursor:pointer; padding:2px 0;">
++ Bought supplies with till cash?
+</button>
+<button type="button" id="co-toggle-custom-take-btn" onclick="toggleCustomCashTakeInput()" style="background:none; border:none; color:var(--text-muted); font-size:11.5px; font-weight:700; cursor:pointer; text-decoration:underline; padding:2px 0;">
+Pulled a different amount?
+</button>
+</div>
+<div id="co-custom-take-wrap" style="display:none; margin-top:8px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:9px 11px; align-items:center; justify-content:space-between; gap:10px;">
+<label for="co-take-direct-input" style="font-size:11.5px; font-weight:800; color:var(--text-main);" id="co-lbl-take-direct">Actual Cash Put in Envelope ($):</label>
+<input type="number" step="0.01" min="0" inputmode="decimal" id="co-take-direct-input" class="co-denom-input" style="width:125px; font-size:15px; color:var(--green-zone);" placeholder="0.00" oninput="onDirectCashTakeInput()">
+</div>
+</div>
+</div>
+<div class="co-step-card" id="co-card-2-float" style="border-left:4px solid var(--brand-teal);">
+<div class="co-step-header" style="margin-bottom:6px;">
+<div class="co-step-badge">
+<span class="co-step-num">2</span>
+<span id="co-step2-lbl">Count Remaining $300.00 Float</span>
+</div>
+<span id="co-float-counter-pill" class="co-var-pill co-var-muted" style="font-size:12px;">$0.00 / $300.00</span>
+</div>
+<div id="co-step2-nav-hint" style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">
+Type 2 digits (e.g. <strong>05</strong> or <strong>12</strong>) to auto-jump to the next box, or tap Next.
+</div>
+<div class="co-denom-grid">
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$100</span><span class="co-denom-sub" id="co-sub-100">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-100" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-50')" onkeydown="handleCashDenomKeydown(event, 'co-qty-50')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$50</span><span class="co-denom-sub" id="co-sub-50">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-50" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-20')" onkeydown="handleCashDenomKeydown(event, 'co-qty-20')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$20</span><span class="co-denom-sub" id="co-sub-20">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-20" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-10')" onkeydown="handleCashDenomKeydown(event, 'co-qty-10')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$10</span><span class="co-denom-sub" id="co-sub-10">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-10" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-5')" onkeydown="handleCashDenomKeydown(event, 'co-qty-5')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$5</span><span class="co-denom-sub" id="co-sub-5">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-5" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-2')" onkeydown="handleCashDenomKeydown(event, 'co-qty-2')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$2</span><span class="co-denom-sub" id="co-sub-2">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-2" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-1')" onkeydown="handleCashDenomKeydown(event, 'co-qty-1')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>$1</span><span class="co-denom-sub" id="co-sub-1">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-1" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-025')" onkeydown="handleCashDenomKeydown(event, 'co-qty-025')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>25¢</span><span class="co-denom-sub" id="co-sub-025">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-025" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-010')" onkeydown="handleCashDenomKeydown(event, 'co-qty-010')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>10¢</span><span class="co-denom-sub" id="co-sub-010">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-010" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-qty-005')" onkeydown="handleCashDenomKeydown(event, 'co-qty-005')">
+</div>
+<div class="co-denom-box">
+<div class="co-denom-label"><span>5¢</span><span class="co-denom-sub" id="co-sub-005">$0.00</span></div>
+<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-005" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-rolls-total-input')" onkeydown="handleCashDenomKeydown(event, 'co-rolls-total-input')">
+</div>
+<div class="co-denom-box rolls-box">
+<div class="co-denom-label"><span style="color:var(--brand-teal);" id="co-lbl-rolls">Rolls ($)</span><span class="co-denom-sub" id="co-sub-rolls">$0.00</span></div>
+<input type="number" step="0.01" min="0" inputmode="decimal" enterkeyhint="done" id="co-rolls-total-input" class="co-denom-input" style="color:var(--brand-teal);" placeholder="0.00" onfocus="this.select()" oninput="recalcCashOutForm()">
+</div>
+</div>
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:12px;">
+<span style="font-size:10.5px; font-weight:700; color:var(--text-muted); margin-right:2px;" id="co-lbl-quick-rolls">Add coin roll:</span>
+<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(50)">+$50 ($2)</button>
+<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(25)">+$25 ($1)</button>
+<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(10)">+$10 (25¢)</button>
+<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(5)">+$5 (10¢)</button>
+<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(2)">+$2 (5¢)</button>
+<button type="button" class="co-roll-chip" onclick="clearCoinRolls()" style="color:var(--text-muted);">CLR</button>
+</div>
+<div id="co-live-match-box" style="background:var(--bg-dark); border:1.5px solid var(--card-border); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--text-muted);">
+Count the remaining bills, loose coins &amp; coin rolls — target is <strong style="color:var(--text-main);">$300.00</strong>.
+</div>
+<div id="co-auto-change-alerts" style="display:none; margin-top:10px;"></div>
+</div>
+<div class="co-step-card" id="co-card-3-finish" style="border-left:4px solid var(--card-border);">
+<div class="co-compact-row">
+<div style="min-width:0;">
+<div class="co-step-badge" style="color:var(--text-secondary); margin-bottom:2px;">
+<span class="co-step-num" style="background:var(--bg-layer-2); color:var(--text-main); border:1px solid var(--card-border);">3</span>
+<span id="co-step3-lbl">Extras (Optional)</span>
+</div>
+<div id="co-card3-mini-sub" style="font-size:11px; color:var(--text-muted); padding-left:29px;">
+Snap receipt photo, flag low coins for bank, or add a note
+</div>
+</div>
+<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-left:auto;">
+<label id="co-quick-photo-btn" class="co-subtle-toggle-btn" title="Upload a photo of a store supply receipt or closing printout">
+<span id="co-quick-photo-lbl">📷 Receipt Photo</span>
+<input type="file" id="co-photo-file-input" accept="image/*" capture="environment" style="display:none;" onchange="handleCashOutPhotoSelected(event)">
+</label>
+<button type="button" id="co-quick-coins-btn" class="co-subtle-toggle-btn" onclick="openCard3Section('coins')" title="Alert Admin if the till is running low on bills or coins">
+🪙 Need Coins
+</button>
+<button type="button" id="co-quick-note-btn" class="co-subtle-toggle-btn" onclick="openCard3Section('note')" title="Add an optional closing note">
+📝 Add Note
+</button>
+<button type="button" id="co-card3-expand-btn" class="co-subtle-toggle-btn" onclick="toggleCard3Details()">
+Expand ▾
+</button>
+</div>
+</div>
+<div id="co-photo-compact-bar" style="display:none; margin-top:8px; padding:6px 10px; background:var(--bg-dark); border:1px solid var(--brand-teal); border-radius:9px; justify-content:space-between; align-items:center; gap:8px;">
+<span id="co-photo-status" style="font-size:11px; color:var(--brand-teal); font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">✓ Photo attached</span>
+<div style="display:flex; gap:6px; align-items:center;">
+<button type="button" onclick="setCard3Expanded(true)" style="background:none; border:none; color:var(--text-muted); font-size:11px; font-weight:700; cursor:pointer; text-decoration:underline;">Preview</button>
+<button type="button" id="co-clear-photo-btn" onclick="clearCashOutPhoto()" style="background:rgba(239,68,68,0.16); border:1px solid var(--red-zone); color:var(--red-zone); padding:2px 7px; border-radius:6px; font-size:10.5px; font-weight:800; cursor:pointer;">✕</button>
+</div>
+</div>
+<div id="co-card3-details-drawer" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--card-border);">
+<div style="margin-bottom:12px;">
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+<span style="font-size:11px; font-weight:800; color:var(--text-main);" id="co-sec3-report-title">Cash Out Report — Payment &amp; Revenue Summary</span>
+<span style="font-size:10.5px; font-weight:700; color:var(--text-muted);" id="co-pos-auto-tag">☁ Auto from Auphan</span>
+</div>
+<div class="co-pos-readonly-grid" style="margin-bottom:4px;">
+<div class="co-pos-readonly-tile">
+<span style="font-size:11px; font-weight:700; color:var(--text-muted);" id="co-lbl-ro-cards">Non-Cash (MC/Visa/Debit)</span>
+<strong id="co-ro-cards-val" style="font-size:14px; color:#38BDF8;">—</strong>
+</div>
+<div class="co-pos-readonly-tile">
+<span style="font-size:11px; font-weight:700; color:var(--text-muted);" id="co-lbl-ro-total">Total Revenue</span>
+<strong id="co-ro-total-val" style="font-size:14px; color:var(--text-main);">—</strong>
+</div>
+</div>
+<div id="co-ro-tips-line" style="font-size:11px; color:var(--text-muted);">
+Non Cash Tips (paid out from till): <strong id="co-ro-tips-val" style="color:var(--amber-zone);">$0.00</strong>
+</div>
+</div>
+<div style="background:var(--bg-layer-2); border:1px dashed var(--brand-teal); border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<div style="flex:1; min-width:180px;">
+<div style="font-size:12px; font-weight:800; color:var(--text-main);" id="co-sec3-photo-title">📷 Receipt Photo (Saved to Google Drive)</div>
+<div style="font-size:11px; color:var(--text-muted); margin-top:2px;" id="co-sec3-photo-desc">
+Snap a photo of receipts for supplies bought with till cash (or your closing printouts) so Admin has a digital copy.
+</div>
+</div>
+<label for="co-photo-file-input" style="background:var(--brand-teal); color:#0F172A; padding:7px 12px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;" id="co-sec3-photo-btn">
+Take / Attach Photo
+</label>
+</div>
+<div id="co-photo-preview-wrap" style="display:none; margin-top:8px;">
+<img id="co-photo-preview-img" alt="Receipt preview" style="max-height:150px; border-radius:8px; border:1px solid var(--card-border); display:block;">
+</div>
+</div>
+<div id="co-coins-section-wrap" style="background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-bottom:12px;">
+<div style="font-size:12px; font-weight:800; color:var(--text-main);" id="co-sec3-coins-title">🪙 Need Coins / Small Bills from the Bank?</div>
+<div style="font-size:11px; color:var(--text-muted); margin:2px 0 8px 0;" id="co-lbl-change-needed">
+Tap anything running low in the float so Patricia or Benedict knows to grab change on the next bank run:
+</div>
+<div id="co-change-pills" style="display:flex; flex-wrap:wrap; gap:6px;">
+<button type="button" class="co-pill-toggle" data-denom="$5 Bills" onclick="toggleCashOutChangePill(this)">$5 Bills</button>
+<button type="button" class="co-pill-toggle" data-denom="$2 Toonies" onclick="toggleCashOutChangePill(this)">$2 Toonies</button>
+<button type="button" class="co-pill-toggle" data-denom="$1 Loonies" onclick="toggleCashOutChangePill(this)">$1 Loonies</button>
+<button type="button" class="co-pill-toggle" data-denom="25¢ Quarters" onclick="toggleCashOutChangePill(this)">25¢ Quarters</button>
+<button type="button" class="co-pill-toggle" data-denom="10¢ Dimes" onclick="toggleCashOutChangePill(this)">10¢ Dimes</button>
+<button type="button" class="co-pill-toggle" data-denom="5¢ Nickels" onclick="toggleCashOutChangePill(this)">5¢ Nickels</button>
+</div>
+</div>
+<div>
+<label for="co-cashier-notes" style="display:block; font-size:12px; font-weight:800; color:var(--text-main); margin-bottom:2px;" id="co-sec3-note-title">📝 Cashier Note (Optional)</label>
+<div style="font-size:11px; color:var(--text-muted); margin-bottom:6px;" id="co-sec3-note-desc">
+Explain any float over/short, supply paid-out receipt inside the envelope, or anything Admin should know.
+</div>
+<input type="text" id="co-cashier-notes" class="notes-box" style="min-height:40px; padding:8px 11px; margin-bottom:0; font-size:13px;" placeholder="Optional note..." oninput="updateCard3QuickBadges()">
+</div>
+</div>
+</div>
+<div class="co-step-card" style="padding:13px 16px; border-left:4px solid var(--brand-red);">
+<label class="sop-checkbox-item" style="border-bottom:none; padding:2px 0 10px 0;">
+<input type="checkbox" id="co-no-suspended-chk">
+<span id="co-lbl-no-suspended" style="font-weight:700; color:var(--text-main);">Float is $300.00, Suspended Invoices = 0 &amp; date + Cash Out / Clover printouts inside envelope</span>
+</label>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+<span style="font-size:11.5px; color:var(--text-muted);">
+<span id="co-submitting-as-lbl">Cashier:</span> <strong id="co-submitting-as-name" style="color:var(--brand-teal);">Staff</strong>
+</span>
+<button type="button" id="co-submit-btn" class="btn btn-green" style="flex:none; padding:11px 22px;" onclick="submitEndOfDayCashOut()">
+Submit Cash-Out ✓
+</button>
+</div>
+</div>
+<div class="section-title" id="co-recent-cashier-title">Recent Cash-Out Submissions</div>
+<div id="co-cashier-recent-list"></div>
+</div>
+</div>
+<div id="co-panel-reconcile" style="display:none;">
+<div id="co-admin-kpi-strip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(155px, 1fr)); gap:10px; margin-bottom:12px;"></div>
+<div id="co-admin-register-float-panel" style="margin-bottom:14px;"></div>
+<div class="co-adm-stepper-wrap">
+<div class="co-adm-stepper-eyebrow">
+<span>Admin Cash-Out Process — Follow Steps 1 → 2 → 3</span>
+<span id="co-adm-stepper-active-hint" style="color:var(--brand-teal);">Currently on Step 1 of 3</span>
+</div>
+<div class="co-adm-stepper">
+<button type="button" id="co-adm-tab-envelopes" class="co-adm-step-btn active" onclick="setAdminCashOutSubTab('envelopes')">
+<span class="co-adm-step-circle">1</span>
+<div style="min-width:0;">
+<div class="co-adm-step-title">Daily Envelopes</div>
+<div class="co-adm-step-desc">Recount daily cash &amp; log staff receipts</div>
+<span class="co-adm-step-badge" id="co-step1-badge">0 pending</span>
+</div>
+</button>
+<div class="co-adm-step-arrow" aria-hidden="true">→</div>
+<button type="button" id="co-adm-tab-deposit" class="co-adm-step-btn" onclick="setAdminCashOutSubTab('deposit')">
+<span class="co-adm-step-circle">2</span>
+<div style="min-width:0;">
+<div class="co-adm-step-title">Bi-Weekly Bank Run</div>
+<div class="co-adm-step-desc">Deduct Chef payout &amp; count bank bag</div>
+<span class="co-adm-step-badge" id="co-step2-badge">$0.00 in safe</span>
+</div>
+</button>
+<div class="co-adm-step-arrow" aria-hidden="true">→</div>
+<button type="button" id="co-adm-tab-ledger" class="co-adm-step-btn" onclick="setAdminCashOutSubTab('ledger')">
+<span class="co-adm-step-circle">3</span>
+<div style="min-width:0;">
+<div class="co-adm-step-title">Monthly Ledger</div>
+<div class="co-adm-step-desc">Review monthly totals, CSV &amp; backups</div>
+<span class="co-adm-step-badge" id="co-step3-badge">Auto-compiled</span>
+</div>
+</button>
+</div>
+</div>
+<div id="co-adm-sub-batch" style="display:none;">
+<div id="co-batch-entry-workspace"></div>
+</div>
+<div id="co-adm-sub-envelopes">
+<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(135deg, rgba(16,185,129,0.12), rgba(32,227,178,0.06)); border:1.5px solid rgba(16,185,129,0.45); border-radius:14px; padding:12px 14px; margin-bottom:12px; text-align:center;">
+<div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%; max-width:560px;">
+<button type="button" onclick="openAdminBatchEnvelopePage('envelopes')" class="btn btn-green" style="flex:1.4; min-width:210px; padding:11px 16px; font-size:13px; letter-spacing:0.3px; border-radius:11px; display:inline-flex; align-items:center; justify-content:center; gap:7px;">
+<span style="font-size:16px; line-height:1;">＋</span> Batch Add Multiple Days (14-Day Page)
+</button>
+<button type="button" onclick="openManualAdminEnvelopeModal()" style="flex:0.85; min-width:155px; background:var(--bg-dark); border:1.5px solid var(--brand-teal); color:var(--brand-teal); padding:11px 14px; font-size:12.5px; font-weight:800; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+⚡ Quick Add 1 Day
+</button>
+</div>
+<div style="font-size:11px; color:var(--text-muted); margin-top:6px;">
+Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, system errors &amp; live totals
+</div>
+</div>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+<span style="font-size:11px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Daily Envelopes</span>
+<div style="display:flex; gap:6px; align-items:center;">
+<button type="button" id="co-adm-filter-unbanked" class="co-subtle-toggle-btn active-chip" onclick="setAdminEnvelopeFilter('unbanked')">Unbanked Only</button>
+<button type="button" id="co-adm-filter-all" class="co-subtle-toggle-btn" onclick="setAdminEnvelopeFilter('all')">All Envelopes</button>
+</div>
+</div>
+<div id="co-admin-reconcile-list"></div>
+</div>
+<div id="co-adm-sub-deposit" style="display:none;">
+<div id="co-bank-deposit-workspace"></div>
+</div>
+<div id="co-adm-sub-ledger" style="display:none;">
+<div id="co-monthly-ledger-workspace"></div>
+</div>
+</div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-expiration" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+<div>
+<h2 id="exp-view-heading" style="font-size:20px; font-weight:900; color:var(--brand-red);">EXPIRATION CONTROL (CADUCIDADES)</h2>
+<p id="exp-view-sub" style="font-size:12px; color:var(--text-muted);">Print discount labels, sticker the shelf, and pull expired items.</p>
+</div>
+<span id="exp-today-pill" style="font-size:11px; font-weight:700; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:5px 10px; border-radius:999px; color:var(--text-main);"></span>
+</div>
+<div id="exp-kpi-strip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:9px; margin-bottom:12px;"></div>
+<div class="co-adm-stepper-wrap" style="margin-bottom:12px;">
+<div class="co-adm-stepper-eyebrow">
+<span id="exp-stepper-eyebrow-lbl">Expiration Control — Steps 1 → 2</span>
+<span id="exp-stepper-active-hint" style="color:var(--brand-teal);">Step 1 of 2</span>
+</div>
+<div class="co-adm-stepper two-steps">
+<button type="button" id="exp-tab-watchlist" class="co-adm-step-btn active" onclick="setExpirationTab('watchlist')">
+<span class="co-adm-step-circle">1</span>
+<div style="min-width:0;">
+<div class="co-adm-step-title" id="exp-step1-title">Expiring Soon</div>
+<div class="co-adm-step-desc" id="exp-step1-desc">Print labels, sticker shelf &amp; pull expired</div>
+<span class="co-adm-step-badge" id="exp-step1-badge">0 to do</span>
+</div>
+</button>
+<div class="co-adm-step-arrow" aria-hidden="true">→</div>
+<button type="button" id="exp-tab-areas" class="co-adm-step-btn" onclick="setExpirationTab('areas')">
+<span class="co-adm-step-circle">2</span>
+<div style="min-width:0;">
+<div class="co-adm-step-title" id="exp-step2-title">Weekly Area Checks</div>
+<div class="co-adm-step-desc" id="exp-step2-desc">Log Areas 1–4 floor inspections</div>
+<span class="co-adm-step-badge" id="exp-step2-badge">4 store areas</span>
+</div>
+</button>
+</div>
+</div>
+<div id="exp-sub-watchlist">
+<div id="exp-workflow-strip" class="exp-workflow-strip"></div>
+<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+<input type="text" id="exp-search-input" class="notes-box" style="flex:1; min-width:170px; min-height:38px; margin-bottom:0; padding:8px 12px; font-size:13px;" placeholder="Search product or barcode..." oninput="renderExpirationWatchlist()">
+<button type="button" onclick="openAddExpirationItemModal()" class="exp-toolbar-btn" style="background:var(--brand-red); color:#FFFFFF; border:none;">
+<svg class="exp-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+<span id="exp-add-btn-lbl">Log Item</span>
+</button>
+<div id="exp-print-btn-slot" style="display:inline-flex; align-items:center; gap:5px;"></div>
+<button type="button" id="exp-toggle-all-photos-btn" onclick="toggleAllExpirationPhotos()" class="exp-toolbar-btn" style="background:var(--bg-layer-2); color:var(--text-secondary); border:1px solid var(--card-border);">
+<svg class="exp-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+<span id="exp-photos-btn-lbl">Photos</span>
+</button>
+</div>
+<div id="exp-view-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px; font-size:11.5px; color:var(--text-muted);"></div>
+<div id="exp-dup-banner" style="display:none; margin-bottom:8px;"></div>
+<div id="exp-watchlist-container"></div>
+</div>
+<div id="exp-sub-areas" style="display:none;">
+<div id="exp-areas-workspace"></div>
+</div>
+<div style="height: 100px;"></div>
+</div>
+<div id="exp-photo-lightbox" class="exp-lightbox-overlay" onclick="if (event.target === this) closeExpirationPhotoLightbox();">
+<div class="exp-lightbox-card">
+<div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+<div style="min-width:0;">
+<div id="exp-lb-title" style="font-size:16px; font-weight:800; color:var(--text-main);"></div>
+<div id="exp-lb-sub" style="font-size:12px; color:var(--text-muted); margin-top:2px;"></div>
+</div>
+<button type="button" onclick="closeExpirationPhotoLightbox()" class="exp-icon-btn" aria-label="Close">
+<svg class="exp-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+</button>
+</div>
+<img id="exp-lb-img" class="exp-lightbox-img" alt="Enlarged product photo">
+</div>
+</div>
+<div id="view-checklist-history" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+<div>
+<h2 id="chk-hist-heading" style="font-size:19px; font-weight:900; color:var(--brand-red);">CHECKLIST HISTORY</h2>
+<p id="chk-hist-sub" style="font-size:11.5px; color:var(--text-muted);">Tap any shift ticket to inspect ticked &amp; missed tasks.</p>
+</div>
+<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;" id="chk-hist-range-pills">
+<button type="button" class="co-subtle-toggle-btn active-chip" data-days="7" onclick="setChecklistHistoryRange(7)">7d</button>
+<button type="button" class="co-subtle-toggle-btn" data-days="14" onclick="setChecklistHistoryRange(14)">14d</button>
+<button type="button" class="co-subtle-toggle-btn" data-days="30" onclick="setChecklistHistoryRange(30)">30d</button>
+<button type="button" class="co-subtle-toggle-btn" data-days="999" onclick="setChecklistHistoryRange(999)">All</button>
+<button type="button" onclick="exportChecklistHistoryCsv()" class="co-subtle-toggle-btn" style="border-color:var(--brand-teal); color:var(--brand-teal); margin-left:3px;">CSV</button>
+</div>
+</div>
+<div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:11px; padding:4px; margin-bottom:10px;">
+<button type="button" id="chk-hist-tab-log" class="mode-switch-btn active-count" style="padding:8px 6px; font-size:11.5px;" onclick="setChecklistHistoryTab('log')">Shift Tickets</button>
+<button type="button" id="chk-hist-tab-staff" class="mode-switch-btn" style="padding:8px 6px; font-size:11.5px;" onclick="setChecklistHistoryTab('staff')">By Staff</button>
+<button type="button" id="chk-hist-tab-missed" class="mode-switch-btn" style="padding:8px 6px; font-size:11.5px;" onclick="setChecklistHistoryTab('missed')">Missed Patterns</button>
+</div>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+<div style="display:flex; gap:5px; flex-wrap:wrap;" id="chk-hist-dept-pills">
+<button type="button" class="co-subtle-toggle-btn active-chip" data-dept="all" onclick="setChecklistHistoryDept('all')">All</button>
+<button type="button" class="co-subtle-toggle-btn" data-dept="cashier" onclick="setChecklistHistoryDept('cashier')">Cashier</button>
+<button type="button" class="co-subtle-toggle-btn" data-dept="kitchen" onclick="setChecklistHistoryDept('kitchen')">Kitchen</button>
+<button type="button" class="co-subtle-toggle-btn" data-dept="weekly" onclick="setChecklistHistoryDept('weekly')">Weekly</button>
+</div>
+<div id="chk-hist-mini-summary" style="font-size:11px; color:var(--text-muted); font-weight:700;"></div>
+</div>
+<div id="chk-hist-content"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-history" class="view">
+<div id="history-combined-open-orders-top" style="margin-bottom:16px;"></div>
+<div id="history-grocery-restock-section" style="margin-bottom:18px;"></div>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+<div class="section-title" style="margin:0;">Kitchen &amp; Store Order / Count History</div>
+<div style="display:flex; gap:6px; flex-wrap:wrap;">
+<button type="button" onclick="pullReceivingFromAuphanAPI(14, true)" class="foh-quiet-btn" style="border-color:var(--brand-teal); color:var(--brand-teal);">↻ Sync Auphan Receiving</button>
+<button type="button" onclick="openAuphanItemLinkerModal('all')" class="foh-quiet-btn" style="border-color:var(--brand-teal); color:var(--brand-teal);">Match Order Products (Veggies & Meats)</button>
+<button type="button" onclick="openProductCatalogManagerModal('all')" class="foh-quiet-btn" style="border-color:#A78BFA; color:#A78BFA;">✎ Product Names &amp; Buttons</button>
+</div>
+</div>
+<div id="history-list-container"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-stock-trends" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+<div>
+<h2 style="font-size:19px; font-weight:800; color:var(--text-main); letter-spacing:-0.01em;">Kitchen Stock Trends</h2>
+<p style="font-size:11.5px; color:var(--text-muted);">Select an item to view prep spikes &amp; level history, or tap a date to inspect that day.</p>
+</div>
+<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;" id="stock-trends-range-pills">
+<button type="button" class="co-subtle-toggle-btn active-chip" data-days="7" onclick="setStockTrendsRange(7)">7d</button>
+<button type="button" class="co-subtle-toggle-btn" data-days="14" onclick="setStockTrendsRange(14)">14d</button>
+<button type="button" class="co-subtle-toggle-btn" data-days="30" onclick="setStockTrendsRange(30)">30d</button>
+<button type="button" class="co-subtle-toggle-btn" data-days="999" onclick="setStockTrendsRange(999)">All</button>
+<button type="button" onclick="startNewSession()" class="co-subtle-toggle-btn" style="color:var(--text-main); border-color:var(--border-strong); margin-left:4px;">+ Log Count</button>
+</div>
+</div>
+<div id="stock-trends-missing-banner" style="margin-bottom:12px;"></div>
+<div id="stock-trends-day-panel" style="display:none; margin-bottom:14px;"></div>
+<div id="stock-trends-overall-wrap">
+<div style="background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; padding:12px 14px; margin-bottom:14px;">
+<div style="font-size:10.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px;">Kitchen Item</div>
+<div id="stock-trends-item-pills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+</div>
+<div id="stock-trends-kpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px;"></div>
+<div style="background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; padding:14px 16px; margin-bottom:14px;">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+<div>
+<div id="stock-trends-chart-title" style="font-size:14.5px; font-weight:800; color:var(--text-main);">Item History</div>
+<div id="stock-trends-chart-sub" style="font-size:11px; color:var(--text-muted);">Green dots mark prep spikes (when a fresh batch was made). Dashed line = Par Target.</div>
+</div>
+<span id="stock-trends-par-badge" style="font-size:11px; font-weight:700; color:var(--text-secondary); background:var(--bg-layer-2); border:1px solid var(--card-border); padding:3px 9px; border-radius:999px;"></span>
+</div>
+<div style="position:relative; width:100%; height:280px; background:var(--bg-layer-0); border:1px solid var(--card-border); border-radius:10px; padding:10px;">
+<canvas id="stockTrendsChart"></canvas>
+</div>
+</div>
+<div style="background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; padding:14px 16px; margin-bottom:14px;">
+<div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px;">Timeline Log</div>
+<div id="stock-trends-item-log"></div>
+</div>
+<div style="background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; padding:14px 16px;">
+<div style="font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:4px;">Low-Stock Frequency Across All Items</div>
+<p style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">Sorted by how often each item drops at or below Par in the selected time range. Tap any row to view its graph.</p>
+<div id="stock-trends-overview-table"></div>
+</div>
+</div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-schedule" class="view">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+<div class="section-title" style="margin:0;">Cashier & Staff Schedule</div>
+<button onclick="promptEditSchedule()" style="background:none; border:1px solid var(--brand-red); color:var(--brand-red); padding:5px 12px; border-radius:12px; cursor:pointer; font-weight:bold; font-size:12px;">Edit Schedule</button>
+</div>
+<div id="schedule-color-legend" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;"></div>
+<div id="schedule-display-container"></div>
+<div id="schedule-edit-container" style="display: none;">
+<p style="color:var(--amber-zone); font-size: 12px; margin-bottom: 12px; font-weight:600;">Manager Edit Mode Active — Overlapping shifts are automatically flagged.</p>
+<div id="schedule-edit-grid"></div>
+<div style="display: flex; gap: 12px; margin-top: 16px;">
+<button class="btn-secondary" style="flex: 1; padding: 12px; border-radius: 8px;" onclick="cancelEditSchedule()">Cancel</button>
+<button class="btn-green" style="flex: 1; padding: 12px; border-radius: 8px; border: none;" onclick="saveSchedule()">Save Schedule ✓</button>
+</div>
+</div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-recipes" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+<div>
+<h2 style="font-size:20px; font-weight:900; color:var(--brand-red);" id="recipes-view-heading">HOUSE RECIPES & PREP SPECS</h2>
+<p style="font-size:12px; color:var(--text-muted);" id="recipes-view-sub">Standardized Sombreros batch recipes, ingredient quantities, and cooking notes (Chef & Admin only).</p>
+</div>
+<button type="button" onclick="promptAddOrEditRecipe(null)" style="background:var(--brand-red); border:none; color:#FFFFFF; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
++ Add Recipe
+</button>
+</div>
+<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
+<input type="text" id="recipes-search-input" class="notes-box" style="flex:1; min-width:190px; min-height:38px; margin-bottom:0; padding:8px 12px; font-size:13px;" placeholder="Search recipes or ingredients (e.g. Birria, Tomatillo, Chipotle)..." oninput="renderRecipesView()">
+<div style="display:flex; gap:6px; flex-wrap:wrap;" id="recipes-cat-filters">
+<button type="button" class="training-filter-btn active" onclick="filterRecipesCategory('all', this)">All</button>
+<button type="button" class="training-filter-btn" onclick="filterRecipesCategory('proteins', this)">Proteins</button>
+<button type="button" class="training-filter-btn" onclick="filterRecipesCategory('salsas', this)">Salsas</button>
+<button type="button" class="training-filter-btn" onclick="filterRecipesCategory('sides', this)">Sides & Tamales</button>
+</div>
+</div>
+<div id="recipes-cards-container"></div>
+<div style="height:100px;"></div>
+</div>
+<div id="view-audit-vault" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+<div>
+<h2 style="font-size:19px; font-weight:800; color:var(--text-main); letter-spacing:-0.01em;">Permanent Input Log &amp; Database Vault</h2>
+<p style="font-size:11.5px; color:var(--text-muted);">Strict append-only record of every manual staff entry. Rows written here are never overwritten or deleted.</p>
+</div>
+<div style="display:flex; gap:6px; flex-wrap:wrap;">
+<button type="button" onclick="loadAuditVaultFromCloud(true)" class="co-subtle-toggle-btn">↻ Refresh Log</button>
+<button type="button" onclick="runManualDatabaseBackupNow()" class="co-subtle-toggle-btn" style="color:var(--green-zone); border-color:rgba(16,185,129,0.45);">Backup to Drive Now</button>
+<button type="button" onclick="exportImmutableLogCsv()" class="co-subtle-toggle-btn">Export CSV</button>
+</div>
+</div>
+<div id="audit-vault-health-strip" style="margin-bottom:12px;"></div>
+<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+<input type="text" id="audit-vault-search" class="notes-box" style="flex:1; min-width:180px; min-height:36px; margin-bottom:0; padding:6px 12px; font-size:12.5px;" placeholder="Filter by staff, item, date, or action..." oninput="renderAuditVaultListOnly()">
+<div id="audit-vault-module-pills" style="display:flex; gap:5px; flex-wrap:wrap;"></div>
+</div>
+<div id="audit-vault-list"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-catering" class="view">
+<div id="catering-staff-workspace"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-timesheets" class="view">
+<div id="timesheets-workspace"></div>
+<div style="height: 100px;"></div>
+</div>
+<div id="view-settings" class="view">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+<div>
+<h2 style="font-size:19px; font-weight:900; color:var(--text-main);">APP SETTINGS</h2>
+<p style="font-size:11.5px; color:var(--text-muted);">Tap any section below to expand. Everything stays neatly folded so you don’t have to scroll.</p>
+</div>
+<div style="display:flex; gap:6px; flex-wrap:wrap;">
+<button type="button" onclick="toggleAllSettingsAccordions(true)" class="co-subtle-toggle-btn">Expand All</button>
+<button type="button" onclick="toggleAllSettingsAccordions(false)" class="co-subtle-toggle-btn">Collapse All</button>
+</div>
+</div>
+
+<!-- 1. DISPLAY, LANGUAGE & TOUR (All Roles) -->
+<div class="settings-acc-card" id="settings-acc-display">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-display')">
+<div>
+<div class="settings-acc-title" data-i18n="settings_theme_lang">Language / Idioma &amp; Display</div>
+<div class="settings-acc-sub">English / Español, Sleek Tech UI, Light/Dark Mode &amp; App Walkthrough Tour</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div class="item-row" style="margin-top:10px;">
+<div class="item-info">
+<span class="item-name" data-i18n="settings_language_label">App Language / Idioma de la App</span>
+<span class="item-unit" data-i18n="settings_language_sub">Switch all checklists, items &amp; menus between English and Español</span>
+</div>
+<div style="display: flex; gap: 6px;">
+<button type="button" id="settings-lang-en" onclick="setLanguage('en')" style="padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1px solid var(--brand-teal); background: var(--brand-teal); color: #121212;">English</button>
+<button type="button" id="settings-lang-es" onclick="setLanguage('es')" style="padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1px solid var(--card-border); background: var(--bg-dark); color: var(--text-main);">Español</button>
+</div>
+</div>
+<div class="item-row">
+<div class="item-info">
+<span class="item-name" data-i18n="settings_corporate_theme">Sleek Tech &amp; Modern Studio UI</span>
+<span class="item-unit" data-i18n="settings_corporate_sub">Single font (Inter), monochrome palette, architectural grid alignment (works with Light &amp; Dark)</span>
+</div>
+<label class="toggle-switch">
+<input type="checkbox" id="settings-corp-toggle" onchange="toggleTechTheme(this.checked)">
+<span class="slider"></span>
+</label>
+</div>
+<div class="item-row">
+<div class="item-info">
+<span class="item-name" data-i18n="settings_light_theme">Light Mode (Works with Standard &amp; Corporate UI)</span>
+<span class="item-unit">Switch background surface between Dark Charcoal/Slate and Crisp Daylight</span>
+</div>
+<label class="toggle-switch">
+<input type="checkbox" id="settings-light-toggle" onchange="toggleLightDarkMode(this.checked)">
+<span class="slider"></span>
+</label>
+</div>
+<div class="item-row" style="margin-bottom:0;">
+<div class="item-info">
+<span class="item-name">Quick App Walkthrough Tour</span>
+<span class="item-unit">Replay the guided tour for your role at any time.</span>
+</div>
+<button type="button" onclick="startUserQuickTour(currentLoggedInUser, true)" style="background: var(--bg-layer-2); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 7px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+▶ Replay Tour
+</button>
+</div>
+</div>
+</div>
+
+<!-- 2. CLOUD SYNC & AUPHAN POS (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-cloud-pos" style="border-left:3.5px solid var(--brand-teal);">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-cloud-pos')">
+<div>
+<div class="settings-acc-title">Cloud Sync &amp; Auphan POS (Store 10937)</div>
+<div class="settings-acc-sub">Google Sheets live database, Auphan Receiving sync, Effy supplies scanner &amp; Item Linker</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div class="settings-sub-card is-open" id="settings-sub-auphan">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-auphan')">
+<span>Auphan POS Receiving, Effy Supplies &amp; Item Linker</span>
+<span id="auphan-sync-status-badge" style="font-size:10px; font-weight:800; color:var(--brand-teal); background:var(--bg-layer-2); border:1px solid var(--brand-teal); padding:2px 8px; border-radius:999px;">Connected · Store 10937</span>
+</button>
+<div class="settings-sub-body">
+<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.45;">
+Pulls deliveries logged in Auphan Receiving (last 14 days) to auto-mark open orders <strong>Delivered</strong>, update shelf stock &amp; unit costs, and link Effy / BOH &amp; FOH supplies.
+</p>
+<div style="display: flex; flex-wrap: wrap; gap: 7px;">
+<button type="button" onclick="pullReceivingFromAuphanAPI(14, true)" class="btn btn-primary" style="flex: 1.2; min-width: 150px; padding: 9px 12px; font-size: 11.5px;">
+↻ Sync Auphan Receiving
+</button>
+<button type="button" onclick="scanAndAutoLinkEffySupplies()" style="flex: 1.1; min-width: 155px; background: rgba(16,185,129,0.15); border: 1px solid var(--green-zone); color: var(--green-zone); padding: 9px 12px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+Scan &amp; Link Effy Supplies
+</button>
+<button type="button" onclick="syncLinkedSuppliesStockFromAuphan(true)" style="flex: 1; min-width: 135px; background: var(--bg-layer-2); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 9px 12px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+Sync Supply Stock
+</button>
+<button type="button" id="auphan-open-linker-btn" onclick="openAuphanItemLinkerModal()" style="flex: 1; min-width: 140px; background: rgba(56,189,248,0.14); border: 1px solid #38BDF8; color: #38BDF8; padding: 9px 12px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
+Link Auphan Items (0)
+</button>
+<label style="background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--text-secondary); padding: 9px 11px; border-radius: 10px; font-size: 11px; font-weight: 700; text-align: center; cursor: pointer;">
+CSV/JSON
+<input type="file" accept=".csv,.json" style="display:none;" onchange="handleAuphanFileImport(event)">
+</label>
+</div>
+</div>
+</div>
+<div class="settings-sub-card" id="settings-sub-cloud">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-cloud')">
+<span>Google Sheets Cloud Database Sync</span>
+<span id="cloud-sync-settings-badge" style="font-size:10px; font-weight:800; color:var(--green-zone); background:rgba(16,185,129,0.14); border:1px solid var(--green-zone); padding:2px 8px; border-radius:999px;">Auto-Sync Active</span>
+</button>
+<div class="settings-sub-body">
+<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.45;">
+When opened via your Google Apps Script Web App link, all daily counts, order history, checklists, feedback votes, recipes, and schedules sync automatically to your Google Sheet.
+</p>
+<input type="text" id="cloud-webapp-url-input" class="notes-box" style="min-height: 34px; margin-bottom: 8px; padding: 6px 10px; font-size: 12px;" placeholder="Optional: Paste Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)" onchange="setCloudWebAppUrl(this.value)">
+<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+<button type="button" onclick="pullSombrerosStateFromCloud(true)" class="btn btn-primary" style="flex: 1; padding: 9px 12px; font-size: 11.5px; background: var(--green-zone); box-shadow: none;">
+↻ Pull Latest from Google Sheet
+</button>
+<button type="button" onclick="pushSombrerosStateToCloud(true)" class="btn btn-secondary" style="flex: 1; padding: 9px 12px; font-size: 11.5px;">
+↑ Force Push to Google Sheet
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 2B. SECURITY, 12-HOUR SESSIONS & DEVICE PAIRING (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-security" style="border-left:3.5px solid var(--green-zone);">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-security'); if(typeof loadAdminSecurityPanelData==='function') loadAdminSecurityPanelData();">
+<div>
+<div class="settings-acc-title">🔐 Security, 12-Hour Sessions &amp; Device Pairing</div>
+<div class="settings-acc-sub">1-tap staff device pairing link · Private Store Setup Key · Instant logout kill-switch</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div id="admin-security-panel-status" style="font-size:11.5px; color:var(--brand-teal); font-weight:700; margin:8px 0;">
+🔐 Zero-Trust Active: Server PIN login · 5-try lockout · 12-hour shift auto-expiry · Role-locked API
+</div>
+<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">
+<button type="button" onclick="copyAdminStaffPairingLink()" class="btn btn-green" style="width:100%; padding:10px 12px; font-size:12px; border-radius:10px;">
+🔗 Copy 1-Tap Staff Device Pairing Link
+</button>
+<div style="display:flex; gap:8px; flex-wrap:wrap;">
+<button type="button" onclick="copyAdminSetupKey()" class="co-subtle-toggle-btn" style="flex:1; justify-content:center; padding:8px 10px;">
+🔑 Copy Store Setup Key
+</button>
+<button type="button" onclick="triggerRevokeAllStaffSessions()" class="co-subtle-toggle-btn" style="flex:1; justify-content:center; padding:8px 10px; border-color:rgba(239,68,68,0.55); color:var(--red-zone);">
+🔒 Revoke All Active Sessions
+</button>
+</div>
+</div>
+<p style="font-size:11px; color:var(--text-muted); line-height:1.45;">
+Send the <strong>1-Tap Pairing Link</strong> to set up a new store iPad or staff phone—it pairs automatically and clears the key from the address bar. Changing any staff member's PIN immediately logs them out everywhere.
+</p>
+</div>
+</div>
+
+<!-- 3. ALERTS, PUSH NOTIFICATIONS & STAFF BROADCASTS (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-alerts" style="border-left:3.5px solid #38BDF8;">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-alerts')">
+<div>
+<div class="settings-acc-title" id="settings-admin-notify-anchor">Alerts, Phone Push &amp; Staff Broadcasts</div>
+<div class="settings-acc-sub">Email alerts, ntfy.sh phone push toggles &amp; slide-down procedure updates for staff</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div class="settings-sub-card is-open" id="settings-sub-push">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-push')">
+<span>1. Phone Push Notifications (ntfy.sh)</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<div style="font-size:11px; color:var(--text-muted); line-height:1.4; margin-bottom:8px;">
+Matches your subscribed topic on your phone (<strong>your-private-topic</strong>). Toggle each alert type independently below.
+</div>
+<input type="text" id="settings-notify-webhook" class="notes-box" style="min-height:36px; margin-bottom:10px; padding:6px 10px; font-size:12.5px;" value="https://ntfy.sh/your-private-topic" placeholder="https://ntfy.sh/your-private-topic" onchange="updateAdminNotifyConfigField('pushWebhookUrl', this.value)">
+<div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; font-size:12px; color:var(--text-secondary);">
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-orders" checked onchange="updateAdminNotifyConfigField('pushOrders', this.checked)"><span>Orders Push</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-cashouts" checked onchange="updateAdminNotifyConfigField('pushCashOuts', this.checked)"><span>Cash-Outs Push</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-discounts" checked onchange="updateAdminNotifyConfigField('pushDiscounts', this.checked)"><span>Discount Requests Push</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-stock-red" checked onchange="updateAdminNotifyConfigField('pushStockRed', this.checked)"><span>First Time in Red Push</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-stock-empty" checked onchange="updateAdminNotifyConfigField('pushStockEmpty', this.checked)"><span>Ran Out (0) Push</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-chk-missed" checked onchange="updateAdminNotifyConfigField('pushChecklistMissed', this.checked)"><span>Repeat Missed Task (2+x Push)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-wk-overdue" checked onchange="updateAdminNotifyConfigField('pushWeeklyOverdue', this.checked)"><span>Weekly Task Overdue (4+ Wks Push)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-expiry" checked onchange="updateAdminNotifyConfigField('pushExpiryUrgent', this.checked)"><span>Urgent / Expired Stock Push</span></label>
+</div>
+<button type="button" onclick="sendTestAdminNotification()" style="background:rgba(56,189,248,0.16); border:1px solid #38BDF8; color:#38BDF8; padding:7px 12px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;">
+Send Test Alert Now
+</button>
+</div>
+</div>
+
+<div class="settings-sub-card" id="settings-sub-email">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-email')">
+<span>2. Email Alerts (Gmail / Carrier SMS)</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+<div style="font-size:11px; color:var(--text-muted); line-height:1.4;">Choose which alerts send an email to <strong>alerts@example.com</strong> (or your listed addresses).</div>
+<label class="toggle-switch">
+<input type="checkbox" id="settings-notify-enabled" checked onchange="updateAdminNotifyConfigField('enabled', this.checked)">
+<span class="slider"></span>
+</label>
+</div>
+<div style="margin-bottom:10px;">
+<label style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; display:block; margin-bottom:3px;">Alert Email(s) (comma-separated)</label>
+<input type="text" id="settings-notify-emails" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" value="alerts@example.com" placeholder="e.g. alerts@example.com" onchange="updateAdminNotifyConfigField('alertEmails', this.value)">
+</div>
+<div style="display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--text-secondary);">
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-orders" checked onchange="updateAdminNotifyConfigField('notifyOrders', this.checked)"><span>Veggie / Kitchen / Supply Orders (Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-cashouts" onchange="updateAdminNotifyConfigField('notifyCashOuts', this.checked)"><span>End-of-Day Cash-Outs (Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-discounts" onchange="updateAdminNotifyConfigField('notifyDiscountRequests', this.checked)"><span>Discount % Requests (Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-stock-red" onchange="updateAdminNotifyConfigField('notifyStockRed', this.checked)"><span>Kitchen Red Level (Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-stock-empty" onchange="updateAdminNotifyConfigField('notifyStockEmpty', this.checked)"><span>Kitchen Ran Out / 0 (Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-chk-missed" onchange="updateAdminNotifyConfigField('notifyChecklistMissed', this.checked)"><span>Repeat Missed Task (2+x Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-wk-overdue" onchange="updateAdminNotifyConfigField('notifyWeeklyOverdue', this.checked)"><span>Weekly Task Overdue (4+ Wks Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-expiry" onchange="updateAdminNotifyConfigField('notifyExpiryUrgent', this.checked)"><span>Urgent / Expired Stock (Email)</span></label>
+</div>
+</div>
+</div>
+
+<div class="settings-sub-card" id="settings-sub-broadcast">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-broadcast')">
+<span>3. Staff Procedure Update Alert (Slide-Down Banner)</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">Slides down from the top on app launch and when staff sign in. Requires staff to swipe or tap ✕ to dismiss.</p>
+<input type="text" id="settings-proc-title" class="notes-box" style="min-height: 36px; margin-bottom: 8px; padding: 7px 10px; font-size: 12px;" placeholder="Title (e.g., Procedure Update: 2oz Salsa Cups)">
+<textarea id="settings-proc-body" class="notes-box" style="min-height: 58px; margin-bottom: 10px; padding: 8px 10px; font-size: 12px;" placeholder="Details (e.g., Pre-portion 40 salsa cups at 11:30 AM before lunch rush)..."></textarea>
+<div style="display: flex; gap: 8px;">
+<button type="button" onclick="publishProcedureUpdateFromSettings()" class="btn btn-primary" style="flex: 1; padding: 10px; font-size: 12px;">Publish &amp; Preview Alert</button>
+<button type="button" onclick="clearProcedureUpdateBanner()" class="btn btn-secondary" style="padding: 10px 14px; font-size: 12px;">Clear Active Alert</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 4. INVENTORY PARS, TRIGGERS & SCHEDULE (Kitchen & Admin) -->
+<div class="settings-acc-card settings-kitchen-only" id="settings-acc-inventory" style="border-left:3.5px solid var(--green-zone);">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-inventory')">
+<div>
+<div class="settings-acc-title">Product Names, Staff Buttons &amp; Inventory Pars</div>
+<div class="settings-acc-sub">Rename products (App vs Supplier Email), hide/add staff buttons, kitchen pars &amp; overdue alerts</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div class="settings-sub-card is-open settings-admin-only" id="settings-sub-product-names">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-product-names')">
+<span>Product Names, Email Labels &amp; Staff Buttons</span>
+<span id="settings-prod-mgr-badge" style="font-size:10px; font-weight:800; color:#A78BFA; background:rgba(167,139,250,0.14); border:1px solid rgba(167,139,250,0.45); padding:2px 8px; border-radius:999px;">Customize</span>
+</button>
+<div class="settings-sub-body">
+<p style="font-size:11px; color:var(--text-muted); margin-bottom:10px; line-height:1.45;">
+Set clear <strong>Staff App Names</strong> vs. exact <strong>Supplier Email Names</strong> (e.g. butcher cuts or Auphan SKUs), hide buttons staff don’t use anymore, or add new custom buttons to Kitchen, FOH &amp; BOH.
+</p>
+<label style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-main); margin-bottom:10px; cursor:pointer;">
+<input type="checkbox" id="settings-auphan-pkg-names-chk" checked onchange="toggleUseAuphanNamesForPackagingEmails(this.checked)" style="width:16px; height:16px; accent-color:var(--brand-teal);">
+<span>Auto-use <strong>Auphan POS product names &amp; SKUs</strong> in supplier emails for linked BOH/FOH single-use supplies</span>
+</label>
+<div style="display:flex; gap:8px; flex-wrap:wrap;">
+<button type="button" onclick="openProductCatalogManagerModal('all')" class="btn btn-primary" style="flex:1.3; min-width:190px; padding:9px 14px; font-size:12px;">
+✎ Manage Product Names &amp; Staff Buttons
+</button>
+<button type="button" onclick="openProductCatalogManagerModal('all', true)" style="flex:0.8; min-width:140px; background:rgba(16,185,129,0.14); border:1px solid var(--green-zone); color:var(--green-zone); padding:9px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
+＋ Add New Button
+</button>
+</div>
+</div>
+</div>
+<div class="settings-sub-card" id="settings-sub-proteins">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-proteins')">
+<span data-i18n="settings_triggers_title">Kitchen Traffic Light Triggers (Amber / Red Liters)</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<div id="settings-proteins-container"></div>
+</div>
+</div>
+
+<div class="settings-sub-card" id="settings-sub-supply-pars">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-supply-pars')">
+<span>FOH &amp; BOH Supplies Par Targets &amp; Order Units</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<div id="settings-supply-pars-wrap"></div>
+</div>
+</div>
+
+<div class="settings-sub-card settings-admin-only" id="settings-sub-monthly">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-monthly')">
+<span>Monthly Store Count Day &amp; Overdue Delivery Threshold</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<div class="item-row">
+<div class="item-info">
+<span class="item-name">Monthly Stock Count Day of Month</span>
+<span class="item-unit">Monthly FOH Stock Count card stays hidden on the Cashier home screen until this day.</span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+<label style="font-size: 11px; color: var(--text-muted); font-weight: 700;">Day (1–28):</label>
+<input type="number" id="settings-monthly-count-day" min="1" max="28" class="settings-input" style="width: 60px;" value="1" onchange="monthlyStockCountDay = Math.max(1, Math.min(28, Number(this.value) || 1)); this.value = monthlyStockCountDay; saveSombrerosState(); renderHomeDashboard();">
+<button type="button" id="settings-preview-monthly-btn" onclick="previewMonthlyStockCard = !previewMonthlyStockCard; this.innerText = previewMonthlyStockCard ? 'Card Preview: ON' : 'Card Preview: OFF'; this.style.background = previewMonthlyStockCard ? 'var(--brand-teal)' : 'var(--bg-layer-2)'; this.style.color = previewMonthlyStockCard ? '#0F172A' : 'var(--brand-teal)'; renderHomeDashboard();" style="background: var(--bg-layer-2); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
+Card Preview: OFF
+</button>
+</div>
+</div>
+<div class="item-row" style="margin-bottom:0;">
+<div class="item-info">
+<span class="item-name">Overdue Delivery Alert Threshold</span>
+<span class="item-unit">Flags ordered or backordered items with an OVERDUE alert after this many days.</span>
+</div>
+<div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+<label style="font-size:11px; color:var(--text-muted); font-weight:700;">Days:</label>
+<input type="number" id="settings-overdue-days" min="1" max="30" class="settings-input" style="width:60px;" value="2" onchange="overdueAlertDays = Math.max(1, Number(this.value) || 2); this.value = overdueAlertDays; saveSombrerosState(); renderHomeDashboard();">
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- 5. EXPIRATION CONTROL & DISCOUNT TIMELINES (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-expiry" style="border-left:3.5px solid var(--amber-zone);">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-expiry')">
+<div>
+<div class="settings-acc-title" id="settings-exp-rules-anchor">Expiration Control &amp; Smart Discount Timelines</div>
+<div class="settings-acc-sub">Customize shelf-life auto-discount curves, profile once-over &amp; full CSV export</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin:10px 0;">
+<div style="flex:1; min-width:200px;">
+<div style="font-size:13px; font-weight:800; color:var(--text-main);">Shelf-Life Auto-Discount Profiles</div>
+<div style="font-size:11px; color:var(--text-muted); line-height:1.4; margin-top:2px;">Different products spoil at different speeds. Pick a profile below to customize its automatic discount curve.</div>
+</div>
+<div style="display:flex; gap:6px; flex-wrap:wrap;">
+<button type="button" onclick="openBulkShelfProfileReviewModal()" style="background:rgba(56,189,248,0.14); border:1px solid #38BDF8; color:#38BDF8; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">Inventory Profile Once-Over</button>
+<button type="button" onclick="exportExpirationFullCsv()" style="background:var(--bg-layer-2); border:1px solid var(--brand-teal); color:var(--brand-teal); padding:6px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">Export Full History (CSV)</button>
+</div>
+</div>
+<div id="settings-exp-profile-tabs" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
+<div id="settings-exp-rules-list" style="display:flex; flex-direction:column; gap:7px; margin-bottom:10px;"></div>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<button type="button" onclick="addExpirationDiscountRuleRow()" style="background:rgba(16,185,129,0.14); border:1px solid var(--green-zone); color:var(--green-zone); padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">+ Add Tier to Profile</button>
+<button type="button" onclick="resetExpirationDiscountRulesDefaults()" style="background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-muted); padding:5px 10px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer;">Reset All Profiles to Default</button>
+</div>
+</div>
+</div>
+
+<!-- 6. DISTRIBUTORS & VENDOR EMAIL ROUTING (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-vendors">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-vendors')">
+<div>
+<div class="settings-acc-title">Distributors &amp; Vendor Email Routing</div>
+<div class="settings-acc-sub">Butcher, Produce (FreshPoint) &amp; FE Containers Gmail draft To / CC addresses</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<p style="font-size: 11.5px; color: var(--text-muted); margin: 10px 0; line-height: 1.4;">
+Update vendor names, primary <strong>To:</strong> email addresses, and <strong>CC:</strong> email addresses. Separate multiple emails with a comma.
+</p>
+<div id="settings-distributors-container"></div>
+</div>
+</div>
+
+<!-- 7. STAFF ROSTER, PINS & ONBOARDING TOURS (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-roster" style="border-left:3.5px solid var(--brand-red);">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-roster')">
+<div>
+<div class="settings-acc-title">Staff Roster, 4-Digit POS PINs &amp; Onboarding Tours</div>
+<div class="settings-acc-sub">Add/edit staff accounts, roles, schedule colors, PINs &amp; first-time login tours</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0 8px 0;">
+<span style="font-size:12px; font-weight:800; color:var(--text-main);">User Profiles, Roles &amp; 4-Digit POS PINs</span>
+<button type="button" onclick="addNewEmployee()" style="background:rgba(255, 90, 95, 0.14); border:1px solid var(--brand-red); color:var(--brand-red); padding:6px 12px; border-radius:10px; cursor:pointer; font-size:12px; font-weight:800;">+ Add User Profile</button>
+</div>
+<div id="settings-roster-inline-container"></div>
+<div class="settings-sub-card" id="settings-sub-tours">
+<button type="button" class="settings-sub-header" onclick="toggleSettingsSubCard('settings-sub-tours')">
+<span>First-Time Onboarding Tour Control</span>
+<span style="font-size:10px; color:var(--text-muted);">▾</span>
+</button>
+<div class="settings-sub-body">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+<div style="font-size:11px; color:var(--text-muted);">Reset any staff member below to show the quick tour again on their next PIN sign-in.</div>
+<button type="button" onclick="resetStaffOnboardingTour(null)" style="background:rgba(56,189,248,0.16); border:1px solid #38BDF8; color:#38BDF8; padding:6px 11px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">
+↻ Reset All Staff Tours
+</button>
+</div>
+<div id="settings-tour-reset-list" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+</div>
+</div>
+</div>
+</div>
+
+
+<!-- 8. BUSINESS BASELINE & OVERHEAD TAB SECTION (Admin Only) -->
+<div class="settings-acc-card settings-admin-only" id="settings-acc-baseline" style="border-left:3.5px solid #6366F1;">
+<button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-baseline'); if (typeof renderBusinessBaselineTabSection === 'function') renderBusinessBaselineTabSection();">
+<div>
+<div class="settings-acc-title">Business Baseline &amp; Overhead (For Ask AI &amp; Big-Picture Planning)</div>
+<div class="settings-acc-sub">Staff pay rates, rent/mortgage, strata, recurring bills, one-off expenses &amp; targets</div>
+</div>
+<span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</button>
+<div class="settings-acc-body">
+<div id="business-baseline-tab-content" style="padding-top:10px;"></div>
+</div>
+</div>
+<div style="height: 100px;"></div>
+</div>
+</main>
+<div id="public-catering-portal" style="display:none;"></div>
+<div id="auphan-visual-lightbox" class="exp-lightbox-overlay" style="z-index:9900;" onclick="if (event.target === this) closeAuphanVisualLightbox();">
+<div class="exp-lightbox-card" style="max-width:min(540px, 95vw); align-items:stretch;">
+<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+<div style="min-width:0;">
+<div id="aup-lb-title" style="font-size:15.5px; font-weight:900; color:var(--text-main); line-height:1.25;"></div>
+<div id="aup-lb-meta" style="font-size:11.5px; color:var(--text-muted); margin-top:4px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"></div>
+</div>
+<button type="button" onclick="closeAuphanVisualLightbox()" class="exp-icon-btn" aria-label="Close">
+<svg class="exp-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+</button>
+</div>
+<div id="aup-lb-visual-stage" style="display:flex; align-items:center; justify-content:center; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:12px; min-height:210px; max-height:46vh; overflow:hidden; padding:12px;"></div>
+<div id="aup-lb-specs" style="font-size:12px; color:var(--text-secondary); background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:9px 12px; line-height:1.45;"></div>
+<div id="aup-lb-actions" style="display:flex; flex-wrap:wrap; gap:7px; justify-content:space-between; align-items:center;"></div>
+</div>
+</div>
+<div id="custom-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.82); z-index: 3500; justify-content: center; align-items: center; padding: 16px;">
+<div id="custom-modal-card" style="background: var(--card-bg); padding: 20px 22px; border-radius: 16px; width: 100%; max-width: 440px; border: 1px solid var(--card-border); box-shadow: 0 10px 30px rgba(0,0,0,0.7); max-height: 94vh; overflow-y: auto;">
+<h3 id="modal-title" style="margin-bottom: 8px; color: var(--brand-red); font-size: 18px; font-weight:800;"></h3>
+<p id="modal-text" style="font-size: 13px; margin-bottom: 14px; color: var(--text-muted); line-height: 1.4;"></p>
+<input type="text" id="modal-input" class="notes-box" style="min-height: 42px; margin-bottom: 16px; display: none; width: 100%; padding: 10px 12px; font-size: 15px;">
+<div id="modal-video-inputs" style="display: none; flex-direction: column; gap: 10px; margin-bottom: 16px;">
+<input type="text" id="modal-vid-title" class="notes-box" style="min-height: 38px; margin-bottom: 0;" placeholder="Module Title (e.g. Morning Shift Guide)">
+<select id="modal-vid-cat" class="notes-box" style="min-height: 38px; margin-bottom: 0;">
+<option value="kitchen_weekly">Kitchen Weekly</option>
+<option value="kitchen_daily">Kitchen Daily</option>
+<option value="caja_morning">Cashier Morning Shift</option>
+<option value="caja_midday">Cashier Midday & Handover</option>
+<option value="caja_evening">Cashier Evening / Closing</option>
+<option value="caja_weekly">Cashier Weekly Cleaning</option>
+</select>
+<input type="text" id="modal-vid-yt" class="notes-box" style="min-height: 38px; margin-bottom: 0;" placeholder="YouTube Link or Video ID (e.g., dQw4w9WgXcQ)">
+<textarea id="modal-vid-checklist" class="notes-box" style="min-height: 70px; margin-bottom: 0;" placeholder="Checklist steps separated by commas"></textarea>
+</div>
+<div id="modal-timerange" style="display: none; margin-bottom: 16px; flex-direction: column; gap: 12px;">
+<div>
+<label style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 6px;">Quick Preset Shifts</label>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px;">
+<button type="button" onclick="applyShiftPreset('11:30', '16:30')" style="background: var(--bg-dark); border: 1px solid var(--card-border); color: var(--text-main); padding: 8px 4px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;">Morning<br><span style="font-size:9px; color:var(--text-muted);">11:30-4:30</span></button>
+<button type="button" onclick="applyShiftPreset('12:00', '16:00')" style="background: var(--bg-dark); border: 1px solid var(--card-border); color: var(--text-main); padding: 8px 4px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;">Midday<br><span style="font-size:9px; color:var(--text-muted);">12:00-4:00</span></button>
+<button type="button" onclick="applyShiftPreset('16:30', '20:30')" style="background: var(--bg-dark); border: 1px solid var(--card-border); color: var(--text-main); padding: 8px 4px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;">Evening<br><span style="font-size:9px; color:var(--text-muted);">4:30-8:30</span></button>
+</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center;">
+<div style="flex:1;">
+<label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">Start Time</label>
+<input type="time" id="modal-time-start" class="notes-box" style="min-height: 40px; margin-bottom: 0; padding: 8px; font-size: 13px;" value="12:00">
+</div>
+<span style="color: var(--text-muted); margin-top: 16px;">to</span>
+<div style="flex:1;">
+<label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">End Time</label>
+<input type="time" id="modal-time-end" class="notes-box" style="min-height: 40px; margin-bottom: 0; padding: 8px; font-size: 13px;" value="16:00">
+</div>
+</div>
+<div>
+<label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">Assign Staff Member</label>
+<select id="modal-shift-staff" class="notes-box" style="min-height: 40px; margin-bottom: 0; padding: 8px; font-size: 13px;"></select>
+</div>
+</div>
+<div id="modal-editor-container" style="display: none; max-height: 300px; overflow-y: auto; margin-bottom: 16px;"></div>
+<div id="modal-list" style="display: none; max-height: 260px; overflow-y: auto; margin-bottom: 16px;"></div>
+<div style="display: flex; gap: 12px;">
+<button class="btn btn-secondary" id="modal-cancel" style="padding: 12px; flex: 1;">Cancel</button>
+<button class="btn btn-primary" id="modal-confirm" style="padding: 12px; flex: 1;">Confirm</button>
+</div>
+</div>
+</div>
+<script src="js_core.js?v=182"></script>
+<script src="js_ops.js?v=182"></script>
+<script src="js_modules.js?v=182"></script>
+</body>
+</html>
