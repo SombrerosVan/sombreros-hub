@@ -4192,3 +4192,30 @@ margin-bottom: 8px;
   border-color: var(--amber-zone);
   color: var(--amber-zone);
 }
+
+
+/* v183: Menu Training Card Active State + Clickable Coin Rolls Chip */
+body.training-practice-mode #menu-training-mode-btn {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1.5px solid #FFFFFF !important;
+}
+body.light-theme.training-practice-mode #menu-training-mode-btn {
+  background: #EFF6FF !important;
+  border: 1.5px solid #2563EB !important;
+}
+.co-float-chip-rolls {
+  cursor: pointer;
+  border-color: var(--brand-teal) !important;
+  color: var(--brand-teal) !important;
+  background: rgba(32, 227, 178, 0.08) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+.co-float-chip-rolls:hover {
+  background: rgba(32, 227, 178, 0.18) !important;
+}
+.co-float-chip-rolls:active {
+  transform: scale(0.96);
+}

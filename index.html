@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=182">
-  <link rel="stylesheet" href="styles.css?v=182">
+  <link rel="manifest" href="manifest.json?v=183">
+  <link rel="stylesheet" href="styles.css?v=183">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -134,9 +134,6 @@ Pair this phone or tablet once with Sombreros Hub. Get these from management (or
 <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
 <span id="header-notif-badge" class="notif-bell-badge">0</span>
 </button>
-<button type="button" id="header-training-btn" class="header-training-active-btn" onclick="toggleTrainingPracticeMode()" data-tip="Toggle Training Mode: practice freely without saving or submitting anything to the back end" style="background: var(--card-bg); border: 1.5px solid rgba(255,255,255,0.65); color: var(--text-main); padding: 5px 9px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
-Training
-</button>
 <button type="button" id="header-lang-btn" onclick="toggleLanguage()" data-tip="Instantly translate all menus, items, and checklists between English and Español" style="background: var(--card-bg); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer; letter-spacing: 0.5px;" title="Switch Language / Cambiar Idioma">
 EN|ES
 </button>
@@ -157,6 +154,17 @@ EN|ES
 <div id="menu-role-banner" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; background: var(--bg-layer-2); color: var(--text-secondary); border: 1px solid var(--card-border);">
 Role: Kitchen & Management (Full Access)
 </div>
+<button type="button" id="menu-training-mode-btn" onclick="toggleTrainingPracticeMode(); closeMenuDrawer();" style="width:100%; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; text-align:left; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:11px; padding:9px 11px; margin-bottom:10px; cursor:pointer; transition:all 0.16s ease;">
+<div style="min-width:0; flex:1;">
+<div style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:800; color:var(--text-main);">
+<span>🎓 Training Mode</span>
+</div>
+<div id="menu-training-desc" style="font-size:10.5px; color:var(--text-muted); line-height:1.3; margin-top:2px;">
+Practice safely — nothing you tap or submit will be saved or sent.
+</div>
+</div>
+<span id="menu-training-status-pill" style="font-size:10px; font-weight:900; padding:2px 8px; border-radius:999px; background:var(--bg-dark); border:1px solid var(--card-border); color:var(--text-muted); flex-shrink:0; margin-top:1px;">OFF</span>
+</button>
 <button type="button" class="menu-item active" id="nav-home" onclick="switchView('home'); closeMenuDrawer();">
 <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
 <span data-i18n="nav_home">Home Dashboard</span>
@@ -378,9 +386,6 @@ Role: Kitchen & Management (Full Access)
 <button type="button" id="studio-notif-btn" class="notif-bell-btn" onclick="toggleNotificationShade()" data-tip="Open Notification Center (same alerts sent to ntfy)" title="Notifications">
 <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
 <span id="studio-notif-badge" class="notif-bell-badge">0</span>
-</button>
-<button type="button" id="studio-training-btn" class="studio-ctrl-pill" onclick="toggleTrainingPracticeMode()" data-tip="Toggle Training Mode: practice freely without saving or submitting anything to the back end" style="border: 1.5px solid rgba(255,255,255,0.65); color: var(--text-main);">
-Training
 </button>
 <button type="button" id="studio-lang-btn" class="studio-ctrl-pill" onclick="toggleLanguage()" data-tip="Instantly translate all menus, items, and checklists between English and Español" style="color: #2563EB;">
 EN|ES
@@ -926,6 +931,10 @@ Post Suggestion & Add My Vote ▲
 </div>
 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
 <span style="font-size:11px; font-weight:800; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:5px 10px; border-radius:999px; color:var(--text-main);" id="co-today-date-pill"></span>
+<button type="button" id="co-coin-req-history-btn" onclick="openCoinRequestsHistoryModal()" style="display:inline-flex; align-items:center; gap:5px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); padding:6px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+🪙 Coin Requests &amp; History
+</button>
+
 <button type="button" id="co-hdr-excel-btn" onclick="exportCashOutBookkeepingExcel('month', cashOutLedgerMonth || getLocalDateKey().slice(0,7))" style="display:none; background:rgba(16,185,129,0.16); border:1px solid var(--green-zone); color:var(--green-zone); padding:6px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer;">
 ⬇ Excel for Books (.xlsx)
 </button>
@@ -1075,7 +1084,7 @@ Type 2 digits (e.g. <strong>05</strong> or <strong>12</strong>) to auto-jump to 
 </div>
 <div class="co-denom-box rolls-box">
 <div class="co-denom-label"><span style="color:var(--brand-teal);" id="co-lbl-rolls">Rolls ($)</span><span class="co-denom-sub" id="co-sub-rolls">$0.00</span></div>
-<input type="number" step="0.01" min="0" inputmode="decimal" enterkeyhint="done" id="co-rolls-total-input" class="co-denom-input" style="color:var(--brand-teal);" placeholder="0.00" onfocus="this.select()" oninput="recalcCashOutForm()">
+<input type="number" step="0.01" min="0" inputmode="decimal" enterkeyhint="done" id="co-rolls-total-input" class="co-denom-input" style="color:var(--brand-teal);" placeholder="0.00" onfocus="this.select()" oninput="onManualCoinRollsTotalInput()">
 </div>
 </div>
 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:12px;">
@@ -1087,6 +1096,7 @@ Type 2 digits (e.g. <strong>05</strong> or <strong>12</strong>) to auto-jump to 
 <button type="button" class="co-roll-chip" onclick="addCoinRollAmount(2)">+$2 (5¢)</button>
 <button type="button" class="co-roll-chip" onclick="clearCoinRolls()" style="color:var(--text-muted);">CLR</button>
 </div>
+<div id="co-rolls-breakdown-chips" style="display:none; flex-wrap:wrap; gap:5px; margin-top:-6px; margin-bottom:10px;"></div>
 <div id="co-live-match-box" style="background:var(--bg-dark); border:1.5px solid var(--card-border); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--text-muted);">
 Count the remaining bills, loose coins &amp; coin rolls — target is <strong style="color:var(--text-main);">$300.00</strong>.
 </div>
@@ -1997,8 +2007,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=182"></script>
-<script src="js_ops.js?v=182"></script>
-<script src="js_modules.js?v=182"></script>
+<script src="js_core.js?v=183"></script>
+<script src="js_ops.js?v=183"></script>
+<script src="js_modules.js?v=183"></script>
 </body>
 </html>

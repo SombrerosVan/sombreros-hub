@@ -4658,7 +4658,8 @@ chips.push(`<span class="co-float-chip ${isLowUnreq ? 'low-coin' : ''}" title="$
 });
 const rolls = Number(coinRollsTotal || 0);
 if (rolls > 0) {
-chips.push(`<span class="co-float-chip" style="border-color:var(--brand-teal); color:var(--brand-teal);">Rolls: <strong>${fmtCad(rolls)}</strong></span>`);
+const escEidForRolls = String(entryId || '').replace(/'/g, "\'");
+chips.push(`<button type="button" class="co-float-chip co-float-chip-rolls" onclick="event.stopPropagation(); openClosingFloatRollsBreakdownModal('${escEidForRolls}', ${rolls});" title="Tap to see which coin rolls make up ${fmtCad(rolls)}"><span>🪙 Rolls: <strong>${fmtCad(rolls)}</strong></span><span style="font-size:10px; opacity:0.85;">▾</span></button>`);
 }
 return `<div class="co-float-chip-grid">${chips.join('')}</div>`;
 }
@@ -4674,7 +4675,7 @@ return `<div style="margin-top:6px; margin-bottom:8px;">
 </button>
 <div id="${domId}" style="display:none; margin-top:6px; padding:8px 10px; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:9px;">
 <div style="font-size:10.5px; font-weight:800; color:var(--text-muted); margin-bottom:3px;">Exact Notes &amp; Coins Left in Register at Close (${escapeCashOutHtml(entry.dateKey)} · ${escapeCashOutHtml(entry.cashier)})</div>
-${buildFloatDenomChipsHtml(entry.denomCounts, entry.coinRollsTotal, { interactive: false })}
+${buildFloatDenomChipsHtml(entry.denomCounts, entry.coinRollsTotal, { interactive: false, entryId: entry.id })}
 <div style="font-size:10px; color:var(--text-muted); margin-top:5px;">${escapeCashOutHtml(summaryText)}</div>
 </div>
 </div>`;
@@ -16991,6 +16992,523 @@ function triggerRevokeAllStaffSessions() {
     }
   });
 }
+
+
+
+
+// =========================================================================
+// N) v183 MOBILE UX & CASH-OUT UPGRADES:
+//    1. Burger Menu Training Mode Status Sync
+//    2. Coin & Note Request History Log + Top Quick Button Modal
+//    3. Clickable "Rolls: $XX.XX" Breakdown Modal (Exact + Smart Canadian Roll Decoder)
+// =========================================================================
+var cashOutChangeRequestHistory = [];
+
+function updateMenuTrainingButtonUI(isOn) {
+  const pill = document.getElementById('menu-training-status-pill');
+  const desc = document.getElementById('menu-training-desc');
+  if (pill) {
+    pill.innerText = isOn ? 'ON' : 'OFF';
+    pill.style.background = isOn ? 'var(--green-zone)' : 'var(--bg-dark)';
+    pill.style.color = isOn ? '#0B1220' : 'var(--text-muted)';
+    pill.style.borderColor = isOn ? 'var(--green-zone)' : 'var(--card-border)';
+  }
+  if (desc) {
+    const isEs = (typeof currentLang !== 'undefined' && currentLang === 'es');
+    desc.innerText = isOn
+      ? (isEs ? 'Activo: modo de práctica (toca para salir y volver a datos reales).' : 'Active: practice sandbox ON (tap to exit back to live store data).')
+      : (isEs ? 'Modo de práctica: nada de lo que toques o envíes se guardará.' : 'Practice safely — nothing you tap or submit will be saved or sent.');
+  }
+}
+
+function mergeChangeRequestHistorySafely(existingArr, incomingArr) {
+  const byId = {};
+  const add = (rec) => {
+    if (!rec || typeof rec !== 'object') return;
+    const k = String(rec.id || (String(rec.ts || 0) + '_' + String(rec.denomLabel || '') + '_' + String(rec.action || '')));
+    if (!byId[k] || Number(rec.ts || 0) >= Number(byId[k].ts || 0)) {
+      byId[k] = rec;
+    }
+  };
+  (Array.isArray(existingArr) ? existingArr : []).forEach(add);
+  (Array.isArray(incomingArr) ? incomingArr : []).forEach(add);
+  return Object.values(byId)
+    .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
+    .slice(0, 120);
+}
+
+function logChangeRequestHistoryEvent(actionType, denomLabel, extra) {
+  if (typeof isTrainingPracticeMode !== 'undefined' && isTrainingPracticeMode) return;
+  if (!Array.isArray(cashOutChangeRequestHistory)) cashOutChangeRequestHistory = [];
+  const now = Date.now();
+  const ex = extra || {};
+  const qty = Math.max(1, Number(ex.requestQty || 1));
+  const def = (typeof getChangeCatalogItem === 'function') ? getChangeCatalogItem(denomLabel) : null;
+  const estDollars = (def && def.unitValue > 0) ? (qty * def.unitValue) : 0;
+  cashOutChangeRequestHistory.unshift({
+    id: 'crh_' + now + '_' + Math.random().toString(36).slice(2, 6),
+    ts: now,
+    dateKey: ex.dateKey || getLocalDateKey(),
+    time: ex.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    action: String(actionType || 'requested'), // 'requested' | 'updated' | 'restocked' | 'auto_restocked' | 'cancelled'
+    denomLabel: String(denomLabel || ''),
+    requestQty: qty,
+    estDollars: estDollars,
+    by: String(ex.by || currentLoggedInUser || 'Staff'),
+    note: String(ex.note || '')
+  });
+  if (cashOutChangeRequestHistory.length > 120) {
+    cashOutChangeRequestHistory = cashOutChangeRequestHistory.slice(0, 120);
+  }
+}
+
+function updateCashOutTopCoinRequestsBtnUI() {
+  const btn = document.getElementById('co-coin-req-history-btn');
+  if (!btn) return;
+  const active = (typeof getActiveChangeRequestsList === 'function') ? getActiveChangeRequestsList() : [];
+  const isEs = (typeof currentLang !== 'undefined' && currentLang === 'es');
+  if (active.length > 0) {
+    const tot = (typeof computeActiveChangeRequestsTotalDollars === 'function') ? computeActiveChangeRequestsTotalDollars(active) : 0;
+    btn.innerHTML = `🪙 ${isEs ? 'Cambio' : 'Coin Requests'} <span style="background:var(--amber-zone); color:#0B1220; border-radius:999px; padding:1px 7px; font-size:10.5px; font-weight:900;">${active.length} · $${tot}</span>`;
+    btn.style.background = 'rgba(245, 158, 11, 0.14)';
+    btn.style.borderColor = 'var(--amber-zone)';
+    btn.style.color = 'var(--amber-zone)';
+  } else {
+    btn.innerHTML = isEs ? '🪙 Solicitudes de Cambio' : '🪙 Coin Requests &amp; History';
+    btn.style.background = 'var(--bg-layer-2)';
+    btn.style.borderColor = 'var(--card-border)';
+    btn.style.color = 'var(--text-main)';
+  }
+}
+
+function buildCombinedCoinRequestHistoryList() {
+  const events = Array.isArray(cashOutChangeRequestHistory) ? cashOutChangeRequestHistory.slice() : [];
+  const seenKeys = {};
+  events.forEach(ev => {
+    seenKeys[`${ev.dateKey}|${ev.denomLabel}|${ev.action}`] = true;
+  });
+
+  // Include current state entries (e.g. requests or restocks made before v183)
+  Object.values(cashOutActiveChangeRequests || {}).forEach(rec => {
+    if (!rec || !rec.denomLabel) return;
+    const act = rec.status === 'requested' ? 'requested' : (rec.autoRestocked ? 'auto_restocked' : (rec.status || 'restocked'));
+    const dKey = rec.status === 'requested' ? (rec.requestedDate || '') : (rec.clearedDate || rec.requestedDate || '');
+    const k = `${dKey}|${rec.denomLabel}|${act}`;
+    if (seenKeys[k]) return;
+    seenKeys[k] = true;
+    events.push({
+      id: 'state_' + k,
+      ts: Number(rec.updatedAt || rec.clearedAt || rec.requestedAt || 0),
+      dateKey: dKey || getLocalDateKey(),
+      time: rec.requestedTime || '',
+      action: act,
+      denomLabel: rec.denomLabel,
+      requestQty: Math.max(1, Number(rec.requestQty || 1)),
+      by: rec.status === 'requested' ? (rec.requestedBy || 'Staff') : (rec.clearedBy || 'Admin'),
+      note: rec.note || (rec.autoRestocked && rec.restockedQtySeen ? `${rec.restockedQtySeen} counted at close` : '')
+    });
+  });
+
+  // Also include historical cash-out submissions that flagged changeNeeded
+  (cashOutEntries || []).slice(0, 40).forEach(e => {
+    if (!e || !Array.isArray(e.changeNeeded) || e.changeNeeded.length === 0) return;
+    e.changeNeeded.forEach(lbl => {
+      const k = `${e.dateKey}|${lbl}|requested`;
+      if (seenKeys[k]) return;
+      seenKeys[k] = true;
+      events.push({
+        id: `co_${e.id}_${lbl}`,
+        ts: Number(e.createdAt || 0),
+        dateKey: e.dateKey || '',
+        time: e.submittedTime || '',
+        action: 'requested',
+        denomLabel: lbl,
+        requestQty: 1,
+        by: e.cashier || 'Cashier',
+        note: 'Flagged during End-of-Day Cash-Out'
+      });
+    });
+  });
+
+  return events.sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0) || String(b.dateKey || '').localeCompare(String(a.dateKey || ''))).slice(0, 40);
+}
+
+function openCoinRequestsHistoryModal() {
+  if (typeof reconcileAutoRestockedChangeRequestsFromLatestFloat === 'function') {
+    reconcileAutoRestockedChangeRequestsFromLatestFloat(false);
+  }
+  const activeReqs = (typeof getActiveChangeRequestsList === 'function') ? getActiveChangeRequestsList() : [];
+  const totalDollars = (typeof computeActiveChangeRequestsTotalDollars === 'function') ? computeActiveChangeRequestsTotalDollars(activeReqs) : 0;
+  const histEvents = buildCombinedCoinRequestHistoryList();
+  const isEs = (typeof currentLang !== 'undefined' && currentLang === 'es');
+
+  const activeHtml = activeReqs.length === 0
+    ? `<div style="padding:12px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.4); border-radius:10px; font-size:12.5px; font-weight:700; color:var(--green-zone);">
+         ✓ ${isEs ? 'Nadie tiene solicitudes activas de monedas o billetes en este momento.' : 'No one has an active coin or bill request right now.'}
+       </div>`
+    : activeReqs.map(r => {
+        const esc = String(r.denomLabel || '').replace(/'/g, "\\'");
+        const qtyTxt = (typeof formatChangeReqAmountLabel === 'function') ? formatChangeReqAmountLabel(r.denomLabel, r.requestQty || 1) : (`×${r.requestQty || 1}`);
+        const whenTxt = (typeof formatFriendlyRequestDay === 'function')
+          ? formatFriendlyRequestDay(r.requestedDate || '', r.requestedTime || '')
+          : (r.requestedDate || '');
+        return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:rgba(245,158,11,0.10); border:1.5px solid rgba(245,158,11,0.48); border-left:4px solid var(--amber-zone); border-radius:10px; margin-bottom:7px;">
+          <div style="min-width:160px; flex:1;">
+            <div style="font-size:13.5px; font-weight:900; color:var(--text-main);">
+              <span style="color:var(--amber-zone);">🪙 ${escapeCashOutHtml(r.denomLabel)}</span> — <span style="color:var(--amber-zone);">${escapeCashOutHtml(qtyTxt)}</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+              ${isEs ? 'Solicitado por' : 'Requested by'} <strong style="color:var(--text-main);">${escapeCashOutHtml(r.requestedBy || 'Staff')}</strong> · ${escapeCashOutHtml(whenTxt)}${r.note ? (' · "' + escapeCashOutHtml(r.note) + '"') : ''}
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button type="button" onclick="document.getElementById('custom-modal').style.display='none'; showAlreadyRequestedChangeBanner('${esc}');" class="co-subtle-toggle-btn" style="font-size:11px; padding:4px 9px; border-color:#38BDF8; color:#38BDF8;">Edit</button>
+            <button type="button" onclick="cancelChangeDenomRequest('${esc}', true); openCoinRequestsHistoryModal();" class="co-subtle-toggle-btn active-chip" style="font-size:11px; padding:4px 9px; font-weight:900;">✓ Restocked</button>
+          </div>
+        </div>`;
+      }).join('');
+
+  const quickAddBtns = (typeof CHANGE_REQUEST_CATALOG !== 'undefined' ? CHANGE_REQUEST_CATALOG : []).map(c => {
+    const isAct = Boolean(getActiveChangeRequestObj(c.label));
+    const esc = c.label.replace(/'/g, "\\'");
+    return `<button type="button" onclick="${isAct ? `document.getElementById('custom-modal').style.display='none'; showAlreadyRequestedChangeBanner('${esc}');` : `requestChangeDenomNow('${esc}', '${c.denomId}'); openCoinRequestsHistoryModal();`}" style="padding:4px 9px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; background:${isAct ? 'rgba(245,158,11,0.18)' : 'var(--bg-layer-2)'}; border:1px solid ${isAct ? 'var(--amber-zone)' : 'var(--card-border)'}; color:${isAct ? 'var(--amber-zone)' : 'var(--text-main)'};">
+      ${isAct ? '✓ ' : '+ '}${escapeCashOutHtml(c.label)}
+    </button>`;
+  }).join('');
+
+  const badgeMeta = {
+    requested:      { lbl: 'Requested',      col: 'var(--amber-zone)', bg: 'rgba(245,158,11,0.14)' },
+    updated:        { lbl: 'Qty Updated',    col: '#38BDF8',           bg: 'rgba(56,189,248,0.14)' },
+    restocked:      { lbl: 'Restocked ✓',    col: 'var(--green-zone)', bg: 'rgba(16,185,129,0.14)' },
+    auto_restocked: { lbl: 'Auto-Reset ✓',   col: 'var(--brand-teal)', bg: 'rgba(32,227,178,0.12)' },
+    cancelled:      { lbl: 'Cancelled',      col: 'var(--text-muted)', bg: 'var(--bg-layer-2)' }
+  };
+
+  const histHtml = histEvents.length === 0
+    ? `<div style="padding:12px; text-align:center; font-size:12px; color:var(--text-muted);">No coin or bill request history recorded yet.</div>`
+    : histEvents.map(ev => {
+        const bm = badgeMeta[ev.action] || badgeMeta.requested;
+        const qtyPart = ev.action === 'requested' || ev.action === 'updated'
+          ? ` (${(typeof formatChangeReqAmountLabel === 'function') ? formatChangeReqAmountLabel(ev.denomLabel, ev.requestQty || 1) : ('×' + (ev.requestQty || 1))})`
+          : '';
+        return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; border-bottom:1px solid var(--separator-color); font-size:12px;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:800; color:var(--text-main);">${escapeCashOutHtml(ev.denomLabel)}<span style="color:${bm.col}; font-weight:700;">${escapeCashOutHtml(qtyPart)}</span></div>
+            <div style="font-size:10.5px; color:var(--text-muted); margin-top:1px;">
+              <strong>${escapeCashOutHtml(ev.by || 'Staff')}</strong> · ${escapeCashOutHtml(ev.dateKey || '')}${ev.time ? (' ' + escapeCashOutHtml(ev.time)) : ''}${ev.note ? (' · ' + escapeCashOutHtml(ev.note)) : ''}
+            </div>
+          </div>
+          <span style="font-size:10px; font-weight:800; color:${bm.col}; background:${bm.bg}; border:1px solid ${bm.col}; padding:2px 8px; border-radius:999px; white-space:nowrap;">${bm.lbl}</span>
+        </div>`;
+      }).join('');
+
+  const editorEl = document.getElementById('modal-editor-container');
+  if (editorEl) {
+    editorEl.style.display = 'block';
+    editorEl.innerHTML = `
+      <div style="margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+          <span style="font-size:11px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.05em;">
+            Active Requests (${activeReqs.length}${totalDollars > 0 ? ' · $' + totalDollars : ''})
+          </span>
+          ${activeReqs.length > 0 ? `<button type="button" onclick="markAllActiveChangeRequestsRestocked(); openCoinRequestsHistoryModal();" class="co-subtle-toggle-btn active-chip" style="font-size:10.5px; padding:3px 9px;">✓ Mark All Restocked</button>` : ''}
+        </div>
+        ${activeHtml}
+      </div>
+      <div style="margin-bottom:12px; padding:9px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
+        <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:6px;">Quick Request a Roll / Bill Pack:</div>
+        <div style="display:flex; flex-wrap:wrap; gap:5px;">${quickAddBtns}</div>
+      </div>
+      <div>
+        <div style="font-size:11px; font-weight:900; color:var(--brand-teal); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:6px;">
+          Recent Request History (${histEvents.length})
+        </div>
+        <div style="max-height:240px; overflow-y:auto; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
+          ${histHtml}
+        </div>
+      </div>
+    `;
+  }
+  showModal({
+    title: isEs ? '🪙 Solicitudes e Historial de Cambio' : '🪙 Coin & Note Requests + History',
+    text: isEs ? 'Revisa rápidamente si alguien ya pidió rollos o billetes y ve el historial reciente.' : 'Check if someone already requested a coin roll and view recent restock history.',
+    type: 'custom-editor',
+    wide: true,
+    showCancel: false,
+    confirmLabel: isEs ? 'Cerrar' : 'Done'
+  });
+}
+
+// =========================================================================
+// CLICKABLE "ROLLS: $XX.XX" BREAKDOWN MODAL (EXACT + SMART CANADIAN DECODER)
+// =========================================================================
+function decodeCanadianCoinRollCombinations(totalDollars) {
+  const amt = Math.round(Number(totalDollars || 0) * 100) / 100;
+  if (amt <= 0) return { primary: [], alternates: [], remainder: 0 };
+
+  // Single-denomination exact matches (e.g. $10 -> 1× Quarters, 2× Dimes, 5× Nickels)
+  const exactSingles = [];
+  CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
+    const cnt = amt / sp.rollDollars;
+    if (cnt >= 1 && Math.abs(cnt - Math.round(cnt)) < 0.001) {
+      const q = Math.round(cnt);
+      exactSingles.push({ spec: sp, qty: q, dollars: q * sp.rollDollars, coins: q * sp.coinsPerRoll });
+    }
+  });
+
+  // Greedy fewest-rolls combination (standard bank roll breakdown, e.g. $85 -> $50 + $25 + $10)
+  let rem = amt;
+  const greedy = [];
+  CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
+    if (rem + 0.001 >= sp.rollDollars) {
+      const q = Math.floor((rem + 0.001) / sp.rollDollars);
+      if (q > 0) {
+        greedy.push({ spec: sp, qty: q, dollars: q * sp.rollDollars, coins: q * sp.coinsPerRoll });
+        rem = Math.round((rem - q * sp.rollDollars) * 100) / 100;
+      }
+    }
+  });
+
+  const primary = greedy;
+  const alternates = exactSingles.filter(ex => {
+    if (primary.length === 1 && primary[0].spec.id === ex.spec.id && primary[0].qty === ex.qty) return false;
+    return true;
+  });
+
+  return { primary, alternates, remainder: rem };
+}
+
+function saveConfirmedRollsBreakdownForEntry(entryId, rollsObj) {
+  const entry = (cashOutEntries || []).find(e => e.id === entryId);
+  if (!entry) return;
+  const clean = {};
+  let total = 0;
+  CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
+    const q = Math.max(0, parseInt(rollsObj[sp.id], 10) || 0);
+    if (q > 0) {
+      clean[sp.id] = q;
+      total += q * sp.rollDollars;
+    }
+  });
+  entry.coinRollCounts = clean;
+  if (total > 0) entry.coinRollsTotal = Math.round(total * 100) / 100;
+  entry.updatedAt = Date.now();
+  if (typeof saveCashOutProtectedVault === 'function') saveCashOutProtectedVault(false);
+  saveSombrerosState(true);
+  if (typeof renderAdminLatestRegisterFloatPanel === 'function') renderAdminLatestRegisterFloatPanel();
+  if (typeof renderAdminCashOutReconciliation === 'function' && document.getElementById('view-cashout')?.classList.contains('active')) {
+    renderAdminCashOutReconciliation();
+  }
+  showTopToast({
+    title: '✓ Coin Rolls Saved',
+    message: `Saved exact roll breakdown (${fmtCad(entry.coinRollsTotal)}) for ${entry.dateKey}.`,
+    variant: 'ordered',
+    durationMs: 2600
+  });
+}
+
+function openClosingFloatRollsBreakdownModal(entryId, fallbackTotalDollars) {
+  const entry = entryId ? (cashOutEntries || []).find(e => e.id === entryId) : null;
+  const totalDollars = Number((entry && entry.coinRollsTotal) || fallbackTotalDollars || 0);
+  const savedCounts = (entry && entry.coinRollCounts && typeof entry.coinRollCounts === 'object') ? entry.coinRollCounts : null;
+  const hasSavedExact = Boolean(savedCounts && Object.values(savedCounts).some(v => Number(v || 0) > 0));
+  const isAdm = isAdminUser(currentLoggedInUser);
+
+  let bodyHtml = '';
+  if (hasSavedExact) {
+    const rows = CANADIAN_COIN_ROLL_SPECS.map(sp => {
+      const q = parseInt(savedCounts[sp.id], 10) || 0;
+      if (q <= 0) return '';
+      const sub = q * sp.rollDollars;
+      const coins = q * sp.coinsPerRoll;
+      return `<div style="display:flex; justify-content:space-between; align-items:center; padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-teal); border-radius:9px; margin-bottom:6px;">
+        <div>
+          <div style="font-size:13.5px; font-weight:800; color:var(--text-main);">${q}× ${sp.label} Roll${q === 1 ? '' : 's'}</div>
+          <div style="font-size:11px; color:var(--text-muted);">${coins} coins total ($${sp.rollDollars}/roll)</div>
+        </div>
+        <strong style="font-size:14.5px; color:var(--brand-teal);">${fmtCad(sub)}</strong>
+      </div>`;
+    }).filter(Boolean).join('');
+
+    bodyHtml = `
+      <div style="font-size:11px; font-weight:800; color:var(--green-zone); text-transform:uppercase; margin-bottom:7px;">
+        ✓ Exact Coin Rolls Logged at Close (${fmtCad(totalDollars)})
+      </div>
+      ${rows}
+    `;
+  } else {
+    const decoded = decodeCanadianCoinRollCombinations(totalDollars);
+    const primaryRows = decoded.primary.map(item => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 11px; background:var(--bg-dark); border:1px solid rgba(32,227,178,0.45); border-left:4px solid var(--brand-teal); border-radius:9px; margin-bottom:6px;">
+        <div>
+          <div style="font-size:14px; font-weight:900; color:var(--text-main);">${item.qty}× ${item.spec.label} Roll${item.qty === 1 ? '' : 's'}</div>
+          <div style="font-size:11px; color:var(--text-muted);">${item.coins} coins ($${item.spec.rollDollars} per roll)</div>
+        </div>
+        <strong style="font-size:15px; color:var(--brand-teal);">${fmtCad(item.dollars)}</strong>
+      </div>
+    `).join('');
+
+    const altRows = decoded.alternates.length > 0
+      ? `<div style="margin-top:9px; padding:8px 10px; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:9px;">
+          <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:4px;">Or Possibly (Other Exact Canadian Roll Combos for ${fmtCad(totalDollars)}):</div>
+          ${decoded.alternates.map(al => `<div style="font-size:11.5px; color:var(--text-secondary); padding:2px 0;">• <strong>${al.qty}× ${al.spec.label}</strong> (${al.coins} coins · $${al.spec.rollDollars}/roll)</div>`).join('')}
+        </div>`
+      : '';
+
+    bodyHtml = `
+      <div style="font-size:11px; font-weight:800; color:var(--amber-zone); text-transform:uppercase; margin-bottom:7px;">
+        Most Likely Breakdown for ${fmtCad(totalDollars)} in Coin Rolls
+      </div>
+      ${primaryRows || `<div style="padding:10px; background:var(--bg-dark); border-radius:9px; font-size:12.5px; color:var(--text-muted);">Custom roll amount: ${fmtCad(totalDollars)}</div>`}
+      ${decoded.remainder > 0 ? `<div style="font-size:11px; color:var(--amber-zone); margin-top:4px;">+ ${fmtCad(decoded.remainder)} partial/unassigned roll value</div>` : ''}
+      ${altRows}
+      <div style="font-size:10.5px; color:var(--text-muted); margin-top:8px;">
+        New cash-outs starting from v183 automatically save the exact coin roll buttons tapped by the cashier.
+      </div>
+    `;
+  }
+
+  // Optional 1-tap Admin editor to confirm/assign exact rolls on this entry
+  let editBlock = '';
+  if (isAdm && entry) {
+    const initCounts = hasSavedExact ? savedCounts : (() => {
+      const dec = decodeCanadianCoinRollCombinations(totalDollars);
+      const m = {};
+      dec.primary.forEach(p => { m[p.spec.id] = p.qty; });
+      return m;
+    })();
+    const inputsHtml = CANADIAN_COIN_ROLL_SPECS.map(sp => `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--separator-color); font-size:12px;">
+        <span><strong>${sp.label}</strong> <span style="color:var(--text-muted);">($${sp.rollDollars}/roll)</span></span>
+        <input type="number" min="0" max="20" id="roll-edit-${sp.id}" value="${parseInt(initCounts[sp.id], 10) || 0}" class="co-denom-input" style="width:62px; padding:4px; font-size:13px;">
+      </div>
+    `).join('');
+    editBlock = `
+      <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--card-border);">
+        <button type="button" onclick="const d=document.getElementById('roll-edit-drawer'); if(d) d.style.display=d.style.display==='none'?'block':'none';" class="co-subtle-toggle-btn" style="font-size:11px;">
+          ✎ ${hasSavedExact ? 'Edit Saved Rolls ▾' : 'Confirm / Save Exact Rolls for This Entry ▾'}
+        </button>
+        <div id="roll-edit-drawer" style="display:none; margin-top:8px; padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
+          ${inputsHtml}
+          <button type="button" onclick="const obj={}; CANADIAN_COIN_ROLL_SPECS.forEach(sp=>{ obj[sp.id]=document.getElementById('roll-edit-'+sp.id)?.value||0; }); saveConfirmedRollsBreakdownForEntry('${String(entry.id).replace(/'/g, "\\'")}', obj); document.getElementById('custom-modal').style.display='none';" class="btn btn-green" style="width:100%; margin-top:8px; padding:8px; font-size:12px; border-radius:8px;">
+            Save Exact Rolls ✓
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  const editorEl = document.getElementById('modal-editor-container');
+  if (editorEl) {
+    editorEl.style.display = 'block';
+    editorEl.innerHTML = bodyHtml + editBlock;
+  }
+  const metaSub = entry
+    ? `${entry.dateKey} · Closed by ${entry.cashier || 'Staff'} · Total Rolls: ${fmtCad(totalDollars)}`
+    : `Total Coin Rolls: ${fmtCad(totalDollars)}`;
+  showModal({
+    title: '🪙 Closing Float — Coin Rolls Breakdown',
+    text: metaSub,
+    type: 'custom-editor',
+    showCancel: false,
+    confirmLabel: 'Close'
+  });
+}
+
+// Wrap coin request mutations so EVERY request / qty change / restock / auto-reset is recorded in history & updates top button!
+(function initV183CoinHistoryHooks() {
+  if (typeof requestChangeDenomNow === 'function' && !requestChangeDenomNow._v183Hist) {
+    const _origReq = requestChangeDenomNow;
+    requestChangeDenomNow = function(denomLabel, denomId, qtyNow) {
+      logChangeRequestHistoryEvent('requested', denomLabel, { requestQty: 1, note: qtyNow !== undefined ? `${qtyNow} left in float` : '' });
+      const r = _origReq.apply(this, arguments);
+      updateCashOutTopCoinRequestsBtnUI();
+      return r;
+    };
+    requestChangeDenomNow._v183Hist = true;
+  }
+
+  if (typeof cancelChangeDenomRequest === 'function' && !cancelChangeDenomRequest._v183Hist) {
+    const _origCan = cancelChangeDenomRequest;
+    cancelChangeDenomRequest = function(denomLabel, markAsRestocked) {
+      logChangeRequestHistoryEvent(markAsRestocked ? 'restocked' : 'cancelled', denomLabel, {});
+      const r = _origCan.apply(this, arguments);
+      updateCashOutTopCoinRequestsBtnUI();
+      return r;
+    };
+    cancelChangeDenomRequest._v183Hist = true;
+  }
+
+  if (typeof updateActiveChangeRequestQty === 'function' && !updateActiveChangeRequestQty._v183Hist) {
+    const _origUpd = updateActiveChangeRequestQty;
+    updateActiveChangeRequestQty = function(encodedDenom, explicitNewQty) {
+      const lbl = decodeURIComponent(encodedDenom);
+      const inp = document.getElementById('dup-chg-qty-inp');
+      const nextQ = (explicitNewQty !== undefined && explicitNewQty !== null) ? Number(explicitNewQty) : Number(inp ? inp.value : 1);
+      logChangeRequestHistoryEvent('updated', lbl, { requestQty: nextQ });
+      const r = _origUpd.apply(this, arguments);
+      updateCashOutTopCoinRequestsBtnUI();
+      return r;
+    };
+    updateActiveChangeRequestQty._v183Hist = true;
+  }
+
+  if (typeof markAllActiveChangeRequestsRestocked === 'function' && !markAllActiveChangeRequestsRestocked._v183Hist) {
+    const _origAll = markAllActiveChangeRequestsRestocked;
+    markAllActiveChangeRequestsRestocked = function() {
+      const act = getActiveChangeRequestsList();
+      act.forEach(item => logChangeRequestHistoryEvent('restocked', item.denomLabel, { requestQty: item.requestQty || 1, note: 'Cleared via Restock All' }));
+      const r = _origAll.apply(this, arguments);
+      updateCashOutTopCoinRequestsBtnUI();
+      return r;
+    };
+    markAllActiveChangeRequestsRestocked._v183Hist = true;
+  }
+
+  if (typeof autoResetRestockedChangeRequestsFromClosingFloat === 'function' && !autoResetRestockedChangeRequestsFromClosingFloat._v183Hist) {
+    const _origAuto = autoResetRestockedChangeRequestsFromClosingFloat;
+    autoResetRestockedChangeRequestsFromClosingFloat = function(entry, isRetroactive) {
+      const cleared = _origAuto.apply(this, arguments) || [];
+      cleared.forEach(c => {
+        logChangeRequestHistoryEvent('auto_restocked', c.denomLabel, {
+          by: 'Auto (Closing Float)',
+          dateKey: (entry && entry.dateKey) || getLocalDateKey(),
+          note: `${c.qty} counted at close`
+        });
+      });
+      if (cleared.length > 0) updateCashOutTopCoinRequestsBtnUI();
+      return cleared;
+    };
+    autoResetRestockedChangeRequestsFromClosingFloat._v183Hist = true;
+  }
+
+  if (typeof submitDashboardCoinsQuickRequest === 'function' && !submitDashboardCoinsQuickRequest._v183Hist) {
+    const _origDashSub = submitDashboardCoinsQuickRequest;
+    submitDashboardCoinsQuickRequest = function() {
+      try {
+        const draft = (typeof _dashboardCoinsDraftQty === 'object' && _dashboardCoinsDraftQty) ? Object.assign({}, _dashboardCoinsDraftQty) : {};
+        Object.keys(draft).forEach(lbl => {
+          const q = Number(draft[lbl] || 0);
+          if (q > 0) logChangeRequestHistoryEvent('requested', lbl, { requestQty: q, note: 'Dashboard Quick Request' });
+        });
+      } catch (e) {}
+      const r = _origDashSub.apply(this, arguments);
+      updateCashOutTopCoinRequestsBtnUI();
+      return r;
+    };
+    submitDashboardCoinsQuickRequest._v183Hist = true;
+  }
+
+  if (typeof refreshAllChangeRequestUIs === 'function' && !refreshAllChangeRequestUIs._v183Hist) {
+    const _origRef = refreshAllChangeRequestUIs;
+    refreshAllChangeRequestUIs = function() {
+      const r = _origRef.apply(this, arguments);
+      updateCashOutTopCoinRequestsBtnUI();
+      return r;
+    };
+    refreshAllChangeRequestUIs._v183Hist = true;
+  }
+})();
 
 
 // FINAL BOOTSTRAP (Runs after js_core + js_ops + js_modules are all loaded)

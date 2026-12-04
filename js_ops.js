@@ -2298,6 +2298,7 @@ activeProcedureAlert,
 cashOutEntries,
 cashOutBankDeposits,
 cashOutActiveChangeRequests,
+cashOutChangeRequestHistory,
 cashOutDismissedFloatLowFlags,
 groceryRestockOrders,
 grocerySupplierOverrides,
@@ -2398,6 +2399,13 @@ if (!ex || Number(inc.updatedAt || inc.requestedAt || 0) >= Number(ex.updatedAt 
 cashOutActiveChangeRequests[k] = inc;
 }
 });
+}
+if (Array.isArray(data.cashOutChangeRequestHistory) && data.cashOutChangeRequestHistory.length > 0) {
+if (typeof mergeChangeRequestHistorySafely === 'function') {
+cashOutChangeRequestHistory = mergeChangeRequestHistorySafely(cashOutChangeRequestHistory, data.cashOutChangeRequestHistory);
+} else {
+cashOutChangeRequestHistory = data.cashOutChangeRequestHistory.slice(0, 120);
+}
 }
 if (data.cashOutDismissedFloatLowFlags && typeof data.cashOutDismissedFloatLowFlags === 'object') {
 cashOutDismissedFloatLowFlags = Object.assign({}, cashOutDismissedFloatLowFlags || {}, data.cashOutDismissedFloatLowFlags);
@@ -2840,6 +2848,7 @@ return k + ':' + (it.qty || 0) + ':' + (it.receivedQty || 0) + ':' + (it.itemSta
 }).join(',') : ''
 ]),
 co: (stObj.cashOutEntries || []).length + ':' + ((stObj.cashOutEntries || [])[0] && (stObj.cashOutEntries || [])[0].updatedAt || 0),
+chgH: (stObj.cashOutChangeRequestHistory || []).length + ':' + ((stObj.cashOutChangeRequestHistory || [])[0] && (stObj.cashOutChangeRequestHistory || [])[0].ts || 0),
 chg: Object.keys(stObj.cashOutActiveChangeRequests || {}).map(k => {
 const r = (stObj.cashOutActiveChangeRequests || {})[k] || {};
 return k + ':' + (r.status || '') + ':' + (r.requestQty || 1) + ':' + (r.updatedAt || 0);
@@ -4302,28 +4311,7 @@ sBackBtn.innerText = '← Back';
 sBackBtn.onclick = goBackView;
 studioLeft.appendChild(sBackBtn);
 }
-const hTipsBtn = document.getElementById('header-tips-btn');
-if (hTipsBtn && !document.getElementById('header-training-mode-btn')) {
-const trBtn = document.createElement('button');
-trBtn.type = 'button';
-trBtn.id = 'header-training-mode-btn';
-trBtn.setAttribute('data-tip', 'Practice Mode: adds a white border around the screen so staff can practice without saving or submitting real data');
-trBtn.style.cssText = 'background: var(--card-bg); border: 1px solid var(--card-border); color: var(--text-muted); padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;';
-trBtn.innerText = 'Training';
-trBtn.onclick = () => toggleTrainingMode();
-hTipsBtn.parentNode.insertBefore(trBtn, hTipsBtn);
-}
-const sTipsBtn = document.getElementById('studio-tips-btn');
-if (sTipsBtn && !document.getElementById('studio-training-mode-btn')) {
-const sTrBtn = document.createElement('button');
-sTrBtn.type = 'button';
-sTrBtn.id = 'studio-training-mode-btn';
-sTrBtn.className = 'studio-ctrl-pill';
-sTrBtn.setAttribute('data-tip', 'Practice Mode: adds a white border around the screen so staff can practice without saving or submitting real data');
-sTrBtn.innerText = 'Training';
-sTrBtn.onclick = () => toggleTrainingMode();
-sTipsBtn.parentNode.insertBefore(sTrBtn, sTipsBtn);
-}
+// Training Mode button moved into top of burger menu (#menu-training-mode-btn)
 document.querySelectorAll('.action-container .btn-secondary').forEach(btn => {
 btn.onclick = goBackView;
 });
@@ -6113,6 +6101,7 @@ if (nextMode) {
 _trainingModeSnapshot = cloneStateSnapshot();
 isTrainingPracticeMode = true;
 document.body.classList.add('training-practice-mode');
+if (typeof updateMenuTrainingButtonUI === 'function') updateMenuTrainingButtonUI(true);
 showTopToast({
 title: currentLang === 'es' ? 'Modo de Entrenamiento' : 'Training Mode Active',
 message: currentLang === 'es'
@@ -6125,6 +6114,7 @@ sticky: false
 } else {
 isTrainingPracticeMode = false;
 document.body.classList.remove('training-practice-mode');
+if (typeof updateMenuTrainingButtonUI === 'function') updateMenuTrainingButtonUI(false);
 if (_trainingModeSnapshot) {
 restoreStateSnapshot(_trainingModeSnapshot);
 _trainingModeSnapshot = null;
@@ -6852,6 +6842,7 @@ navHint.innerHTML = currentLang === 'es'
 ? 'Escribe 2 dígitos (ej. <strong>05</strong> o <strong>12</strong>) para pasar automáticamente al siguiente campo.'
 : 'Type 2 digits (e.g. <strong>05</strong> or <strong>12</strong>) to auto-jump to the next box, or tap Next.';
 }
+if (typeof updateCashOutTopCoinRequestsBtnUI === 'function') updateCashOutTopCoinRequestsBtnUI();
 if (isAdm) {
 setCashOutActiveTab('reconcile');
 } else {
@@ -6910,17 +6901,68 @@ if (inp) inp.focus();
 function onDirectCashTakeInput() {
 recalcCashOutForm();
 }
-function addCoinRollAmount(dollars) {
-const inp = document.getElementById('co-rolls-total-input');
-if (!inp) return;
-const current = Math.max(0, Number(inp.value) || 0);
-inp.value = (Math.round((current + dollars) * 100) / 100).toFixed(2);
-recalcCashOutForm();
+let cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
+const CANADIAN_COIN_ROLL_SPECS = [
+  { id: '2',   label: '$2 Toonies',   shortLbl: '$2',  rollDollars: 50, coinsPerRoll: 25 },
+  { id: '1',   label: '$1 Loonies',   shortLbl: '$1',  rollDollars: 25, coinsPerRoll: 25 },
+  { id: '025', label: '25¢ Quarters', shortLbl: '25¢', rollDollars: 10, coinsPerRoll: 40 },
+  { id: '010', label: '10¢ Dimes',    shortLbl: '10¢', rollDollars: 5,  coinsPerRoll: 50 },
+  { id: '005', label: '5¢ Nickels',   shortLbl: '5¢',  rollDollars: 2,  coinsPerRoll: 40 }
+];
+
+function renderCoinRollsDraftChips() {
+  const wrap = document.getElementById('co-rolls-breakdown-chips');
+  if (!wrap) return;
+  const chips = [];
+  CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
+    const q = parseInt(cashOutCoinRollCountsDraft[sp.id], 10) || 0;
+    if (q > 0) {
+      const sub = q * sp.rollDollars;
+      chips.push(`<button type="button" onclick="removeOneCoinRollDraft('${sp.id}')" title="Tap to remove 1 roll" style="display:inline-flex; align-items:center; gap:4px; background:rgba(32,227,178,0.12); border:1px solid rgba(32,227,178,0.45); color:var(--brand-teal); border-radius:999px; padding:3px 9px; font-size:10.5px; font-weight:800; cursor:pointer;">${q}× ${sp.label} ($${sub}) <span style="opacity:0.75;">✕</span></button>`);
+    }
+  });
+  wrap.style.display = chips.length > 0 ? 'flex' : 'none';
+  wrap.innerHTML = chips.join('');
 }
+
+function removeOneCoinRollDraft(denomId) {
+  const sp = CANADIAN_COIN_ROLL_SPECS.find(x => x.id === denomId);
+  if (!sp) return;
+  const cur = parseInt(cashOutCoinRollCountsDraft[denomId], 10) || 0;
+  if (cur <= 0) return;
+  cashOutCoinRollCountsDraft[denomId] = cur - 1;
+  const total = CANADIAN_COIN_ROLL_SPECS.reduce((s, x) => s + ((parseInt(cashOutCoinRollCountsDraft[x.id], 10) || 0) * x.rollDollars), 0);
+  const inp = document.getElementById('co-rolls-total-input');
+  if (inp) inp.value = total > 0 ? total.toFixed(2) : '';
+  renderCoinRollsDraftChips();
+  recalcCashOutForm();
+}
+
+function onManualCoinRollsTotalInput() {
+  cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
+  renderCoinRollsDraftChips();
+  recalcCashOutForm();
+}
+
+function addCoinRollAmount(dollars) {
+  const inp = document.getElementById('co-rolls-total-input');
+  if (!inp) return;
+  const spec = CANADIAN_COIN_ROLL_SPECS.find(x => x.rollDollars === Number(dollars));
+  if (spec) {
+    cashOutCoinRollCountsDraft[spec.id] = (parseInt(cashOutCoinRollCountsDraft[spec.id], 10) || 0) + 1;
+  }
+  const current = Math.max(0, Number(inp.value) || 0);
+  inp.value = (Math.round((current + dollars) * 100) / 100).toFixed(2);
+  renderCoinRollsDraftChips();
+  recalcCashOutForm();
+}
+
 function clearCoinRolls() {
-const inp = document.getElementById('co-rolls-total-input');
-if (inp) inp.value = '';
-recalcCashOutForm();
+  cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
+  const inp = document.getElementById('co-rolls-total-input');
+  if (inp) inp.value = '';
+  renderCoinRollsDraftChips();
+  recalcCashOutForm();
 }
 function toggleCashOutChangePill(btnEl) {
 if (!btnEl) return;
@@ -6987,9 +7029,12 @@ const cashVariance = posExpectedCash !== ''
 ? Math.round((totalCashAccounted - posExpectedCash) * 100) / 100
 : '';
 const cardVariance = posExpectedCard !== '' ? 0 : '';
+const coinRollCountsClean = {};
+CANADIAN_COIN_ROLL_SPECS.forEach(sp => { const q = parseInt(cashOutCoinRollCountsDraft[sp.id], 10) || 0; if (q > 0) coinRollCountsClean[sp.id] = q; });
 return {
 denomCounts: floatDenomCounts,
 coinRollsTotal,
+coinRollCounts: coinRollCountsClean,
 remainingFloat,
 floatDiff,
 drawerTotal,
@@ -7279,6 +7324,8 @@ if (el) el.value = '';
 });
 const chkEl = document.getElementById('co-no-suspended-chk');
 if (chkEl) chkEl.checked = false;
+cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
+renderCoinRollsDraftChips();
 clearCashOutPhoto();
 renderCashOutPaidOutRows();
 recalcCashOutForm();
@@ -7309,6 +7356,7 @@ cashier: currentLoggedInUser || 'Staff',
 posDataSource: cashOutAuphanSourceTag,
 denomCounts: nums.denomCounts,
 coinRollsTotal: nums.coinRollsTotal,
+coinRollCounts: nums.coinRollCounts || {},
 floatBreakdownText: (typeof formatClosingFloatBreakdownText === 'function') ? formatClosingFloatBreakdownText(nums.denomCounts, nums.coinRollsTotal, nums.remainingFloat) : '',
 remainingFloat: nums.remainingFloat,
 floatDiff: nums.floatDiff,
