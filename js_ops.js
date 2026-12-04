@@ -1598,16 +1598,37 @@ const uLbl = (unitSel && unitSel.value) ? unitSel.value : 'unit';
 prevEl.innerHTML = `Optional receiving translation: <strong>${val} ${escapeCashOutHtml(uLbl)}</strong> in Auphan = <strong>1 ${escapeCashOutHtml(hubUnit)}</strong> in Hub.`;
 }
 
-function confirmAuphanLinkClick(btnEl, hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath) {
-if (btnEl) {
-btnEl.style.background = 'var(--green-zone)';
-btnEl.style.color = '#FFFFFF';
-btnEl.innerText = 'Linked ✓';
-btnEl.disabled = true;
+var _lastAuphanLinkConfirmation = '';
+
+function findOtherHubItemLinkedToAuphan(auphanProd, auphanSku, excludeHubName) {
+  const pLow = String(auphanProd || '').trim().toLowerCase();
+  const sLow = String(auphanSku || '').trim().toLowerCase();
+  if (!pLow && !sLow) return '';
+  const keys = Object.keys(auphanItemLinks || {});
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k === excludeHubName) continue;
+    const lnk = auphanItemLinks[k];
+    if (!lnk) continue;
+    const lp = String(lnk.auphanProduct || '').trim().toLowerCase();
+    const ls = String(lnk.auphanSku || '').trim().toLowerCase();
+    if ((sLow && ls && sLow === ls) || (pLow && lp && pLow === lp)) {
+      return (typeof tItem === 'function' ? tItem(k) : k);
+    }
+  }
+  return '';
 }
-setTimeout(() => {
-saveAuphanItemLinkSelection(hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath);
-}, 220);
+
+function confirmAuphanLinkClick(btnEl, hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath) {
+  if (btnEl) {
+    btnEl.style.background = 'var(--green-zone)';
+    btnEl.style.borderColor = 'var(--green-zone)';
+    btnEl.style.color = '#0B1220';
+    btnEl.innerText = '✓ Linked';
+    btnEl.disabled = true;
+  }
+  _lastAuphanLinkConfirmation = `${typeof tItem === 'function' ? tItem(hubName) : hubName} → ${auphanProd}${auphanSku ? ' [' + auphanSku + ']' : ''}`;
+  saveAuphanItemLinkSelection(hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath);
 }
 
 function saveAuphanItemLinkSelection(hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath) {
@@ -1813,20 +1834,30 @@ const escCat = String(it.category || '').replace(/\\/g, '\\\\').replace(/'/g, "\
 const escPath = String(it.menuPath || it.category || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const pathBadge = buildAuphanMenuPathBadgeHtml(it);
 const thumbHtml = (typeof buildAuphanVisualThumbButtonHtml === 'function') ? buildAuphanVisualThumbButtonHtml(it, false) : '';
+const otherHubOwner = findOtherHubItemLinkedToAuphan(it.product, it.sku, auphanLinkerPickingHubName);
+const curLnkObj = auphanItemLinks && auphanItemLinks[auphanLinkerPickingHubName];
+const isAlreadyThisLink = Boolean(curLnkObj && ((it.sku && curLnkObj.auphanSku && String(it.sku).toLowerCase() === String(curLnkObj.auphanSku).toLowerCase()) || (it.product && curLnkObj.auphanProduct && String(it.product).toLowerCase() === String(curLnkObj.auphanProduct).toLowerCase())));
+const ownerBadge = otherHubOwner
+  ? `<span style="font-size:10px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); padding:1px 7px; border-radius:999px;">Linked to: ${escapeCashOutHtml(otherHubOwner)}</span>`
+  : '';
+const btnStyle = isAlreadyThisLink
+  ? 'background:var(--green-zone); color:#0B1220; border:1.5px solid var(--green-zone); padding:7px 14px; border-radius:8px; font-size:12px; font-weight:900; cursor:pointer; white-space:nowrap;'
+  : 'background:rgba(16,185,129,0.14); color:var(--green-zone); border:1.5px solid var(--green-zone); padding:7px 14px; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;';
 return `
-<div style="display:flex; justify-content:space-between; align-items:center; gap:11px; padding:9px 14px; border-bottom:1px solid var(--separator-color); font-size:13px;">
+<div style="display:flex; justify-content:space-between; align-items:center; gap:11px; padding:9px 14px; border-bottom:1px solid var(--separator-color); font-size:13px; ${isAlreadyThisLink ? 'background:rgba(16,185,129,0.06);' : ''}">
 ${thumbHtml}
 <div style="min-width:0; flex:1;">
 <div style="font-weight:700; color:var(--text-main); display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
 <span>${escapeCashOutHtml(it.product)}</span>
 ${pathBadge}
+${ownerBadge}
 </div>
 <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">
 ${it.sku ? 'SKU: <strong style="color:var(--text-secondary);">' + escapeCashOutHtml(it.sku) + '</strong>' : 'No SKU'}${it.supplier ? ' · Supplier: ' + escapeCashOutHtml(it.supplier) : ''}
 </div>
 </div>
-<button type="button" onclick="confirmAuphanLinkClick(this, '${escHub}', '${escP}', '${escS}', '${escId}', '${escSup}', '${escCat}', '${escPath}')" style="background:transparent; color:var(--green-zone); border:1.5px solid var(--green-zone); padding:7px 14px; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
-Link
+<button type="button" onclick="confirmAuphanLinkClick(this, '${escHub}', '${escP}', '${escS}', '${escId}', '${escSup}', '${escCat}', '${escPath}')" style="${btnStyle}">
+${isAlreadyThisLink ? '✓ Linked' : 'Link'}
 </button>
 </div>
 `;
@@ -1986,6 +2017,7 @@ ${lnk ? `<button type="button" onclick="removeAuphanItemLink('${escHub}')" style
 }).join('');
 
 editorEl.innerHTML = `
+${_lastAuphanLinkConfirmation ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; margin-bottom:9px; background:rgba(16,185,129,0.15); border:1.5px solid var(--green-zone); border-radius:10px; font-size:12px; font-weight:800; color:var(--green-zone); flex-shrink:0;"><span>✓ Saved Link: ${escapeCashOutHtml(_lastAuphanLinkConfirmation)}</span><button type="button" onclick="_lastAuphanLinkConfirmation=''; renderAuphanItemLinkerModalContent();" style="background:none; border:none; color:var(--green-zone); font-weight:900; cursor:pointer;">✕</button></div>` : ''}
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; flex-shrink:0;">
 <span style="font-size:12px; color:var(--text-muted);">Link each Hub item to its exact product in Auphan POS (FOH &amp; BOH supplies live under <strong>Internal Supplies</strong>).</span>
 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">

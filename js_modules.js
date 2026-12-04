@@ -8836,6 +8836,7 @@ ${statusActionBtn}
 <span style="width:1px; height:18px; background:var(--card-border); margin:0 2px;"></span>
 <button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" title="Only part of the order arrived — click to enter how many arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.52); color:var(--amber-zone);">Partial / Short</button>
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ All Delivered</button>
+<button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this order item without marking delivered" style="width:28px; height:28px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">✕</button>
 `;
 }
 
@@ -8963,7 +8964,14 @@ const dId = 'hist-delivered-drawer';
 const isOpen = Boolean(_histOpenDrawerState[dId]);
 const rowsHtml = deliveredEntries.map(({ sess, realIdx, hasItems, st }) => {
 const rowId = 'hist-del-row-' + realIdx;
-const rowOpen = Boolean(_histOpenDrawerState[rowId]);
+const delivMs = (typeof parseAuphanReceiveDateMs === 'function' && sess.receivedDate)
+  ? parseAuphanReceiveDateMs(sess.receivedDate)
+  : Number(sess.updatedAt || sess.createdAt || 0);
+const isOlderThanOneDay = (st === 'received') && (
+  (delivMs > 0 && (Date.now() - delivMs) >= (24 * 60 * 60 * 1000)) ||
+  (sess.receivedDate && String(sess.receivedDate) < getLocalDateKey())
+);
+const rowOpen = isOlderThanOneDay ? false : Boolean(_histOpenDrawerState[rowId]);
 const keys = hasItems ? Object.keys(sess.items) : [];
 const tagLbl = st === 'cancelled' ? '✕ Cancelled' : (!hasItems || st === 'synced' ? '✓ Count Synced' : '✓ Delivered');
 const tagCol = st === 'cancelled' ? 'var(--red-zone)' : (!hasItems || st === 'synced' ? 'var(--brand-teal)' : 'var(--green-zone)');
@@ -9053,7 +9061,8 @@ const selfBtn = isSelf
 : `<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.5); color:#C084FC;">Self</button>`;
 const shortBtn = `<button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.5); color:var(--amber-zone);">Partial / Short</button>`;
 const delBtn = `<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.58); color:var(--green-zone);">✓ All Delivered</button>`;
-rightBtnsHtml = `${qtyPill}${ordBtn}${selfBtn}${shortBtn}${delBtn}`;
+const rmItemBtn = `<button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this item" style="width:26px; height:26px; border-radius:7px; font-size:11.5px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center;">✕</button>`;
+rightBtnsHtml = `${qtyPill}${ordBtn}${selfBtn}${shortBtn}${delBtn}${rmItemBtn}`;
 }
 
 return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${leftCol}; border-radius:8px; margin-bottom:6px;">
@@ -17508,6 +17517,98 @@ function openClosingFloatRollsBreakdownModal(entryId, fallbackTotalDollars) {
     };
     refreshAllChangeRequestUIs._v183Hist = true;
   }
+})();
+
+
+
+
+function removeCombinedOrderItemByKey(normKey) {
+  if (!normKey) return;
+  const built = buildCombinedOpenOrdersData();
+  const target = built.allItems.find(x => x.normKey === normKey);
+  if (!target) return;
+  let removedAny = false;
+  (target.sessionRefs || []).forEach(ref => {
+    const sess = sessionHistory[ref.sessionIdx];
+    if (!sess || !sess.items || !sess.items[ref.itemKey]) return;
+    delete sess.items[ref.itemKey];
+    removedAny = true;
+    const remKeys = Object.keys(sess.items);
+    if (remKeys.length === 0) {
+      sess.orderStatus = 'cancelled';
+      sess.cancelledBy = currentLoggedInUser || 'Staff';
+    } else if (typeof recomputeSessionOrderStatusFromItems === 'function') {
+      recomputeSessionOrderStatusFromItems(sess);
+    }
+    sess.updatedAt = Date.now();
+  });
+  delete _histManualItemChoices[normKey];
+  delete _histQtyOverrides[normKey];
+  delete _histSelectedKeys[normKey];
+  delete _histDismissedDups[normKey];
+  if (!removedAny) return;
+  if (typeof reconcileActiveOrderTrackersFromSessions === 'function') reconcileActiveOrderTrackersFromSessions();
+  if (typeof recordImmutableManualEntry === 'function') {
+    recordImmutableManualEntry('orders', 'order_item_removed', `Removed ${target.name} from active order list`, { normKey });
+  }
+  saveSombrerosState(true);
+  if (typeof refreshAllOrderingViewsUI === 'function') refreshAllOrderingViewsUI();
+  if (typeof renderHistoryView === 'function' && document.getElementById('view-history')?.classList.contains('active')) {
+    renderHistoryView();
+  }
+  showTopToast({
+    title: '✕ Order Item Removed',
+    message: `${typeof tItem === 'function' ? tItem(target.name) : target.name} removed without marking delivered.`,
+    variant: 'amber',
+    durationMs: 2400
+  });
+}
+
+(function initSwipeToCloseSideMenu() {
+  const menu = document.getElementById('sideMenu');
+  if (!menu || menu._v184SwipeBound) return;
+  menu._v184SwipeBound = true;
+  let startX = 0, startY = 0, curX = 0, dragging = false;
+
+  menu.addEventListener('touchstart', (e) => {
+    if (!e.touches || !e.touches.length || !menu.classList.contains('open')) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    curX = 0;
+    dragging = true;
+    menu.style.transition = 'none';
+  }, { passive: true });
+
+  menu.addEventListener('touchmove', (e) => {
+    if (!dragging || !e.touches || !e.touches.length) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (dx < -10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      curX = Math.max(-300, dx);
+      menu.style.transform = `translateX(${curX}px)`;
+    }
+  }, { passive: true });
+
+  menu.addEventListener('touchend', () => {
+    if (!dragging) return;
+    dragging = false;
+    menu.style.transition = 'left 0.3s ease, transform 0.2s ease';
+    if (curX < -65) {
+      menu.style.transform = '';
+      menu.classList.remove('open');
+    } else {
+      menu.style.transform = '';
+    }
+    curX = 0;
+  }, { passive: true });
+
+  // Also tap outside the open burger menu to close easily on any screen
+  document.addEventListener('click', (e) => {
+    if (!menu.classList.contains('open')) return;
+    if (menu.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('.hamburger')) return;
+    menu.classList.remove('open');
+  });
 })();
 
 
