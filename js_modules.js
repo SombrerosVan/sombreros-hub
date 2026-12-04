@@ -12584,7 +12584,7 @@ box.innerHTML = `<div class="levels-widget" style="max-width:100%; margin-top:0;
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
 <span style="font-size:15px; font-weight:900; color:var(--text-main);">🛒 Grocery Store Restock</span>
-<span style="font-size:10px; font-weight:900; color:var(--brand-teal); background:rgba(32,227,178,0.14); border:1px solid rgba(32,227,178,0.45); padding:2px 7px; border-radius:999px;">v169</span>
+<span style="font-size:10px; font-weight:900; color:var(--brand-teal); background:rgba(32,227,178,0.14); border:1px solid rgba(32,227,178,0.45); padding:2px 7px; border-radius:999px;">v189</span>
 <span style="font-size:11px; color:var(--text-muted); font-weight:700;">${toPlaceAll.length} To Order · ${awaitingAll.length} Awaiting</span>
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -12703,7 +12703,7 @@ const reqCnt = openList.filter(g => (g.status || 'requested') === 'requested').l
 const ordCnt = openList.length - reqCnt;
 strip.innerHTML = `<div class="history-card" style="margin-bottom:0; padding:10px 14px; border-left:4px solid ${reqCnt > 0 ? 'var(--amber-zone)' : 'var(--brand-teal)'}; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
 <div>
-<div style="font-size:12.5px; font-weight:800; color:var(--text-main);">🛒 Grocery Store Restock <span style="font-size:10px; font-weight:800; color:var(--brand-teal); margin-left:4px;">v169</span></div>
+<div style="font-size:12.5px; font-weight:800; color:var(--text-main);">🛒 Grocery Store Restock <span style="font-size:10px; font-weight:800; color:var(--brand-teal); margin-left:4px;">v189</span></div>
 <div style="font-size:11px; color:var(--text-muted);">${reqCnt > 0 ? `<strong style="color:var(--amber-zone);">${reqCnt} requested</strong>` : '0 requested'} · ${ordCnt} awaiting delivery</div>
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -16578,8 +16578,7 @@ refreshAllActiveViewsAfterSync._v179MeatsWrapped = true;
 
 
 // =========================================================================
-// M) v182 TRUE INLINE LIVE BARCODE SCANNER (INSIDE EXPANDED GROCERY CARD)
-//    + ADMIN SECURITY / DEVICE PAIRING / 12H SESSION CONTROLS
+// M) v189 TRUE INLINE LIVE BARCODE SCANNER (DASHBOARD CARD + ORDERS MODAL)
 // =========================================================================
 var _inlineCamStream = null;
 var _inlineCamTimer = null;
@@ -16588,6 +16587,7 @@ var _inlineCamPaused = false;
 var _inlineCamTorch = false;
 var _inlineCamLastCode = '';
 var _inlineCamLastMs = 0;
+var _inlineCamActiveMode = 'dashboard'; // 'dashboard' | 'modal'
 
 function playInlineScanBeep(ok) {
   try {
@@ -16664,6 +16664,24 @@ async function toggleInlineGroceryCamTorch() {
   } catch (e) {}
 }
 
+function refreshActiveGroceryScannerTarget(resultsOnly) {
+  if (_inlineCamActiveMode === 'modal' && document.getElementById('grocery-quick-modal-body')) {
+    renderGroceryQuickAddModalBody(Boolean(resultsOnly));
+  } else {
+    renderCashierHomeGroceryCard(Boolean(resultsOnly));
+  }
+}
+
+function populateActiveGrocerySearchBox(codeStr) {
+  const clean = String(codeStr || '').trim();
+  _groceryDashSearch = clean;
+  const targetInpId = (_inlineCamActiveMode === 'modal') ? 'grocery-modal-search-input' : 'grocery-dash-search-input';
+  const inp = document.getElementById(targetInpId) || document.getElementById('grocery-dash-search-input') || document.getElementById('grocery-modal-search-input');
+  if (inp) {
+    inp.value = clean;
+  }
+}
+
 function onInlineGroceryBarcodeDetected(rawCode) {
   const clean = String(rawCode || '').trim();
   if (!clean) return;
@@ -16673,6 +16691,9 @@ function onInlineGroceryBarcodeDetected(rawCode) {
   _inlineCamLastMs = now;
 
   const isEs = currentLang === 'es';
+  // Always populate the search/barcode input box underneath with the scanned barcode so staff see it immediately!
+  populateActiveGrocerySearchBox(clean);
+
   const matched = (typeof findGroceryCatalogItemByBarcode === 'function') ? findGroceryCatalogItemByBarcode(clean) : null;
   if (matched) {
     const openOrd = (typeof findOpenGroceryOrderForItem === 'function') ? findOpenGroceryOrderForItem(matched) : null;
@@ -16680,37 +16701,58 @@ function onInlineGroceryBarcodeDetected(rawCode) {
       playInlineScanBeep(false);
       flashInlineGroceryViewfinder('flash-warn');
       window._inlineLastDupItem = matched;
+      refreshActiveGroceryScannerTarget(true);
       const stTxt = openOrd.status === 'ordered' ? (isEs ? 'YA PEDIDO' : 'ALREADY ORDERED') : (isEs ? 'YA SOLICITADO' : 'ALREADY REQUESTED');
       setInlineGroceryCamStatus(
-        `⚠ ${stTxt}: ${escapeCashOutHtml(matched.product)} (×${openOrd.qty}) <button type="button" onclick="addGroceryItemToDraft(window._inlineLastDupItem, true); renderCashierHomeGroceryCard(true); setInlineGroceryCamStatus('✓ +1 ' + escapeCashOutHtml(window._inlineLastDupItem.product), 'ok');" style="margin-left:6px; background:var(--brand-teal); color:#0B1220; border:none; border-radius:6px; padding:2px 8px; font-size:11px; font-weight:900; cursor:pointer;">+1 Anyway</button>`,
+        `⚠ ${stTxt}: ${escapeCashOutHtml(matched.product)} (×${openOrd.qty}) <button type="button" onclick="if(typeof addGroceryItemToDashDraft==='function'){addGroceryItemToDashDraft(window._inlineLastDupItem, 1);} refreshActiveGroceryScannerTarget(true); setInlineGroceryCamStatus('✓ +1 ' + escapeCashOutHtml(window._inlineLastDupItem.product), 'ok');" style="margin-left:6px; background:var(--brand-teal); color:#0B1220; border:none; border-radius:6px; padding:2px 8px; font-size:11px; font-weight:900; cursor:pointer;">+1 Anyway</button>`,
         'warn'
       );
       return;
     }
     playInlineScanBeep(true);
     flashInlineGroceryViewfinder('flash-ok');
-    addGroceryItemToDraft(matched, true);
-    renderCashierHomeGroceryCard(true);
+    if (typeof addGroceryItemToDashDraft === 'function') {
+      addGroceryItemToDashDraft(matched, 1);
+    }
+    refreshActiveGroceryScannerTarget(true);
     const sup = (typeof resolveGrocerySupplierForItem === 'function') ? resolveGrocerySupplierForItem(matched) : (matched.supplier || 'Unassigned');
-    setInlineGroceryCamStatus(`✓ ${isEs ? 'Agregado' : 'Added'}: ${escapeCashOutHtml(matched.product)} · ${escapeCashOutHtml(sup)}`, 'ok');
+    setInlineGroceryCamStatus(`✓ ${isEs ? 'Agregado' : 'Added'} (${escapeCashOutHtml(clean)}): ${escapeCashOutHtml(matched.product)} · ${escapeCashOutHtml(sup)}`, 'ok');
     return;
   }
 
   playInlineScanBeep(false);
   flashInlineGroceryViewfinder('flash-warn');
-  const inp = document.getElementById('grocery-dash-search-input');
-  if (inp) inp.value = clean;
-  _groceryDashSearch = clean;
-  renderCashierHomeGroceryCard(true);
+  refreshActiveGroceryScannerTarget(true);
   setInlineGroceryCamStatus(
     isEs
-      ? `Código ${escapeCashOutHtml(clean)} no está en Auphan — toca "+ Custom" abajo para agregarlo.`
-      : `Barcode ${escapeCashOutHtml(clean)} not in Auphan — tap "+ Custom" below to add.`,
+      ? `Código ${escapeCashOutHtml(clean)} escaneado — no está en Auphan. Toca "+ Custom" abajo para agregarlo.`
+      : `Scanned ${escapeCashOutHtml(clean)} — not in Auphan yet. Tap "+ Custom" below to add.`,
     'warn'
   );
 }
 
-async function startInlineGroceryCamera() {
+function buildInlineGroceryCameraHtml(mode) {
+  const isEs = currentLang === 'es';
+  const safeMode = mode === 'modal' ? 'modal' : 'dashboard';
+  return `<div class="grocery-inline-vf-shell" id="grocery-inline-vf-shell">
+    <video id="grocery-inline-native-video" playsinline muted autoplay></video>
+    <div id="grocery-inline-html5-reader"></div>
+    <div class="grocery-inline-reticle" id="grocery-inline-reticle">
+      <div class="grocery-inline-reticle-box"><div class="grocery-inline-laser"></div></div>
+    </div>
+    <div class="grocery-inline-cam-bar">
+      <button type="button" id="grocery-inline-pause-btn" class="grocery-inline-cam-chip" onclick="toggleInlineGroceryCamPause()">⏸ ${isEs ? 'Pausar' : 'Pause'}</button>
+      <div style="display:flex; gap:5px;">
+        <button type="button" id="grocery-inline-torch-btn" class="grocery-inline-cam-chip" style="display:none;" onclick="toggleInlineGroceryCamTorch()">🔦 Light</button>
+        <button type="button" class="grocery-inline-cam-chip" onclick="stopInlineGroceryCamera(); openGroceryBarcodeScannerModal('${safeMode}');">📷 ${isEs ? 'Foto / Backup' : 'Photo Backup'}</button>
+      </div>
+    </div>
+  </div>
+  <div id="grocery-inline-cam-status" class="grocery-inline-status">🎥 ${isEs ? 'Activando cámara…' : 'Starting live camera…'}</div>`;
+}
+
+async function startInlineGroceryCamera(mode) {
+  if (mode) _inlineCamActiveMode = mode;
   if (isRunningInsideGoogleAppsScript()) return;
   const shell = document.getElementById('grocery-inline-vf-shell');
   if (!shell) return;
@@ -16731,7 +16773,10 @@ async function startInlineGroceryCamera() {
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       });
-      if (!document.getElementById('grocery-inline-vf-shell') || !_groceryDashExpanded) {
+      const stillOpen = (_inlineCamActiveMode === 'modal')
+        ? Boolean(document.getElementById('grocery-quick-modal-body') && document.getElementById('custom-modal')?.style.display === 'flex')
+        : Boolean(document.getElementById('grocery-inline-vf-shell') && _groceryDashExpanded);
+      if (!stillOpen) {
         stream.getTracks().forEach(t => t.stop());
         return;
       }
@@ -16821,7 +16866,8 @@ async function startInlineGroceryCamera() {
   );
 }
 
-(function initInlineGroceryScannerV182Hooks() {
+(function initInlineGroceryScannerV189Hooks() {
+  // 1. Dashboard Grocery Card inline live camera
   if (typeof renderCashierHomeGroceryCard === 'function' && !renderCashierHomeGroceryCard._v182InlineCamWrapped) {
     const _origRenderCard = renderCashierHomeGroceryCard;
     renderCashierHomeGroceryCard = function(resultsOnly) {
@@ -16833,26 +16879,11 @@ async function startInlineGroceryCamera() {
         const el = document.getElementById('cashier-home-grocery-order-card');
         const body = el ? el.querySelector('.foh-dock-body') : null;
         if (body && !document.getElementById('grocery-inline-cam-wrap')) {
-          const isEs = currentLang === 'es';
           const camWrap = document.createElement('div');
           camWrap.id = 'grocery-inline-cam-wrap';
-          camWrap.innerHTML = `<div class="grocery-inline-vf-shell" id="grocery-inline-vf-shell">
-            <video id="grocery-inline-native-video" playsinline muted autoplay></video>
-            <div id="grocery-inline-html5-reader"></div>
-            <div class="grocery-inline-reticle" id="grocery-inline-reticle">
-              <div class="grocery-inline-reticle-box"><div class="grocery-inline-laser"></div></div>
-            </div>
-            <div class="grocery-inline-cam-bar">
-              <button type="button" id="grocery-inline-pause-btn" class="grocery-inline-cam-chip" onclick="toggleInlineGroceryCamPause()">⏸ ${isEs ? 'Pausar' : 'Pause'}</button>
-              <div style="display:flex; gap:5px;">
-                <button type="button" id="grocery-inline-torch-btn" class="grocery-inline-cam-chip" style="display:none;" onclick="toggleInlineGroceryCamTorch()">🔦 Light</button>
-                <button type="button" class="grocery-inline-cam-chip" onclick="stopInlineGroceryCamera(); openGroceryBarcodeScannerModal('dashboard');">📷 ${isEs ? 'Foto / Backup' : 'Photo Backup'}</button>
-              </div>
-            </div>
-          </div>
-          <div id="grocery-inline-cam-status" class="grocery-inline-status">🎥 ${isEs ? 'Activando cámara…' : 'Starting live camera…'}</div>`;
+          camWrap.innerHTML = buildInlineGroceryCameraHtml('dashboard');
           body.insertBefore(camWrap, body.firstChild);
-          setTimeout(() => startInlineGroceryCamera(), 80);
+          setTimeout(() => startInlineGroceryCamera('dashboard'), 80);
         }
       } else {
         stopInlineGroceryCamera();
@@ -16860,6 +16891,61 @@ async function startInlineGroceryCamera() {
       return res;
     };
     renderCashierHomeGroceryCard._v182InlineCamWrapped = true;
+  }
+
+  // 2. Orders Page "+ Scan / Add Product" modal (`openGroceryQuickAddModal`) -> use the exact same live inline camera!
+  if (typeof openGroceryQuickAddModal === 'function' && !openGroceryQuickAddModal._v189InlineCamWrapped) {
+    const _origOpenModal = openGroceryQuickAddModal;
+    openGroceryQuickAddModal = function() {
+      stopInlineGroceryCamera();
+      const res = _origOpenModal.apply(this, arguments);
+      if (!isRunningInsideGoogleAppsScript()) {
+        const modalBody = document.getElementById('grocery-quick-modal-body');
+        if (modalBody && !document.getElementById('grocery-inline-cam-wrap')) {
+          const camWrap = document.createElement('div');
+          camWrap.id = 'grocery-inline-cam-wrap';
+          camWrap.innerHTML = buildInlineGroceryCameraHtml('modal');
+          modalBody.insertBefore(camWrap, modalBody.firstChild);
+          setTimeout(() => startInlineGroceryCamera('modal'), 90);
+        }
+        // Clean up camera when modal Confirm/Cancel/Close is tapped
+        ['modal-confirm', 'modal-cancel'].forEach(btnId => {
+          const b = document.getElementById(btnId);
+          if (b && !b._v189CamStopBound) {
+            b.addEventListener('click', () => stopInlineGroceryCamera());
+            b._v189CamStopBound = true;
+          }
+        });
+      }
+      return res;
+    };
+    openGroceryQuickAddModal._v189InlineCamWrapped = true;
+  }
+
+  // 3. Clicking the blue "📷 Scan" button inside either Dashboard or Orders Modal starts/restarts the inline camera
+  if (typeof openGroceryBarcodeScannerModal === 'function' && !openGroceryBarcodeScannerModal._v189RedirectWrapped) {
+    const _origOpenBarcodeModal = openGroceryBarcodeScannerModal;
+    openGroceryBarcodeScannerModal = function(targetMode) {
+      const mode = targetMode === 'modal' ? 'modal' : 'dashboard';
+      if (!isRunningInsideGoogleAppsScript()) {
+        const hostEl = (mode === 'modal')
+          ? document.getElementById('grocery-quick-modal-body')
+          : document.querySelector('#cashier-home-grocery-order-card .foh-dock-body');
+        if (hostEl) {
+          if (!document.getElementById('grocery-inline-cam-wrap')) {
+            const camWrap = document.createElement('div');
+            camWrap.id = 'grocery-inline-cam-wrap';
+            camWrap.innerHTML = buildInlineGroceryCameraHtml(mode);
+            hostEl.insertBefore(camWrap, hostEl.firstChild);
+          }
+          startInlineGroceryCamera(mode);
+          return;
+        }
+      }
+      stopInlineGroceryCamera();
+      return _origOpenBarcodeModal.apply(this, arguments);
+    };
+    openGroceryBarcodeScannerModal._v189RedirectWrapped = true;
   }
 
   if (typeof toggleDashboardGroceryCardExpand === 'function' && !toggleDashboardGroceryCardExpand._v182Wrapped) {
@@ -16888,18 +16974,18 @@ async function startInlineGroceryCamera() {
     submitGroceryDashDraft._v182Wrapped = true;
   }
 
-  ['addGroceryItemToDraft', 'stepGroceryDraftQty', 'removeGroceryDraftItem'].forEach(fnName => {
-    if (typeof window[fnName] === 'function' && !window[fnName]._v182PreserveCam) {
+  ['addGroceryItemToDashDraft', 'stepGroceryDashDraftQty', 'removeGroceryDashDraftRow'].forEach(fnName => {
+    if (typeof window[fnName] === 'function' && !window[fnName]._v189PreserveCam) {
       const _origFn = window[fnName];
       window[fnName] = function() {
         const hadCam = Boolean(_inlineCamStream || _inlineCamHtml5);
         const r = _origFn.apply(this, arguments);
-        if (hadCam && _groceryDashExpanded && !document.getElementById('grocery-inline-cam-wrap')) {
+        if (hadCam && _inlineCamActiveMode === 'dashboard' && _groceryDashExpanded && !document.getElementById('grocery-inline-cam-wrap')) {
           renderCashierHomeGroceryCard(false);
         }
         return r;
       };
-      window[fnName]._v182PreserveCam = true;
+      window[fnName]._v189PreserveCam = true;
     }
   });
 })();

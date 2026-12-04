@@ -3512,18 +3512,94 @@ bodyText: (details && details.bodyText) || '',
 notes: (details && details.notes) || '',
 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 };
+function sendDirectNtfyFallback(ntfyUrl, pObj) {
+  try {
+    const cleanUrl = String(ntfyUrl || '').trim();
+    if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return Promise.resolve(false);
+    const fn = window._sombrerosNativeFetch || window.fetch;
+    const msgLines = [
+      (pObj.staff ? (pObj.staff + (pObj.timestamp ? ' (' + pObj.timestamp + ')' : '') + ': ') : '') + (pObj.summary || pObj.bodyText || pObj.title || ''),
+      pObj.notes ? ('Notes: ' + pObj.notes) : ''
+    ].filter(Boolean).join('\n');
+    const hdrs = {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Title': String(pObj.title || 'Sombreros Alert').replace(/[^\x20-\x7E]/g, ' ').slice(0, 140),
+      'Priority': (pObj.category === 'stock_empty' || pObj.category === 'discount') ? 'high' : 'default'
+    };
+    return fn(cleanUrl, { method: 'POST', headers: hdrs, body: msgLines })
+      .then(r => Boolean(r && r.ok))
+      .catch(() => false);
+  } catch (e) {
+    return Promise.resolve(false);
+  }
+}
+
+window._pendingNtfyPushQueue = window._pendingNtfyPushQueue || [];
+window.flushPendingNtfyPushes = function() {
+  const q = window._pendingNtfyPushQueue || [];
+  if (!q.length) return;
+  const batch = q.splice(0, q.length);
+  batch.forEach(item => {
+    if (item && item.webhookUrl) {
+      sendDirectNtfyFallback(item.webhookUrl, item.payload).then(ok => {
+        if (!ok) window._pendingNtfyPushQueue.push(item);
+      });
+    }
+  });
+};
+
 if (isRunningInsideGoogleAppsScript()) {
-try {
-google.script.run
-.withFailureHandler(err => console.warn('Admin alert notice:', err))
-.sendSombrerosAdminNotification(payload);
-} catch (e) {}
+  try {
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res && res.pushSent === false && webhookUrl && sendPushAlert) {
+          sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+            if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
+          });
+        }
+      })
+      .withFailureHandler(err => {
+        console.warn('Admin alert notice:', err);
+        if (webhookUrl && sendPushAlert) {
+          sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+            if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
+          });
+        }
+      })
+      .sendSombrerosAdminNotification(payload);
+  } catch (e) {
+    if (webhookUrl && sendPushAlert) {
+      sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+        if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
+      });
+    }
+  }
 } else if (cloudWebAppUrl) {
-fetch(cloudWebAppUrl, {
-method: 'POST',
-headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-body: JSON.stringify(payload)
-}).catch(() => {});
+  const fn = window._sombrerosNativeFetch || window.fetch;
+  fn(cloudWebAppUrl.split('?')[0], {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  })
+  .then(r => r.json())
+  .then(res => {
+    if ((!res || res.pushSent === false) && webhookUrl && sendPushAlert) {
+      return sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+        if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
+      });
+    }
+  })
+  .catch(() => {
+    if (webhookUrl && sendPushAlert) {
+      sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+        if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
+      });
+    }
+  });
+} else if (webhookUrl && sendPushAlert) {
+  sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+    if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
+  });
 }
 }
 function sendTestAdminNotification() {
@@ -3662,6 +3738,7 @@ lastScrollYPos = currentY;
 }
 }, { passive: true });
 setInterval(function() {
+if (typeof window.flushPendingNtfyPushes === 'function') window.flushPendingNtfyPushes();
 if (!document.hidden && !isUserActivelyEditingInputOrModal()) {
 pullSombrerosStateFromCloud(false);
 }
