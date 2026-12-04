@@ -9963,7 +9963,7 @@ const DEFAULT_PRODUCT_NAME_OVERRIDES_SEED = {
 'Beef - 1 Pack [Trimpac - Mon-Fri]': { staffName: 'Beef Outside Flats', supplierName: 'Beef Outside Flats', useAuphanForEmail: false, updatedAt: 1 },
 'Pork - 1 Pack [Trimpac - Mon-Fri]': { staffName: 'Pork Shoulder BNL', supplierName: 'Pork Shoulder BNL', useAuphanForEmail: false, updatedAt: 1 },
 'Chicken - Kilos [Other - Mon-Fri]': { staffName: 'Chicken Fillet', supplierName: 'Chicken Fillet', useAuphanForEmail: false, updatedAt: 1 },
-'Paper Bags Large (Bolsas Papel LGR) [FE]': { staffName: 'Handled Paper Bag — Large', supplierName: '', useAuphanForEmail: null, updatedAt: 1 }
+'Paper Bags Large (Bolsas Papel LGR)': { staffName: 'Handled Paper Bag — Large', supplierName: '', useAuphanForEmail: null, updatedAt: 1 }
 };
 
 function stripBracketsForNameLookup(rawName) {

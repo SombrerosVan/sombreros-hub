@@ -439,10 +439,10 @@ let productNameOverrides = {
 'Beef - 1 Pack [Trimpac - Mon-Fri]': { staffName: 'Beef Outside Flats', supplierName: 'Beef Outside Flats', useAuphanForEmail: false, updatedAt: 1 },
 'Pork - 1 Pack [Trimpac - Mon-Fri]': { staffName: 'Pork Shoulder BNL', supplierName: 'Pork Shoulder BNL', useAuphanForEmail: false, updatedAt: 1 },
 'Chicken - Kilos [Other - Mon-Fri]': { staffName: 'Chicken Fillet', supplierName: 'Chicken Fillet', useAuphanForEmail: false, updatedAt: 1 },
-'Paper Bags Large (Bolsas Papel LGR) [FE]': { staffName: 'Handled Paper Bag — Large', supplierName: '', useAuphanForEmail: null, updatedAt: 1 }
+'Paper Bags Large (Bolsas Papel LGR)': { staffName: 'Handled Paper Bag — Large', supplierName: '', useAuphanForEmail: null, updatedAt: 1 }
 };
 let hiddenCatalogItems = {
-'Paper Bags Medium (Bolsas Papel Med) [FE]': { hidden: true, updatedAt: 1 }
+'Paper Bags Medium (Bolsas Papel Med)': { hidden: true, updatedAt: 1 }
 };
 let customCatalogItems = [];
 let useAuphanNamesForPackagingEmails = true;
@@ -1137,7 +1137,7 @@ auphanCatalogSearchTerm = isSupply ? (cleanWords[0] || '') : (cleanWords[0] || S
 
 renderAuphanItemLinkerModalContent();
 showModal({
-title: `Link to Auphan — ${String(tItem(targetHubKey) || targetHubKey).replace(/\s*\[[^\]]+\]/g, '').trim()}`,
+title: `Link to Auphan — ${String(tItem(targetHubKey) || targetHubKey).replace(/\s*\[[^\]]+\]/g, '').replace(/\s*\([^)]*\)/g, '').trim()}`,
 text: '',
 type: 'custom-editor',
 wide: true,
@@ -1645,9 +1645,9 @@ function confirmAuphanLinkClick(btnEl, hubName, auphanProd, auphanSku, auphanPro
     btnEl.style.borderColor = 'var(--green-zone)';
     btnEl.style.color = '#0B1220';
     btnEl.innerText = '✓ Linked';
-    btnEl.disabled = true;
   }
-  _lastAuphanLinkConfirmation = `${typeof tItem === 'function' ? tItem(hubName) : hubName} → ${auphanProd}${auphanSku ? ' [' + auphanSku + ']' : ''}`;
+  const cleanHub = String(typeof tItem === 'function' ? tItem(hubName) : hubName).replace(/\s*\[[^\]]+\]/g, '').trim();
+  _lastAuphanLinkConfirmation = `${cleanHub} → ${auphanProd}${auphanSku ? ' [' + auphanSku + ']' : ''}`;
   saveAuphanItemLinkSelection(hubName, auphanProd, auphanSku, auphanProdId, supplier, auphanCategory, auphanMenuPath);
 }
 
@@ -1941,6 +1941,7 @@ lbl: sub.replace('Takeout Packaging & Containers', 'Takeout & Containers').repla
 ].map(f => `<button type="button" class="co-subtle-toggle-btn auphan-folder-pill ${auphanCatalogSelectedCategory === f.val ? 'active-chip' : ''}" data-folder="${escapeCashOutHtml(f.val)}" onclick="setAuphanPickerQuickFolder('${escapeCashOutHtml(f.val).replace(/'/g, "\\'")}')">${escapeCashOutHtml(f.lbl)}</button>`).join('');
 
 editorEl.innerHTML = `
+${_lastAuphanLinkConfirmation ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 12px; margin-bottom:9px; background:rgba(16,185,129,0.16); border:1.5px solid var(--green-zone); border-radius:10px; font-size:12px; font-weight:800; color:var(--green-zone); flex-shrink:0;"><span>✓ Saved: ${escapeCashOutHtml(_lastAuphanLinkConfirmation)}</span><button type="button" onclick="_lastAuphanLinkConfirmation=''; renderAuphanItemLinkerModalContent();" style="background:none; border:none; color:var(--green-zone); font-weight:900; cursor:pointer;">✕</button></div>` : ''}
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; flex-shrink:0;">
 <button type="button" onclick="cancelPickingAuphanMatch()" class="co-subtle-toggle-btn">← Back to Hub Items</button>
 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
