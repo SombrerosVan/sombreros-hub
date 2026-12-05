@@ -1831,30 +1831,45 @@ updatePinDotsUI();
 openDevicePairingPanel('Pair this device with your Store Setup Key first.');
 return;
 }
-_pinVerifyInFlight = true;
+const optimisticEmp = findEmployeeByPin(attemptPin);
 const msg = document.getElementById('pin-status-msg');
+if (optimisticEmp) {
+// Instant visual unlock from cached roster while server mints the 12h session token in background
+completeAuthenticatedSignIn(optimisticEmp, getUserRoleType(optimisticEmp));
+} else {
+_pinVerifyInFlight = true;
 if (msg) {
 msg.style.color = '#38BDF8';
-msg.innerText = currentLang === 'es' ? '🔐 Verificando PIN en servidor…' : '🔐 Verifying PIN securely…';
+msg.innerText = currentLang === 'es' ? '🔐 Verificando PIN…' : '🔐 Verifying PIN…';
+}
 }
 verifyPinAgainstServer(attemptPin, {}).then(res => {
 _pinVerifyInFlight = false;
 if (res && res.ok && res.token && res.user) {
 saveStoredAuthSession(res);
+if (!optimisticEmp || currentLoggedInUser !== res.user) {
 completeAuthenticatedSignIn(res.user, res.role);
+} else if (res.role) {
+employeeRoles[res.user] = res.role;
+}
 } else if (res && res.authError === 'INVALID_SETUP_KEY') {
-enteredPinBuffer = '';
-updatePinDotsUI();
-openDevicePairingPanel(res.error || 'Store Setup Key invalid or rotated.');
+handleServerAuthRejection('INVALID_SETUP_KEY', res.error || 'Store Setup Key invalid or rotated.');
 } else {
-if (msg) {
-msg.style.color = 'var(--brand-red)';
-msg.innerText = (res && res.error) ? res.error : (currentLang === 'es' ? 'PIN no reconocido. Intenta de nuevo.' : 'PIN not recognized. Try again.');
+if (optimisticEmp) {
+clearStoredAuthSession();
+isUserAuthenticated = false;
+currentLoggedInUser = '';
+openPinLoginOverlay();
+}
+const errEl = document.getElementById('pin-status-msg');
+if (errEl) {
+errEl.style.color = 'var(--brand-red)';
+errEl.innerText = (res && res.error) ? res.error : (currentLang === 'es' ? 'PIN no reconocido. Intenta de nuevo.' : 'PIN not recognized. Try again.');
 }
 setTimeout(() => {
 enteredPinBuffer = '';
 updatePinDotsUI();
-}, 450);
+}, 300);
 }
 });
 return;
@@ -1862,9 +1877,7 @@ return;
 
 const matchedEmp = findEmployeeByPin(attemptPin);
 if (matchedEmp) {
-setTimeout(() => {
 completeAuthenticatedSignIn(matchedEmp, null);
-}, 120);
 } else if (!hasCompletedInitialCloudSync && isCloudSyncInProgress) {
 const msg = document.getElementById('pin-status-msg');
 if (msg) {

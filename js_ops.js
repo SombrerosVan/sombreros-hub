@@ -5247,17 +5247,18 @@ return;
 isUserAuthenticated = false;
 currentLoggedInUser = '';
 try { injectV69StylesAndChrome(); } catch (e) { console.warn('Chrome init:', e); }
-try { openPinLoginOverlay(); } catch (e) { console.warn('PIN init:', e); }
-
 if (!isRunningInsideGoogleAppsScript()) {
 if (!isDevicePairedForWebHub()) {
+try { openPinLoginOverlay(); } catch (e) {}
 openDevicePairingPanel();
 return;
 }
 closeDevicePairingPanelToKeypad();
 const savedSess = getStoredAuthSession();
-if (savedSess && savedSess.token) {
-updatePinCloudSyncPillUI('🔐 Verifying 12h shift session…', 'syncing');
+if (savedSess && savedSess.token && savedSess.user && Number(savedSess.expiresAt || 0) > Date.now()) {
+// INSTANT ZERO-LATENCY RESUME: Unlock immediately using valid 12h session & verify silently in background!
+try { loadSombrerosState(); } catch (e) {}
+completeAuthenticatedSignIn(savedSess.user, savedSess.role);
 const fn = window._sombrerosNativeFetch || window.fetch;
 fn(cloudWebAppUrl.split('?')[0], {
 method: 'POST',
@@ -5268,25 +5269,21 @@ body: JSON.stringify({ action: 'validateSession', setupKey: getStoreSetupKey(), 
 .then(res => {
 if (res && res.ok && res.user) {
 saveStoredAuthSession({ token: savedSess.token, user: res.user, role: res.role, issuedAt: savedSess.issuedAt, expiresAt: res.expiresAt });
-try { loadSombrerosState(); } catch (e) {}
-completeAuthenticatedSignIn(res.user, res.role);
-} else {
-clearStoredAuthSession();
-if (res && res.authError === 'INVALID_SETUP_KEY') {
-openDevicePairingPanel(res.error || 'Store Setup Key changed — enter current key.');
-} else {
-updatePinCloudSyncPillUI('🔐 Shift session expired · Enter PIN', 'warn');
-}
+if (res.role) employeeRoles[res.user] = res.role;
+} else if (res && (res.authError === 'INVALID_SETUP_KEY' || res.authError === 'SESSION_EXPIRED')) {
+handleServerAuthRejection(res.authError, res.error);
 }
 })
-.catch(() => {
-updatePinCloudSyncPillUI('🔐 Device paired · Enter 4-digit PIN', 'ok');
-});
+.catch(() => {});
+return;
 } else {
+try { openPinLoginOverlay(); } catch (e) {}
 updatePinCloudSyncPillUI('🔐 Device paired · Enter 4-digit PIN', 'ok');
-}
 return;
 }
+}
+
+try { openPinLoginOverlay(); } catch (e) { console.warn('PIN init:', e); }
 
 try { loadSombrerosState(); } catch (e) { console.warn('State init:', e); }
 }
