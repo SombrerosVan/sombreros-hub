@@ -11,47 +11,108 @@ durationMs: 2400
 });
 });
 }
+function getStaffAuphanId(empName) {
+  if (typeof ensureAuphanEmployeeIdMapV196 === 'function') ensureAuphanEmployeeIdMapV196();
+  const idMap = (timesheetConfig && timesheetConfig.auphanEmployeeIdMap && typeof timesheetConfig.auphanEmployeeIdMap === 'object')
+    ? timesheetConfig.auphanEmployeeIdMap
+    : {};
+  const targetLow = String(empName || '').trim().toLowerCase();
+  const targetFirst = targetLow.split(/[\s,_-]+/)[0] || '';
+  if (!targetLow) return '';
+  for (const eid of Object.keys(idMap)) {
+    const mapped = String(idMap[eid] || '').trim().toLowerCase();
+    const mappedFirst = mapped.split(/[\s,_-]+/)[0] || '';
+    if (mapped === targetLow || (targetFirst && targetFirst === mappedFirst)) {
+      return eid;
+    }
+  }
+  return '';
+}
+
+function updateStaffAuphanId(empName, rawNewId) {
+  requireManagerPIN(() => {
+    const cleanId = String(rawNewId || '').trim();
+    if (!timesheetConfig || typeof timesheetConfig !== 'object') timesheetConfig = {};
+    if (!timesheetConfig.auphanEmployeeIdMap || typeof timesheetConfig.auphanEmployeeIdMap !== 'object') {
+      timesheetConfig.auphanEmployeeIdMap = {};
+    }
+    const targetLow = String(empName || '').trim().toLowerCase();
+    const targetFirst = targetLow.split(/[\s,_-]+/)[0] || '';
+    Object.keys(timesheetConfig.auphanEmployeeIdMap).forEach(existingId => {
+      const mapped = String(timesheetConfig.auphanEmployeeIdMap[existingId] || '').trim().toLowerCase();
+      const mappedFirst = mapped.split(/[\s,_-]+/)[0] || '';
+      if (mapped === targetLow || (targetFirst && targetFirst === mappedFirst)) {
+        delete timesheetConfig.auphanEmployeeIdMap[existingId];
+      }
+    });
+    if (cleanId) {
+      timesheetConfig.auphanEmployeeIdMap[cleanId] = empName;
+      (timesheetEntries || []).forEach(t => {
+        if (t && !t.deleted && String(t.auphanEmployeeId || '').trim() === cleanId) {
+          t.staff = empName;
+          t.updatedAt = Date.now();
+        }
+      });
+    }
+    timesheetConfig.updatedAt = Date.now();
+    _tsWeeklyDraft = null;
+    saveSombrerosState(true);
+    renderInlineRosterSettings();
+    showTopToast({
+      title: '✓ Employee ID Updated',
+      message: cleanId ? `${empName} linked to Auphan ID ${cleanId}.` : `Cleared Auphan ID for ${empName}.`,
+      variant: 'procedure',
+      durationMs: 2400
+    });
+  });
+}
+
 function renderInlineRosterSettings() {
-const rContainer = document.getElementById('settings-roster-inline-container');
-if (!rContainer) return;
-const staffList = employees.filter(e => e !== 'Open Shift');
-rContainer.innerHTML = staffList.map((emp, idx) => {
-const col = getEmployeeColor(emp);
-const pin = employeePins[emp] || '0000';
-const role = getUserRoleType(emp);
-const escaped = emp.replace(/'/g, "\\'");
-const isProtectedAdmin = (emp === 'Patricia' || emp === 'Benedict');
-return `
-<div class="item-row" style="padding: 12px 14px; margin-bottom: 8px; flex-wrap: wrap; gap: 10px; border-left: 4px solid ${col};">
-<div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px;">
-<input type="color" value="${col}" title="Pick schedule color" onchange="updateStaffColor('${escaped}', this.value)" style="width: 28px; height: 28px; border: none; background: none; cursor: pointer; flex-shrink: 0;">
-<div style="flex: 1; min-width: 120px;">
-<div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Name / Profile</div>
-<input type="text" value="${emp}" onchange="renameStaffMember('${escaped}', this.value)" class="notes-box" style="min-height: 32px; margin-bottom: 0; padding: 4px 8px; font-size: 13px; font-weight: 700;">
-</div>
-</div>
-<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-<div>
-<div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Role Access</div>
-<select onchange="updateStaffRole('${escaped}', this.value)" class="notes-box" style="min-height: 32px; margin-bottom: 0; padding: 4px 8px; font-size: 12px; font-weight: 700; width: 128px;">
-<option value="admin" ${role === 'admin' ? 'selected' : ''}>Admin (Full)</option>
-<option value="kitchen" ${role === 'kitchen' ? 'selected' : ''}>Kitchen (COC)</option>
-<option value="cashier" ${role === 'cashier' ? 'selected' : ''}>Cashier (FOH)</option>
-</select>
-</div>
-<div>
-<div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">4-Digit PIN</div>
-<input type="text" maxlength="4" value="${pin}" onchange="updateStaffPin('${escaped}', this.value)" class="settings-input" style="width: 70px; height: 32px; padding: 4px 6px; font-size: 13px; font-family: monospace;">
-</div>
-${!isProtectedAdmin ? `
-<button type="button" class="trash-btn" style="margin-top: 12px;" title="Remove user profile" onclick="removeStaffProfile('${escaped}')">✕</button>
-              ` : `
-<span style="font-size: 10px; font-weight: 800; color: var(--brand-teal); padding: 4px 6px; margin-top: 12px;">★ Admin</span>
-              `}
-</div>
-</div>
-`;
-}).join('');
+  const rContainer = document.getElementById('settings-roster-inline-container');
+  if (!rContainer) return;
+  const staffList = employees.filter(e => e !== 'Open Shift');
+  rContainer.innerHTML = staffList.map((emp) => {
+    const col = getEmployeeColor(emp);
+    const pin = employeePins[emp] || '0000';
+    const role = getUserRoleType(emp);
+    const auphanId = getStaffAuphanId(emp);
+    const escaped = emp.replace(/'/g, "\\'");
+    const isProtectedAdmin = (emp === 'Patricia' || emp === 'Benedict');
+    return `
+      <div class="item-row" style="padding: 12px 14px; margin-bottom: 8px; flex-wrap: wrap; gap: 10px; border-left: 4px solid ${col};">
+        <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px;">
+          <input type="color" value="${col}" title="Pick schedule color" onchange="updateStaffColor('${escaped}', this.value)" style="width: 28px; height: 28px; border: none; background: none; cursor: pointer; flex-shrink: 0;">
+          <div style="flex: 1; min-width: 120px;">
+            <div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Name / Profile</div>
+            <input type="text" value="${emp}" onchange="renameStaffMember('${escaped}', this.value)" class="notes-box" style="min-height: 32px; margin-bottom: 0; padding: 4px 8px; font-size: 13px; font-weight: 700;">
+            <div style="margin-top: 5px; display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 9.5px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase;">Employee ID:</span>
+              <input type="text" value="${escapeCashOutHtml(auphanId)}" placeholder="Not set" onchange="updateStaffAuphanId('${escaped}', this.value)" class="settings-input" style="width: 112px; height: 24px; padding: 2px 6px; font-size: 11.5px; font-family: monospace; color: var(--brand-teal); font-weight: 700;">
+            </div>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <div>
+            <div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Role Access</div>
+            <select onchange="updateStaffRole('${escaped}', this.value)" class="notes-box" style="min-height: 32px; margin-bottom: 0; padding: 4px 8px; font-size: 12px; font-weight: 700; width: 128px;">
+              <option value="admin" ${role === 'admin' ? 'selected' : ''}>Admin (Full)</option>
+              <option value="kitchen" ${role === 'kitchen' ? 'selected' : ''}>Kitchen (COC)</option>
+              <option value="cashier" ${role === 'cashier' ? 'selected' : ''}>Cashier (FOH)</option>
+            </select>
+          </div>
+          <div>
+            <div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">4-Digit PIN</div>
+            <input type="text" maxlength="4" value="${pin}" onchange="updateStaffPin('${escaped}', this.value)" class="settings-input" style="width: 70px; height: 32px; padding: 4px 6px; font-size: 13px; font-family: monospace;">
+          </div>
+          ${!isProtectedAdmin ? `
+            <button type="button" class="trash-btn" style="margin-top: 12px;" title="Remove user profile" onclick="removeStaffProfile('${escaped}')">✕</button>
+          ` : `
+            <span style="font-size: 10px; font-weight: 800; color: var(--brand-teal); padding: 4px 6px; margin-top: 12px;">★ Admin</span>
+          `}
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 function updateStaffColor(empName, newColor) {
 requireManagerPIN(() => {

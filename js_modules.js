@@ -15289,7 +15289,7 @@ box.innerHTML = `<div style="display:flex; justify-content:space-between; align-
 <p style="font-size:11.5px; color:var(--text-muted);">${escapeCashOutHtml(staff)} · ${isEs ? 'Conectado con Auphan POS y pagos de caja' : 'Linked with Auphan POS & Cash-Out Payments'}</p>
 </div>
 <button type="button" onclick="pullTimesheetsFromAuphanAPI(35, true)" class="co-subtle-toggle-btn" style="border-color:#38BDF8; color:#38BDF8; padding:6px 10px;">↻ ${isEs ? 'Sincronizar Auphan' : 'Sync Auphan'}</button>
-<button type="button" onclick="openAuphanEmployeeIdLinkerModalV195()" class="co-subtle-toggle-btn" style="border-color:var(--brand-teal); color:var(--brand-teal);">🪪 Link Employee IDs</button>
+
 </div>
 ${tsRenderPaidDatesBannerHtml(staff, isEs)}
 ${liveBannerHtml}
@@ -19585,19 +19585,19 @@ function pushOrfamProductInventoryV194(itemsList, onComplete) {
 
 
 // =========================================================================
-// v195: AUPHAN EMPLOYEE ID LINKER + PERIOD-AWARE TIMESHEET SYNC
+// v197: BACKEND ID-ONLY TIMESHEET MATCHING + SETTINGS ROSTER IDs
 // =========================================================================
 const DEFAULT_AUPHAN_EMPLOYEE_ID_MAP_V196 = {
   "1093701001": "Benedict",
-  "1093701002": "Patricia Cuevas",
-  "1093701006": "Karen Cedeno",
-  "1093701030": "Idhana Covarrubias",
-  "1093701060": "Paloma Buitron",
-  "1093701061": "Emmily Perez",
+  "1093701002": "Patricia",
+  "1093701006": "Karen",
+  "1093701030": "Idhana",
+  "1093701060": "Paloma",
+  "1093701061": "Emmily",
   "1093701062": "Rafael",
   "1093701063": "Elena",
   "1093701064": "Alex",
-  "1093701065": "Brenda Bernal"
+  "1093701065": "Brenda"
 };
 
 function ensureAuphanEmployeeIdMapV196() {
@@ -19615,98 +19615,21 @@ function ensureAuphanEmployeeIdMapV196() {
 
 function matchAuphanNameOrIdToRosterV195(rawName, empIdRaw) {
   const cleanId = String(empIdRaw || '').trim();
-  const idMap = (timesheetConfig && timesheetConfig.auphanEmployeeIdMap && typeof timesheetConfig.auphanEmployeeIdMap === 'object')
-    ? timesheetConfig.auphanEmployeeIdMap
-    : {};
-  if (cleanId && idMap[cleanId]) {
-    return String(idMap[cleanId]).trim();
-  }
-  return typeof matchAuphanNameToRosterV191 === 'function'
-    ? matchAuphanNameToRosterV191(rawName)
-    : String(rawName || '').trim();
-}
-
-function saveAuphanEmployeeIdMappingV195(empIdRaw, staffName) {
-  const cleanId = String(empIdRaw || '').trim();
-  if (!cleanId) return;
-  if (!timesheetConfig || typeof timesheetConfig !== 'object') timesheetConfig = {};
-  if (!timesheetConfig.auphanEmployeeIdMap || typeof timesheetConfig.auphanEmployeeIdMap !== 'object') {
-    timesheetConfig.auphanEmployeeIdMap = {};
-  }
-  const targetStaff = String(staffName || '').trim();
-  if (!targetStaff) {
-    delete timesheetConfig.auphanEmployeeIdMap[cleanId];
-  } else {
-    timesheetConfig.auphanEmployeeIdMap[cleanId] = targetStaff;
-    (timesheetEntries || []).forEach(t => {
-      if (t && !t.deleted && String(t.auphanEmployeeId || '').trim() === cleanId) {
-        t.staff = targetStaff;
-        t.updatedAt = Date.now();
-      }
-    });
-  }
-  timesheetConfig.updatedAt = Date.now();
-  _tsWeeklyDraft = null;
-  saveSombrerosState(true);
-  if (document.getElementById('view-timesheets')?.classList.contains('active')) renderTimesheetsView();
-}
-
-function openAuphanEmployeeIdLinkerModalV195() {
-  const seenIds = {};
-  (timesheetEntries || []).forEach(t => {
-    if (!t || t.deleted) return;
-    const eid = String(t.auphanEmployeeId || '').trim();
-    if (eid && !seenIds[eid]) {
-      seenIds[eid] = { id: eid, rawName: t.auphanEmployeeRaw || t.staff || '', currentStaff: t.staff || '' };
-    }
-  });
   const idMap = ensureAuphanEmployeeIdMapV196();
-  Object.keys(idMap).forEach(eid => {
-    if (!seenIds[eid]) seenIds[eid] = { id: eid, rawName: 'attendance_hub report', currentStaff: idMap[eid] };
-  });
-  const roster = (Array.isArray(employees) ? employees : []).filter(e => e && e !== 'Open Shift');
-  const rowsList = Object.values(seenIds);
-
-  const editorEl = document.getElementById('modal-editor-container');
-  if (editorEl) {
-    const rowsHtml = rowsList.length === 0
-      ? '<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">No Auphan Employee IDs seen yet. Run <strong>Sync Auphan Clock-Ins</strong> (with Employee ID column included in your <code>attendance_hub</code> preset) or enter an ID manually below.</div>'
-      : rowsList.map(r => {
-          const mapped = idMap[r.id] || r.currentStaff || '';
-          const opts = ['<option value="">— Auto-match by name —</option>']
-            .concat(roster.map(emp => `<option value="${escapeCashOutHtml(emp)}" ${mapped === emp ? 'selected' : ''}>${escapeCashOutHtml(emp)}</option>`))
-            .join('');
-          return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; margin-bottom:6px;">
-            <div style="min-width:0; flex:1;">
-              <div style="font-size:12.5px; font-weight:800; color:var(--brand-teal);">Auphan ID: ${escapeCashOutHtml(r.id)}</div>
-              <div style="font-size:11px; color:var(--text-muted);">${r.rawName ? 'POS Name: ' + escapeCashOutHtml(r.rawName) : 'Manual ID mapping'}</div>
-            </div>
-            <select onchange="saveAuphanEmployeeIdMappingV195('${escapeCashOutHtml(r.id)}', this.value)" style="background:var(--bg-layer-2); color:var(--text-main); border:1px solid var(--card-border); border-radius:8px; padding:6px 8px; font-size:12px;">
-              ${opts}
-            </select>
-          </div>`;
-        }).join('');
-
-    const manualOpts = roster.map(emp => `<option value="${escapeCashOutHtml(emp)}">${escapeCashOutHtml(emp)}</option>`).join('');
-    editorEl.style.display = 'block';
-    editorEl.innerHTML = `
-      <div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:10px; line-height:1.4;">
-        Link each <strong>Auphan Employee ID</strong> (from your <code>attendance_hub</code> report) to a staff profile in Sombreros Hub so punches always match the exact person even when Auphan only exports a first name or nickname.
-      </div>
-      <div style="max-height:240px; overflow-y:auto; margin-bottom:10px;">${rowsHtml}</div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding-top:8px; border-top:1px solid var(--card-border);">
-        <input type="text" id="v195-manual-emp-id" placeholder="Auphan Employee ID (e.g. 104)" class="notes-box" style="width:170px; min-height:34px; margin-bottom:0; padding:5px 9px; font-size:12px;">
-        <select id="v195-manual-emp-staff" class="notes-box" style="flex:1; min-width:130px; min-height:34px; margin-bottom:0; padding:5px 8px; font-size:12px;">${manualOpts}</select>
-        <button type="button" onclick="const idV=document.getElementById('v195-manual-emp-id').value; const stV=document.getElementById('v195-manual-emp-staff').value; if(idV){ saveAuphanEmployeeIdMappingV195(idV, stV); openAuphanEmployeeIdLinkerModalV195(); }" class="co-subtle-toggle-btn active-chip" style="height:34px;">＋ Link ID</button>
-      </div>
-    `;
+  if (!cleanId || !idMap[cleanId]) return '';
+  const mappedName = String(idMap[cleanId] || '').trim();
+  const roster = Array.isArray(employees) ? employees : [];
+  const lowMapped = mappedName.toLowerCase();
+  const firstMapped = lowMapped.split(/[\s,_-]+/)[0] || '';
+  for (let i = 0; i < roster.length; i++) {
+    const r = String(roster[i] || '').trim();
+    if (r && r !== 'Open Shift' && r.toLowerCase() === lowMapped) return r;
   }
-  showModal({
-    title: 'Link Auphan Employee IDs ⇄ Staff',
-    text: '',
-    type: 'custom-editor',
-    wide: true,
-    showCancel: false,
-    confirmLabel: 'Done ✓'
-  });
+  for (let i = 0; i < roster.length; i++) {
+    const r = String(roster[i] || '').trim();
+    if (!r || r === 'Open Shift') continue;
+    const rFirst = r.toLowerCase().split(/[\s,_-]+/)[0] || '';
+    if (firstMapped && firstMapped === rFirst) return r;
+  }
+  return mappedName;
 }
