@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=189">
-  <link rel="stylesheet" href="styles.css?v=189">
+  <link rel="manifest" href="manifest.json?v=194">
+  <link rel="stylesheet" href="styles.css?v=194">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +147,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v189</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v194</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -251,6 +251,10 @@ Practice safely — nothing you tap or submit will be saved or sent.
 <button type="button" class="menu-item role-kitchen-only" id="nav-audit-vault" onclick="switchView('audit-vault'); closeMenuDrawer();">
 <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
 <span>Permanent Input Log</span>
+</button>
+<button type="button" class="menu-item" id="nav-store-stock-count" onclick="openStoreStockCountView(); closeMenuDrawer();">
+<svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 12h6M9 16h6"/></svg>
+<span>Store Stock Count 🔒</span>
 </button>
 <button type="button" class="menu-item" id="nav-settings" onclick="switchView('settings'); closeMenuDrawer();">
 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -424,6 +428,7 @@ EN|ES
 <div class="home-splash" style="align-items: flex-start; text-align: left;">
 <div id="admin-ask-gemini-home-box" style="display:none; width:100%;"></div>
 <div id="admin-today-shift-bar" style="display:none; width:100%; background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--brand-teal); border-radius:12px; padding:10px 14px; margin-bottom:14px;"></div>
+<div id="home-shift-trades-banner" style="display:none; width:100%; max-width:880px; margin:0 auto 14px auto;"></div>
 <div id="home-upcoming-catering-strip" style="display:none; width:100%; margin-bottom:14px;"></div>
 <!-- Activity pills moved to Order History & Notifications to keep kitchen top bar clean -->
 <div class="role-kitchen-only" style="width: 100%; display: flex; flex-direction: column; align-items: center;">
@@ -1448,10 +1453,14 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
 <div style="height: 100px;"></div>
 </div>
 <div id="view-schedule" class="view">
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
 <div class="section-title" style="margin:0;">Cashier & Staff Schedule</div>
-<button onclick="promptEditSchedule()" style="background:none; border:1px solid var(--brand-red); color:var(--brand-red); padding:5px 12px; border-radius:12px; cursor:pointer; font-weight:bold; font-size:12px;">Edit Schedule</button>
+<div style="display: flex; gap: 7px; flex-wrap: wrap; align-items: center;">
+<button type="button" onclick="openShiftTradeModal()" style="background:rgba(32,227,178,0.14); border:1.5px solid var(--brand-teal); color:var(--brand-teal); padding:6px 12px; border-radius:12px; cursor:pointer; font-weight:800; font-size:12px;">⇄ Trade / Swap Shift</button>
+<button type="button" onclick="promptEditSchedule()" style="background:none; border:1px solid var(--brand-red); color:var(--brand-red); padding:5px 12px; border-radius:12px; cursor:pointer; font-weight:bold; font-size:12px;">Edit Schedule</button>
 </div>
+</div>
+<div id="schedule-trade-requests-panel" style="margin-bottom: 14px;"></div>
 <div id="schedule-color-legend" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;"></div>
 <div id="schedule-display-container"></div>
 <div id="schedule-edit-container" style="display: none;">
@@ -1513,6 +1522,93 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
 <div id="view-timesheets" class="view">
 <div id="timesheets-workspace"></div>
 <div style="height: 100px;"></div>
+</div>
+<div id="view-store-stock-count" class="view">
+<div class="section-title">Full-Store Stock Count (Admin)</div>
+<div class="history-card" style="padding:14px; margin-bottom:12px; border-left:4px solid var(--brand-teal);">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+    <div>
+      <div style="font-size:14px; font-weight:800; color:var(--text-main);">Scan or Enter Store Stock Count</div>
+      <div style="font-size:11.5px; color:var(--text-muted);">First-time counts may have big jumps from negative/off POS stock — warnings ask for confirmation rather than blocking valid counts.</div>
+    </div>
+    <span id="ssc-write-badge" style="font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--amber-zone);">Write Lock: Checking...</span>
+  </div>
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; padding:10px; background:var(--bg-dark); border-radius:10px; border:1px solid var(--card-border);">
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--text-main); cursor:pointer;">
+      <input type="checkbox" id="ssc-allow-write-toggle" onchange="toggleStoreStockWriteFlag(this.checked)">
+      <span>Enable Stock Count Push (Count Window)</span>
+    </label>
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--text-secondary); cursor:pointer;">
+      <input type="checkbox" id="ssc-dry-run-toggle" checked>
+      <span>Dry Run (Preview &amp; Validate Only)</span>
+    </label>
+    <label style="display:flex; align-items:center; gap:5px; font-size:11.5px; color:var(--text-muted);">
+      <span>High Qty Ceiling:</span>
+      <input type="number" id="ssc-max-single" value="250" min="10" max="10000" style="width:72px; padding:4px 6px; border-radius:6px; background:var(--bg-layer-2); color:var(--text-main); border:1px solid var(--card-border); font-size:12px;">
+    </label>
+    <label style="display:flex; align-items:center; gap:5px; font-size:11.5px; color:var(--text-muted);">
+      <span>Jump Multiple:</span>
+      <input type="number" id="ssc-max-jump" value="10" min="2" max="100" style="width:60px; padding:4px 6px; border-radius:6px; background:var(--bg-layer-2); color:var(--text-main); border:1px solid var(--card-border); font-size:12px;">
+    </label>
+  </div>
+
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:10px;">
+    <div>
+      <label style="display:block; font-size:10.5px; font-weight:700; color:var(--text-muted); margin-bottom:3px;">Barcode / SKU</label>
+      <input type="text" id="ssc-sku-input" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="e.g. 7702024283973" onkeydown="if(event.key==='Enter'){ event.preventDefault(); lookupStoreStockItemBySku(); }">
+    </div>
+    <div>
+      <label style="display:block; font-size:10.5px; font-weight:700; color:var(--text-muted); margin-bottom:3px;">Product Name</label>
+      <input type="text" id="ssc-prod-input" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="Product name">
+    </div>
+    <div>
+      <label style="display:block; font-size:10.5px; font-weight:700; color:var(--text-muted); margin-bottom:3px;">POS / Prev Stock (opt)</label>
+      <input type="number" id="ssc-prev-input" step="any" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="e.g. -50 or 4">
+    </div>
+    <div>
+      <label style="display:block; font-size:10.5px; font-weight:700; color:var(--text-muted); margin-bottom:3px;">Counted Qty</label>
+      <input type="number" id="ssc-qty-input" step="any" min="0" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="e.g. 6" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addStoreStockCountRow(); }">
+    </div>
+  </div>
+
+  <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+    <button type="button" class="btn btn-secondary" style="padding:8px 12px; font-size:12px;" onclick="lookupStoreStockItemBySku()">Lookup SKU / Load Catalog</button>
+    <button type="button" class="btn btn-primary" style="padding:8px 14px; font-size:12px;" onclick="addStoreStockCountRow()">+ Add Counted Item</button>
+    <button type="button" class="btn btn-secondary" style="padding:8px 12px; font-size:12px;" onclick="clearStoreStockCountDraft()">Clear Batch</button>
+  </div>
+
+  <div id="ssc-status-banner" style="font-size:12px; font-weight:700; color:var(--brand-teal); margin-bottom:8px;"></div>
+
+  <div style="overflow-x:auto;">
+    <table style="width:100%; border-collapse:collapse; font-size:12px; color:var(--text-main);">
+      <thead>
+        <tr style="border-bottom:1px solid var(--card-border); text-align:left; color:var(--text-muted);">
+          <th style="padding:6px 8px;">SKU</th>
+          <th style="padding:6px 8px;">Product</th>
+          <th style="padding:6px 8px;">Prev Stock</th>
+          <th style="padding:6px 8px;">Counted</th>
+          <th style="padding:6px 8px;">Delta</th>
+          <th style="padding:6px 8px;">Remove</th>
+        </tr>
+      </thead>
+      <tbody id="ssc-items-tbody">
+        <tr><td colspan="6" style="padding:10px; color:var(--text-muted); text-align:center;">No items in current count batch yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div id="ssc-warnings-box" style="display:none; margin-top:10px; padding:10px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid var(--amber-zone); color:var(--amber-zone); font-size:12px;"></div>
+
+  <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--amber-zone); cursor:pointer;">
+      <input type="checkbox" id="ssc-confirm-outliers">
+      <span>Confirm unusual counts / big jumps (including negative POS stock corrections)</span>
+    </label>
+    <button type="button" id="ssc-submit-btn" class="btn btn-green" style="padding:10px 16px; font-size:12.5px;" onclick="submitStoreStockCountBatch()">Validate / Push Count ✓</button>
+  </div>
+</div>
+<div style="height:90px;"></div>
 </div>
 <div id="view-settings" class="view">
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
@@ -1645,7 +1741,7 @@ When opened via your Google Apps Script Web App link, all daily counts, order hi
 <button type="button" class="settings-acc-header" onclick="toggleSettingsAccordion('settings-acc-security'); if(typeof loadAdminSecurityPanelData==='function') loadAdminSecurityPanelData();">
 <div>
 <div class="settings-acc-title">🔐 Security, 12-Hour Sessions &amp; Device Pairing</div>
-<div class="settings-acc-sub">1-tap staff device pairing link · Private Store Setup Key · Instant logout kill-switch</div>
+<div class="settings-acc-sub">1-tap device pairing · 24-hr temporary admin PIN &amp; activity trail · Instant logout kill-switch</div>
 </div>
 <span class="settings-acc-chev"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
 </button>
@@ -1669,6 +1765,19 @@ When opened via your Google Apps Script Web App link, all daily counts, order hi
 <p style="font-size:11px; color:var(--text-muted); line-height:1.45;">
 Send the <strong>1-Tap Pairing Link</strong> to set up a new store iPad or staff phone—it pairs automatically and clears the key from the address bar. Changing any staff member's PIN immediately logs them out everywhere.
 </p>
+<div id="admin-temp-pin-section" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--card-border);">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+<div>
+<div style="font-size:13px; font-weight:800; color:var(--text-main);">⏱️ 24-Hour Temporary Admin PIN</div>
+<div style="font-size:11px; color:var(--text-muted); line-height:1.35;">Collision-checked against all staff PINs · Unlimited uses for 24 hours · Revocable anytime</div>
+</div>
+<button type="button" id="admin-temp-pin-gen-btn" onclick="triggerGenerateTempAdminPin()" class="btn btn-primary" style="flex:none; padding:8px 13px; font-size:11.5px; border-radius:10px;">
++ Generate 24-Hr PIN
+</button>
+</div>
+<div id="admin-temp-pin-status-box"></div>
+<div id="admin-temp-pin-audit-box" style="margin-top:10px;"></div>
+</div>
 </div>
 </div>
 
@@ -2007,8 +2116,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=189"></script>
-<script src="js_ops.js?v=189"></script>
-<script src="js_modules.js?v=189"></script>
+<script src="js_core.js?v=194"></script>
+<script src="js_ops.js?v=194"></script>
+<script src="js_modules.js?v=194"></script>
 </body>
 </html>

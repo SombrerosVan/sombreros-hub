@@ -1758,10 +1758,20 @@ const k = String(c.product || '').trim().toLowerCase();
 if (!k) return;
 const info = getAuphanMenuPathInfo(c.menuPath || c.category || '', c.parentCategory || '');
 if (c.isInternalSupply) info.isInternalSupply = true;
+const mergeCodes = (prevCodes, s1, b1, arr1) => {
+const set = {};
+(Array.isArray(prevCodes) ? prevCodes : []).forEach(x => { const v = String(x || '').trim(); if (v) set[v] = true; });
+(Array.isArray(arr1) ? arr1 : []).forEach(x => { const v = String(x || '').trim(); if (v) set[v] = true; });
+if (s1 && String(s1).trim()) set[String(s1).trim()] = true;
+if (b1 && String(b1).trim()) set[String(b1).trim()] = true;
+return Object.keys(set);
+};
 if (!combinedMap[k]) {
 combinedMap[k] = {
 product: c.product,
-sku: c.sku || '',
+sku: c.sku || c.barcode || '',
+barcode: c.barcode || '',
+allCodes: mergeCodes([], c.sku, c.barcode, c.allCodes),
 productId: c.productId || '',
 supplier: c.supplier || '',
 category: info.category,
@@ -1769,9 +1779,13 @@ parentCategory: info.parentCategory,
 menuPath: info.menuPath,
 isInternalSupply: info.isInternalSupply,
 imageUrl: c.imageUrl || '',
-stock: c.stock
+stock: c.stock,
+price: c.price
 };
 } else {
+if (!combinedMap[k].sku && (c.sku || c.barcode)) combinedMap[k].sku = c.sku || c.barcode;
+if (!combinedMap[k].barcode && c.barcode) combinedMap[k].barcode = c.barcode;
+combinedMap[k].allCodes = mergeCodes(combinedMap[k].allCodes, combinedMap[k].sku, combinedMap[k].barcode, (c.allCodes || []).concat([c.sku, c.barcode]));
 if (!combinedMap[k].category && info.category) {
 combinedMap[k].category = info.category;
 combinedMap[k].parentCategory = info.parentCategory;
@@ -1780,6 +1794,7 @@ combinedMap[k].isInternalSupply = info.isInternalSupply;
 }
 if (combinedMap[k].stock === undefined && c.stock !== undefined) combinedMap[k].stock = c.stock;
 if (!combinedMap[k].imageUrl && c.imageUrl) combinedMap[k].imageUrl = c.imageUrl;
+if (!combinedMap[k].price && c.price) combinedMap[k].price = c.price;
 }
 });
 return Object.values(combinedMap);
@@ -2294,6 +2309,7 @@ pullSombrerosStateFromCloud(true);
 }
 }
 let groceryRestockOrders = [];
+let shiftTradeRequests = [];
 let grocerySupplierOverrides = {};
 let grocerySupplierEmails = {
 'La Molienda': { email: 'tortillas@example.com', cc: '', rep: 'Sales Team', phone: '(604) 715-8658' },
@@ -2418,6 +2434,7 @@ tourCompletedUsers,
 houseRecipes,
 teamFeedbackItems,
 currentSchedule,
+shiftTradeRequests,
 employees,
 employeeColors,
 employeePins,
@@ -2585,6 +2602,20 @@ const incSchedTs = Number(data.scheduleUpdatedAt || 0);
 if (Array.isArray(data.currentSchedule) && (incSchedTs >= scheduleUpdatedAt || scheduleUpdatedAt === 0)) {
   currentSchedule = data.currentSchedule;
   if (incSchedTs > 0) scheduleUpdatedAt = incSchedTs;
+}
+if (Array.isArray(data.shiftTradeRequests)) {
+  const _trMap = {};
+  (shiftTradeRequests || []).forEach(tr => { if (tr && tr.id) _trMap[tr.id] = tr; });
+  data.shiftTradeRequests.forEach(inc => {
+    if (!inc || !inc.id) return;
+    const ex = _trMap[inc.id];
+    if (!ex || Number(inc.updatedAt || inc.createdAt || 0) >= Number(ex.updatedAt || ex.createdAt || 0)) {
+      _trMap[inc.id] = inc;
+    }
+  });
+  shiftTradeRequests = Object.values(_trMap)
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+    .slice(0, 150);
 }
 const incRosterTs = Number(data.rosterUpdatedAt || 0);
 if (incRosterTs >= rosterUpdatedAt || rosterUpdatedAt === 0) {
@@ -2932,6 +2963,7 @@ const compact = {
 cTs: stObj.countStateUpdatedAt || 0,
 rTs: stObj.rosterUpdatedAt || 0,
 sTs: stObj.scheduleUpdatedAt || 0,
+str: (stObj.shiftTradeRequests || []).map(x => (x && x.id) + ':' + (x && x.status || '') + ':' + (x && x.updatedAt || 0)).join('|'),
 sh: (stObj.sessionHistory || []).map(s => [
 s && s.id || '',
 s && s.orderStatus || '',

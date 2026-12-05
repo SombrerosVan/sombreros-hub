@@ -1963,6 +1963,7 @@ const viewTitleMap = {
 'stock-trends': { crumb: 'Kitchen Analytics', titleEn: 'Kitchen Stock Trends & Prep History', titleEs: 'Tendencias e Historial de Cocina' },
 'catering': { crumb: 'Operations', titleEn: 'Catering & Client Quotes', titleEs: 'Catering y Cotizaciones' },
 'history': { crumb: 'Operations', titleEn: 'Order & Count History', titleEs: 'Historial de Pedidos y Conteos' },
+'store-stock-count': { crumb: 'Admin Hub', titleEn: 'Full-Store Stock Count', titleEs: 'Conteo General de Tienda' },
 'audit-vault': { crumb: 'Database Vault', titleEn: 'Permanent Input Log & Backups', titleEs: 'Registro Permanente y Respaldos' },
 'settings': { crumb: 'Operations', titleEn: 'App & Roster Settings', titleEs: 'Configuración de la App' },
 'splash': { crumb: 'Operations', titleEn: 'Order Submitted', titleEs: 'Pedido Enviado' }

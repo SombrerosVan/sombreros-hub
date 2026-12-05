@@ -10924,24 +10924,58 @@ const pool = (typeof buildAuphanMergedCatalogPool === 'function') ? buildAuphanM
 return pool.filter(it => it && it.product && !/DO NOT USE/i.test(String(it.product || '')));
 }
 
+function getAllCodesForGroceryItem(it) {
+if (!it || typeof it !== 'object') return [];
+const codes = [];
+const pushRaw = (val) => {
+if (Array.isArray(val)) {
+val.forEach(pushRaw);
+return;
+}
+const s = String(val || '').trim();
+if (!s) return;
+s.split(/[,;|\s]+/).forEach(tok => {
+const t = tok.trim();
+if (t && codes.indexOf(t) === -1) codes.push(t);
+});
+};
+pushRaw(it.allCodes);
+pushRaw(it.sku);
+pushRaw(it.barcode);
+pushRaw(it.upc);
+pushRaw(it.ean);
+return codes;
+}
+
 function findGroceryCatalogItemByBarcode(codeRaw) {
 const clean = String(codeRaw || '').trim();
 if (!clean) return null;
+const cleanLow = clean.toLowerCase();
+const digitsOnly = clean.replace(/[^0-9]/g, '');
 const normDigits = normalizeGrocerySkuDigits(clean);
 const pool = getGroceryCatalogPool();
-let exact = pool.find(it => it.sku && String(it.sku).trim().toLowerCase() === clean.toLowerCase());
+
+// 1. Exact string match across sku, barcode, upc, ean, allCodes[]
+let exact = pool.find(it => getAllCodesForGroceryItem(it).some(c => c.toLowerCase() === cleanLow));
 if (exact) return exact;
+
 if (normDigits && normDigits.length >= 4) {
-exact = pool.find(it => it.sku && normalizeGrocerySkuDigits(it.sku) === normDigits);
+// 2. Normalized digits match (ignores leading zeros, dashes, spaces — e.g. 12-digit UPC-A == 13-digit EAN-13 with leading 0)
+exact = pool.find(it => getAllCodesForGroceryItem(it).some(c => normalizeGrocerySkuDigits(c) === normDigits));
 if (exact) return exact;
-// Also match if POS stored UPC without check digit (11 vs 12 digits)
+
+// 3. Check-digit-tolerant match (11 vs 12 digits, 12 vs 13 digits — covers POS scanners dropping check digit)
 if (normDigits.length >= 10) {
 const noCheck = normDigits.slice(0, -1);
-exact = pool.find(it => {
-if (!it.sku) return false;
-const sNorm = normalizeGrocerySkuDigits(it.sku);
-return sNorm === noCheck || (sNorm.length >= 10 && sNorm.slice(0, -1) === normDigits);
-});
+const digitsNoCheck = digitsOnly.length >= 11 ? digitsOnly.slice(0, -1).replace(/^0+/, '') : '';
+exact = pool.find(it => getAllCodesForGroceryItem(it).some(c => {
+const sNorm = normalizeGrocerySkuDigits(c);
+if (!sNorm || sNorm.length < 9) return false;
+if (sNorm === noCheck || (digitsNoCheck && sNorm === digitsNoCheck)) return true;
+if (sNorm.length >= 10 && sNorm.slice(0, -1) === normDigits) return true;
+if (sNorm.length >= 10 && noCheck && sNorm.slice(0, -1) === noCheck) return true;
+return false;
+}));
 if (exact) return exact;
 }
 }
@@ -11455,17 +11489,19 @@ const setStage = (msg) => { if (typeof onStage === 'function') onStage(msg); };
 setStage('Preparing photo…');
 const prep = await prepareBarcodeDecodeVariants(file);
 
-// PASS 1: Native BarcodeDetector (uses full-res ImageBitmap first!)
-if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+// PASS 1: Native BarcodeDetector first (Android/Chrome); WASM BarcodeDetector fallback on iOS/Safari
+if (typeof getInlineBarcodeDetectorV193 === 'function') {
 setStage('Scanning barcode (1/4)…');
 try {
-const fmts = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
-const detector = new window.BarcodeDetector({ formats: fmts });
+const detWrap = await getInlineBarcodeDetectorV193();
+const detector = detWrap && detWrap.detector;
+if (detector) {
 const targets = [prep.bitmap, prep.img, prep.centerCanvas, prep.hcCenterCanvas, prep.rotCenterCanvas].filter(Boolean);
 for (let i = 0; i < targets.length; i++) {
 const found = await detector.detect(targets[i]);
 if (Array.isArray(found) && found.length > 0 && found[0].rawValue) {
-return { code: String(found[0].rawValue).trim(), method: 'native', ocrGuess: '' };
+return { code: String(found[0].rawValue).trim(), method: detWrap.engine || 'native', ocrGuess: '' };
+}
 }
 }
 } catch (bdErr) {}
@@ -11839,9 +11875,13 @@ resultsHtml = `<div style="padding:12px; font-size:12px; color:var(--brand-teal)
 } else if (terms.length > 0) {
 const skuDigits = normalizeGrocerySkuDigits(q);
 const hits = pool.filter(it => {
-if (skuDigits && skuDigits.length >= 4 && it.sku && normalizeGrocerySkuDigits(it.sku) === skuDigits) return true;
+const codes = getAllCodesForGroceryItem(it);
+if (skuDigits && skuDigits.length >= 4 && codes.some(c => {
+const cn = normalizeGrocerySkuDigits(c);
+return cn === skuDigits || (skuDigits.length >= 10 && cn === skuDigits.slice(0, -1)) || (cn.length >= 10 && cn.slice(0, -1) === skuDigits);
+})) return true;
 const sup = resolveGrocerySupplierForItem(it);
-const hay = `${it.product || ''} ${it.sku || ''} ${sup} ${it.category || ''}`.toLowerCase();
+const hay = `${it.product || ''} ${codes.join(' ')} ${sup} ${it.category || ''}`.toLowerCase();
 return terms.every(t => hay.indexOf(t) !== -1);
 }).slice(0, 18);
 
@@ -15493,6 +15533,7 @@ box.innerHTML = `
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
 <button type="button" onclick="pullTimesheetsFromAuphanAPI(35, true)" class="co-subtle-toggle-btn" style="padding:8px 12px; border-color:#38BDF8; color:#38BDF8;">↻ Sync Auphan Clock-Ins</button>
+<label class="co-subtle-toggle-btn" style="padding:8px 12px; border-color:var(--brand-teal); color:var(--brand-teal); cursor:pointer;">📥 Import Attendance CSV<input type="file" accept=".csv,text/csv" style="display:none;" onchange="handleAuphanAttendanceCsvImport(event)"></label>
 <button type="button" onclick="tsOpenAddOrEditShiftModal(null)" class="btn btn-green" style="flex:none; padding:8px 14px; font-size:12px; border-radius:10px;">＋ Add Shift</button>
 <button type="button" onclick="tsExportPayrollExcel()" class="co-subtle-toggle-btn" style="padding:8px 12px; border-color:var(--green-zone); color:var(--green-zone);">⬇ Excel</button>
 </div>
@@ -16588,6 +16629,70 @@ var _inlineCamTorch = false;
 var _inlineCamLastCode = '';
 var _inlineCamLastMs = 0;
 var _inlineCamActiveMode = 'dashboard'; // 'dashboard' | 'modal'
+var _inlineCamZoom = 1;
+var _inlineCamMaxZoom = 1;
+var _inlineCamRearDevices = [];
+var _inlineCamRearIdx = 0;
+var _inlineCamRunToken = 0;
+var _inlineBarcodeDetectorCacheV193 = null;
+var _inlineBarcodeDetectorPromiseV193 = null;
+
+const INLINE_BARCODE_FORMATS_V193 = ['upc_a', 'upc_e', 'ean_13', 'ean_8', 'code_128', 'code_39', 'itf', 'qr_code'];
+
+function isInlineScannerIOSV193() {
+  try {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  } catch (e) {
+    return false;
+  }
+}
+
+async function getInlineBarcodeDetectorV193() {
+  if (_inlineBarcodeDetectorCacheV193) return _inlineBarcodeDetectorCacheV193;
+  if (_inlineBarcodeDetectorPromiseV193) return _inlineBarcodeDetectorPromiseV193;
+
+  _inlineBarcodeDetectorPromiseV193 = (async () => {
+    // 1. Everyone: Prefer native hardware BarcodeDetector first (Android Chrome skips WASM completely!)
+    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+      try {
+        let formats = INLINE_BARCODE_FORMATS_V193.slice();
+        if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          if (Array.isArray(supported) && supported.length > 0) {
+            const has1D = supported.includes('ean_13') || supported.includes('upc_a');
+            if (has1D) {
+              formats = INLINE_BARCODE_FORMATS_V193.filter(f => supported.includes(f));
+            } else {
+              formats = [];
+            }
+          }
+        }
+        if (formats.length > 0) {
+          const det = new window.BarcodeDetector({ formats: formats });
+          _inlineBarcodeDetectorCacheV193 = { detector: det, engine: 'native' };
+          return _inlineBarcodeDetectorCacheV193;
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback (iOS Safari / Firefox): Fast compiled WebAssembly barcode-detector (zxing-wasm)
+    try {
+      const mod = await import('https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/ponyfill.min.js');
+      const PolyfillDetector = mod && (mod.BarcodeDetector || mod.default);
+      if (PolyfillDetector) {
+        const det = new PolyfillDetector({ formats: INLINE_BARCODE_FORMATS_V193 });
+        _inlineBarcodeDetectorCacheV193 = { detector: det, engine: 'wasm' };
+        return _inlineBarcodeDetectorCacheV193;
+      }
+    } catch (e) {}
+
+    _inlineBarcodeDetectorPromiseV193 = null;
+    return null;
+  })();
+
+  return _inlineBarcodeDetectorPromiseV193;
+}
 
 function playInlineScanBeep(ok) {
   try {
@@ -16623,8 +16728,10 @@ function flashInlineGroceryViewfinder(cls) {
 }
 
 function stopInlineGroceryCamera() {
+  _inlineCamRunToken++;
   if (_inlineCamTimer) {
-    clearInterval(_inlineCamTimer);
+    try { clearTimeout(_inlineCamTimer); } catch (e) {}
+    try { clearInterval(_inlineCamTimer); } catch (e) {}
     _inlineCamTimer = null;
   }
   if (_inlineCamStream) {
@@ -16637,6 +16744,7 @@ function stopInlineGroceryCamera() {
     try { inst.stop().then(() => inst.clear()).catch(() => {}); } catch (e) {}
   }
   _inlineCamTorch = false;
+  _inlineCamZoom = 1;
 }
 
 function toggleInlineGroceryCamPause() {
@@ -16720,6 +16828,48 @@ function onInlineGroceryBarcodeDetected(rawCode) {
     return;
   }
 
+  // Live server lookup fallback (checks Auphan menu/products.list barcode + SKU fields directly!)
+  if (typeof lookupGroceryBarcodeLiveOnServer === 'function') {
+    setInlineGroceryCamStatus(
+      isEs ? `🔎 Buscando ${escapeCashOutHtml(clean)} en Auphan POS…` : `🔎 Checking Auphan POS for barcode ${escapeCashOutHtml(clean)}…`,
+      ''
+    );
+    lookupGroceryBarcodeLiveOnServer(clean, function(foundItem) {
+      if (foundItem) {
+        const openOrd2 = (typeof findOpenGroceryOrderForItem === 'function') ? findOpenGroceryOrderForItem(foundItem) : null;
+        if (openOrd2) {
+          playInlineScanBeep(false);
+          flashInlineGroceryViewfinder('flash-warn');
+          window._inlineLastDupItem = foundItem;
+          refreshActiveGroceryScannerTarget(true);
+          const stTxt2 = openOrd2.status === 'ordered' ? (isEs ? 'YA PEDIDO' : 'ALREADY ORDERED') : (isEs ? 'YA SOLICITADO' : 'ALREADY REQUESTED');
+          setInlineGroceryCamStatus(
+            `⚠ ${stTxt2}: ${escapeCashOutHtml(foundItem.product)} (×${openOrd2.qty}) <button type="button" onclick="if(typeof addGroceryItemToDashDraft==='function'){addGroceryItemToDashDraft(window._inlineLastDupItem, 1);} refreshActiveGroceryScannerTarget(true); setInlineGroceryCamStatus('✓ +1 ' + escapeCashOutHtml(window._inlineLastDupItem.product), 'ok');" style="margin-left:6px; background:var(--brand-teal); color:#0B1220; border:none; border-radius:6px; padding:2px 8px; font-size:11px; font-weight:900; cursor:pointer;">+1 Anyway</button>`,
+            'warn'
+          );
+          return;
+        }
+        playInlineScanBeep(true);
+        flashInlineGroceryViewfinder('flash-ok');
+        if (typeof addGroceryItemToDashDraft === 'function') addGroceryItemToDashDraft(foundItem, 1);
+        refreshActiveGroceryScannerTarget(true);
+        const sup2 = (typeof resolveGrocerySupplierForItem === 'function') ? resolveGrocerySupplierForItem(foundItem) : (foundItem.supplier || 'Unassigned');
+        setInlineGroceryCamStatus(`✓ ${isEs ? 'Agregado' : 'Added'} (${escapeCashOutHtml(clean)}): ${escapeCashOutHtml(foundItem.product)} · ${escapeCashOutHtml(sup2)}`, 'ok');
+        return;
+      }
+      playInlineScanBeep(false);
+      flashInlineGroceryViewfinder('flash-warn');
+      refreshActiveGroceryScannerTarget(true);
+      setInlineGroceryCamStatus(
+        isEs
+          ? `Código ${escapeCashOutHtml(clean)} escaneado — no está en Auphan. Toca "+ Custom" abajo para agregarlo.`
+          : `Scanned ${escapeCashOutHtml(clean)} — not in Auphan yet. Tap "+ Custom" below to add.`,
+        'warn'
+      );
+    });
+    return;
+  }
+
   playInlineScanBeep(false);
   flashInlineGroceryViewfinder('flash-warn');
   refreshActiveGroceryScannerTarget(true);
@@ -16731,6 +16881,70 @@ function onInlineGroceryBarcodeDetected(rawCode) {
   );
 }
 
+async function toggleInlineGroceryCamZoomV193() {
+  if (!_inlineCamStream) return;
+  const track = _inlineCamStream.getVideoTracks()[0];
+  if (!track || !track.applyConstraints || _inlineCamMaxZoom <= 1) return;
+  const target2x = Math.min(2, _inlineCamMaxZoom);
+  _inlineCamZoom = (_inlineCamZoom > 1.2) ? 1 : target2x;
+  try {
+    await track.applyConstraints({ advanced: [{ zoom: _inlineCamZoom }] });
+    const btn = document.getElementById('grocery-inline-zoom-btn');
+    if (btn) btn.textContent = '🔍 ' + _inlineCamZoom.toFixed(1).replace('.0', '') + 'x';
+  } catch (e) {}
+}
+
+function cycleInlineGroceryCamLensV193() {
+  if (!_inlineCamRearDevices || _inlineCamRearDevices.length < 2) return;
+  _inlineCamRearIdx = (_inlineCamRearIdx + 1) % _inlineCamRearDevices.length;
+  const nextDev = _inlineCamRearDevices[_inlineCamRearIdx];
+  if (nextDev && nextDev.deviceId) {
+    startInlineGroceryCamera(_inlineCamActiveMode, nextDev.deviceId);
+  }
+}
+
+async function handleInlineGroceryQuickSnapV193(evt) {
+  const inp = evt && evt.target;
+  const file = inp && inp.files && inp.files[0];
+  if (inp) inp.value = '';
+  if (!file) return;
+  const isEs = currentLang === 'es';
+  setInlineGroceryCamStatus(isEs ? '🔎 Leyendo código de barras en foto…' : '🔎 Reading barcode from photo…', '');
+  try {
+    const res = await decodeBarcodeFromPhotoFile(file, (st) => {
+      setInlineGroceryCamStatus('🔎 ' + escapeCashOutHtml(st), '');
+    });
+    if (res && res.code) {
+      onInlineGroceryBarcodeDetected(res.code);
+      return;
+    }
+    if (res && res.ocrGuess) {
+      populateActiveGrocerySearchBox(res.ocrGuess);
+      refreshActiveGroceryScannerTarget(true);
+      setInlineGroceryCamStatus(
+        isEs
+          ? `🔎 Números leídos (${escapeCashOutHtml(res.ocrGuess)}) — verifica o busca abajo.`
+          : `🔎 Read numbers (${escapeCashOutHtml(res.ocrGuess)}) — check search box below.`,
+        'warn'
+      );
+      return;
+    }
+    playInlineScanBeep(false);
+    flashInlineGroceryViewfinder('flash-warn');
+    setInlineGroceryCamStatus(
+      isEs
+        ? '⚠ No se detectó código en la foto — intenta con más luz o más enfocado.'
+        : '⚠ No barcode detected in photo — try brighter light and hold steady.',
+      'warn'
+    );
+  } catch (e) {
+    setInlineGroceryCamStatus(
+      isEs ? '⚠ Error al leer foto — intenta de nuevo.' : '⚠ Photo scan failed — please try again.',
+      'warn'
+    );
+  }
+}
+
 function buildInlineGroceryCameraHtml(mode) {
   const isEs = currentLang === 'es';
   const safeMode = mode === 'modal' ? 'modal' : 'dashboard';
@@ -16740,84 +16954,191 @@ function buildInlineGroceryCameraHtml(mode) {
     <div class="grocery-inline-reticle" id="grocery-inline-reticle">
       <div class="grocery-inline-reticle-box"><div class="grocery-inline-laser"></div></div>
     </div>
-    <div class="grocery-inline-cam-bar">
-      <button type="button" id="grocery-inline-pause-btn" class="grocery-inline-cam-chip" onclick="toggleInlineGroceryCamPause()">⏸ ${isEs ? 'Pausar' : 'Pause'}</button>
-      <div style="display:flex; gap:5px;">
+    <div class="grocery-inline-cam-bar" style="flex-wrap:wrap;">
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button type="button" id="grocery-inline-pause-btn" class="grocery-inline-cam-chip" onclick="toggleInlineGroceryCamPause()">⏸ ${isEs ? 'Pausar' : 'Pause'}</button>
+        <button type="button" id="grocery-inline-zoom-btn" class="grocery-inline-cam-chip" style="display:none;" onclick="toggleInlineGroceryCamZoomV193()">🔍 2x</button>
+        <button type="button" id="grocery-inline-lens-btn" class="grocery-inline-cam-chip" style="display:none;" onclick="cycleInlineGroceryCamLensV193()">🔄 ${isEs ? 'Lente' : 'Lens'}</button>
+      </div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
         <button type="button" id="grocery-inline-torch-btn" class="grocery-inline-cam-chip" style="display:none;" onclick="toggleInlineGroceryCamTorch()">🔦 Light</button>
+        <button type="button" id="grocery-inline-snap-btn" class="grocery-inline-cam-chip" style="display:none;" onclick="const si=document.getElementById('grocery-inline-snap-input'); if(si) si.click();">📸 ${isEs ? 'Foto' : 'Snap'}</button>
         <button type="button" class="grocery-inline-cam-chip" onclick="stopInlineGroceryCamera(); openGroceryBarcodeScannerModal('${safeMode}');">📷 ${isEs ? 'Foto / Backup' : 'Photo Backup'}</button>
       </div>
     </div>
+    <input type="file" id="grocery-inline-snap-input" accept="image/*" capture="environment" style="display:none;" onchange="handleInlineGroceryQuickSnapV193(event)">
   </div>
   <div id="grocery-inline-cam-status" class="grocery-inline-status">🎥 ${isEs ? 'Activando cámara…' : 'Starting live camera…'}</div>`;
 }
 
-async function startInlineGroceryCamera(mode) {
+async function startInlineGroceryCamera(mode, preferredDeviceId) {
   if (mode) _inlineCamActiveMode = mode;
   if (isRunningInsideGoogleAppsScript()) return;
   const shell = document.getElementById('grocery-inline-vf-shell');
   if (!shell) return;
   stopInlineGroceryCamera();
+  const runToken = ++_inlineCamRunToken;
   _inlineCamPaused = false;
   const isEs = currentLang === 'es';
+  const isIOS = isInlineScannerIOSV193();
   const pauseBtn = document.getElementById('grocery-inline-pause-btn');
   if (pauseBtn) pauseBtn.textContent = isEs ? '⏸ Pausar' : '⏸ Pause';
 
-  setInlineGroceryCamStatus(isEs ? '🎥 Activando cámara en vivo…' : '🎥 Starting live barcode camera…', '');
+  setInlineGroceryCamStatus(
+    isIOS
+      ? (isEs ? '🎥 Activando escáner HD para iPhone…' : '🎥 Starting HD barcode scanner for iOS…')
+      : (isEs ? '🎥 Activando cámara en vivo…' : '🎥 Starting live barcode camera…'),
+    ''
+  );
 
-  if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    try {
-      const detector = new window.BarcodeDetector({
-        formats: ['upc_a', 'upc_e', 'ean_13', 'ean_8', 'code_128', 'code_39', 'itf', 'qr_code']
-      });
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-      const stillOpen = (_inlineCamActiveMode === 'modal')
-        ? Boolean(document.getElementById('grocery-quick-modal-body') && document.getElementById('custom-modal')?.style.display === 'flex')
-        : Boolean(document.getElementById('grocery-inline-vf-shell') && _groceryDashExpanded);
-      if (!stillOpen) {
-        stream.getTracks().forEach(t => t.stop());
-        return;
-      }
-      _inlineCamStream = stream;
-      const vid = document.getElementById('grocery-inline-native-video');
-      const h5 = document.getElementById('grocery-inline-html5-reader');
-      const ret = document.getElementById('grocery-inline-reticle');
-      if (vid) {
-        vid.srcObject = stream;
-        vid.style.display = 'block';
-        await vid.play();
-      }
-      if (h5) h5.style.display = 'none';
-      if (ret) ret.style.display = 'flex';
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    const detWrap = await getInlineBarcodeDetectorV193();
+    if (runToken !== _inlineCamRunToken) return;
 
-      const track = stream.getVideoTracks()[0];
+    if (detWrap && detWrap.detector) {
+      const detector = detWrap.detector;
+      const isWasm = detWrap.engine === 'wasm';
       try {
-        const caps = track.getCapabilities ? track.getCapabilities() : {};
-        if (caps.focusMode && caps.focusMode.includes('continuous')) {
-          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-        }
-        const tBtn = document.getElementById('grocery-inline-torch-btn');
-        if (tBtn && caps.torch) tBtn.style.display = 'inline-block';
-      } catch (e) {}
+        const baseCam = preferredDeviceId
+          ? { deviceId: { exact: preferredDeviceId } }
+          : { facingMode: { ideal: 'environment' } };
 
-      setInlineGroceryCamStatus(isEs ? '✓ Cámara lista — apunta al código de barras' : '✓ Live camera ready — hold barcode inside box', '');
-      _inlineCamTimer = setInterval(async () => {
-        if (_inlineCamPaused || !vid || vid.readyState < 2) return;
+        let stream = null;
         try {
-          const codes = await detector.detect(vid);
-          if (codes && codes.length > 0 && codes[0].rawValue) {
-            onInlineGroceryBarcodeDetected(codes[0].rawValue);
+          // Everyone: Request 1080p HD ideal for sharper 1D retail barcode lines
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: Object.assign({ width: { ideal: 1920 }, height: { ideal: 1080 } }, baseCam),
+            audio: false
+          });
+        } catch (hdErr) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: Object.assign({ width: { ideal: 1280 }, height: { ideal: 720 } }, baseCam),
+              audio: false
+            });
+          } catch (mdErr) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: preferredDeviceId ? { deviceId: { exact: preferredDeviceId } } : { facingMode: 'environment' },
+              audio: false
+            });
+          }
+        }
+
+        const stillOpen = (_inlineCamActiveMode === 'modal')
+          ? Boolean(document.getElementById('grocery-quick-modal-body') && document.getElementById('custom-modal')?.style.display === 'flex')
+          : Boolean(document.getElementById('grocery-inline-vf-shell') && _groceryDashExpanded);
+        if (!stillOpen || runToken !== _inlineCamRunToken) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+
+        _inlineCamStream = stream;
+        const vid = document.getElementById('grocery-inline-native-video');
+        const h5 = document.getElementById('grocery-inline-html5-reader');
+        const ret = document.getElementById('grocery-inline-reticle');
+        if (vid) {
+          vid.srcObject = stream;
+          vid.style.display = 'block';
+          await vid.play();
+        }
+        if (h5) h5.style.display = 'none';
+        if (ret) ret.style.display = 'flex';
+
+        const track = stream.getVideoTracks()[0];
+        let iosZoomApplied = false;
+        try {
+          const caps = (track && track.getCapabilities) ? track.getCapabilities() : {};
+          if (caps.focusMode && caps.focusMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+          // Everyone: Torch toggle ONLY if hardware supports it
+          const tBtn = document.getElementById('grocery-inline-torch-btn');
+          if (tBtn) tBtn.style.display = caps.torch ? 'inline-block' : 'none';
+
+          // iOS ONLY: Default 2x zoom + 1x/2x toggle (solves iPhone 16 Pro Max close-focus limit)
+          const zBtn = document.getElementById('grocery-inline-zoom-btn');
+          if (isIOS && caps.zoom && Number(caps.zoom.max) > 1) {
+            _inlineCamMaxZoom = Number(caps.zoom.max);
+            _inlineCamZoom = Math.min(2, _inlineCamMaxZoom);
+            try {
+              await track.applyConstraints({ advanced: [{ zoom: _inlineCamZoom }] });
+              iosZoomApplied = true;
+            } catch (zErr) {
+              _inlineCamZoom = 1;
+            }
+            if (zBtn) {
+              zBtn.style.display = 'inline-block';
+              zBtn.textContent = '🔍 ' + _inlineCamZoom.toFixed(1).replace('.0', '') + 'x';
+            }
+          } else {
+            _inlineCamMaxZoom = 1;
+            _inlineCamZoom = 1;
+            if (zBtn) zBtn.style.display = 'none';
+          }
+
+          // iOS ONLY: Direct native macro Snap button
+          const snapBtn = document.getElementById('grocery-inline-snap-btn');
+          if (snapBtn) snapBtn.style.display = isIOS ? 'inline-block' : 'none';
+
+          // iOS ONLY: Rear lens switcher (only if Safari exposes multiple rear lenses)
+          const lensBtn = document.getElementById('grocery-inline-lens-btn');
+          if (isIOS && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+            navigator.mediaDevices.enumerateDevices().then((devices) => {
+              if (runToken !== _inlineCamRunToken) return;
+              const rears = (devices || []).filter(
+                d => d.kind === 'videoinput' && d.deviceId && !/front|face|truedepth/i.test(d.label || '')
+              );
+              _inlineCamRearDevices = rears;
+              if (preferredDeviceId) {
+                const foundIdx = rears.findIndex(d => d.deviceId === preferredDeviceId);
+                if (foundIdx >= 0) _inlineCamRearIdx = foundIdx;
+              }
+              if (lensBtn) lensBtn.style.display = (rears.length > 1) ? 'inline-block' : 'none';
+            }).catch(() => {});
+          } else if (lensBtn) {
+            lensBtn.style.display = 'none';
           }
         } catch (e) {}
-      }, 150);
-      return;
-    } catch (err) {
-      stopInlineGroceryCamera();
+
+        if (isIOS) {
+          const zHint = iosZoomApplied ? (' (' + _inlineCamZoom.toFixed(1).replace('.0', '') + 'x)') : '';
+          setInlineGroceryCamStatus(
+            isEs
+              ? `✓ Cámara lista${zHint} — sostén a 15–20 cm o toca 📸 Foto`
+              : `✓ Live camera ready${zHint} — hold 6–8 in back or tap 📸 Snap`,
+            ''
+          );
+        } else {
+          setInlineGroceryCamStatus(
+            isEs ? '✓ Cámara lista — apunta al código de barras' : '✓ Live camera ready — hold barcode inside box',
+            ''
+          );
+        }
+
+        const scanDelayMs = isWasm ? 160 : 140;
+        const tickScan = async () => {
+          if (runToken !== _inlineCamRunToken) return;
+          if (!_inlineCamPaused && vid && vid.readyState >= 2) {
+            try {
+              const codes = await detector.detect(vid);
+              if (runToken === _inlineCamRunToken && codes && codes.length > 0 && codes[0].rawValue) {
+                onInlineGroceryBarcodeDetected(codes[0].rawValue);
+              }
+            } catch (e) {}
+          }
+          if (runToken === _inlineCamRunToken) {
+            _inlineCamTimer = setTimeout(tickScan, scanDelayMs);
+          }
+        };
+        _inlineCamTimer = setTimeout(tickScan, 120);
+        return;
+      } catch (err) {
+        stopInlineGroceryCamera();
+      }
     }
   }
 
+  // Final safety fallback if neither native nor WASM BarcodeDetector is available
   if (typeof Html5Qrcode !== 'undefined') {
     try {
       const vid = document.getElementById('grocery-inline-native-video');
@@ -16826,6 +17147,9 @@ async function startInlineGroceryCamera(mode) {
       if (vid) vid.style.display = 'none';
       if (ret) ret.style.display = 'none';
       if (h5) h5.style.display = 'block';
+
+      const snapBtn = document.getElementById('grocery-inline-snap-btn');
+      if (snapBtn) snapBtn.style.display = isIOS ? 'inline-block' : 'none';
 
       const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined') ? [
         Html5QrcodeSupportedFormats.UPC_A,
@@ -17702,4 +18026,1540 @@ function removeCombinedOrderItemByKey(normKey) {
 window.onload = bootSombrerosApp;
 if (document.readyState === 'complete' || document.readyState === 'interactive') {
 setTimeout(bootSombrerosApp, 0);
+}
+
+// ============================================================================
+// FULL-STORE STOCK COUNT UI CONTROLLER (Admin-Gated + First-Count Jump Friendly)
+// ============================================================================
+let sscDraftItems = [];
+let sscCatalogCache = [];
+
+function isCurrentUserAdminForStockCount_() {
+  const role = String(window.SOMBREROS_ACTIVE_ROLE || localStorage.getItem('sombreros_active_role') || '').toLowerCase();
+  const user = String(window.SOMBREROS_ACTIVE_USER || localStorage.getItem('sombreros_active_user') || '').toLowerCase();
+  return role === 'admin' || user === 'patricia' || user === 'benedict' || user === 'admin';
+}
+
+function openStoreStockCountView() {
+  if (!isCurrentUserAdminForStockCount_()) {
+    if (typeof showToast === 'function') {
+      showToast('Admin PIN / Admin role required for Full-Store Stock Count.', 'warn');
+    } else {
+      alert('Admin PIN / Admin role required for Full-Store Stock Count.');
+    }
+    if (typeof openPinLoginOverlay === 'function') openPinLoginOverlay();
+    return;
+  }
+  if (typeof switchView === 'function') switchView('store-stock-count');
+  refreshStoreStockCountUi();
+}
+
+function refreshStoreStockCountUi() {
+  const cfg = (typeof auphanConfig === 'object' && auphanConfig) ? auphanConfig : {};
+  const enabled = Boolean(cfg.allowStockCountWrite);
+  const toggleEl = document.getElementById('ssc-allow-write-toggle');
+  const badgeEl = document.getElementById('ssc-write-badge');
+  if (toggleEl) toggleEl.checked = enabled;
+  if (badgeEl) {
+    badgeEl.textContent = enabled ? 'Write Lock: ON (Count Window)' : 'Write Lock: OFF (Safe)';
+    badgeEl.style.color = enabled ? 'var(--green-zone)' : 'var(--amber-zone)';
+  }
+  renderStoreStockCountTable();
+}
+
+function toggleStoreStockWriteFlag(checked) {
+  if (!isCurrentUserAdminForStockCount_()) {
+    refreshStoreStockCountUi();
+    return;
+  }
+  if (typeof auphanConfig !== 'object' || !auphanConfig) window.auphanConfig = {};
+  auphanConfig.allowStockCountWrite = Boolean(checked);
+  if (typeof saveSombrerosState === 'function') saveSombrerosState();
+  refreshStoreStockCountUi();
+  const banner = document.getElementById('ssc-status-banner');
+  if (banner) {
+    banner.textContent = checked
+      ? 'Stock Count push enabled for this count window. Remember to toggle OFF when finished.'
+      : 'Stock Count push locked (OFF). Dry Run preview still works anytime.';
+  }
+}
+
+function lookupStoreStockItemBySku() {
+  const skuEl = document.getElementById('ssc-sku-input');
+  const prodEl = document.getElementById('ssc-prod-input');
+  const prevEl = document.getElementById('ssc-prev-input');
+  const banner = document.getElementById('ssc-status-banner');
+  const querySku = String((skuEl && skuEl.value) || '').trim().toLowerCase();
+  const queryName = String((prodEl && prodEl.value) || '').trim().toLowerCase();
+
+  const tryMatch = (list) => {
+    if (!Array.isArray(list) || !list.length) return null;
+    if (querySku) {
+      const mSku = list.find(it => String(it.sku || '').trim().toLowerCase() === querySku);
+      if (mSku) return mSku;
+    }
+    if (queryName) {
+      const mName = list.find(it => String(it.product || '').trim().toLowerCase().indexOf(queryName) !== -1);
+      if (mName) return mName;
+    }
+    return null;
+  };
+
+  const localMatch = tryMatch(sscCatalogCache);
+  if (localMatch) {
+    if (skuEl && localMatch.sku) skuEl.value = localMatch.sku;
+    if (prodEl && localMatch.product) prodEl.value = localMatch.product;
+    if (prevEl && localMatch.stock !== undefined && localMatch.stock !== null) prevEl.value = localMatch.stock;
+    if (banner) banner.textContent = 'Matched "' + localMatch.product + '" (POS stock: ' + localMatch.stock + ').';
+    return;
+  }
+
+  if (typeof callAppsScriptApi === 'function') {
+    if (banner) banner.textContent = 'Fetching Auphan catalog...';
+    callAppsScriptApi('getAuphanCatalog', {}, function(res) {
+      if (res && res.ok && Array.isArray(res.items)) {
+        sscCatalogCache = res.items;
+        const found = tryMatch(sscCatalogCache);
+        if (found) {
+          if (skuEl && found.sku) skuEl.value = found.sku;
+          if (prodEl && found.product) prodEl.value = found.product;
+          if (prevEl && found.stock !== undefined && found.stock !== null) prevEl.value = found.stock;
+          if (banner) banner.textContent = 'Matched "' + found.product + '" (POS stock: ' + found.stock + ').';
+        } else if (banner) {
+          banner.textContent = 'Catalog loaded (' + sscCatalogCache.length + ' items) — enter product name & counted qty manually if new.';
+        }
+      } else if (banner) {
+        banner.textContent = (res && res.error) || 'Could not load Auphan catalog; manual entry still works.';
+      }
+    });
+  }
+}
+
+function addStoreStockCountRow() {
+  const skuEl = document.getElementById('ssc-sku-input');
+  const prodEl = document.getElementById('ssc-prod-input');
+  const prevEl = document.getElementById('ssc-prev-input');
+  const qtyEl = document.getElementById('ssc-qty-input');
+  const banner = document.getElementById('ssc-status-banner');
+
+  const sku = String((skuEl && skuEl.value) || '').trim();
+  const product = String((prodEl && prodEl.value) || '').trim();
+  const prevRaw = prevEl ? prevEl.value : '';
+  const qtyRaw = qtyEl ? qtyEl.value : '';
+  const countedQty = Number(qtyRaw);
+
+  if (!product && !sku) {
+    if (banner) banner.textContent = 'Enter a SKU or Product Name first.';
+    return;
+  }
+  if (qtyRaw === '' || !isFinite(countedQty) || countedQty < 0) {
+    if (banner) banner.textContent = 'Enter a valid Counted Qty (0 or higher).';
+    return;
+  }
+
+  const previousStock = (prevRaw !== '' && isFinite(Number(prevRaw))) ? Number(prevRaw) : null;
+  sscDraftItems.push({
+    sku: sku,
+    product: product || ('SKU ' + sku),
+    previousStock: previousStock,
+    countedQty: countedQty
+  });
+
+  if (skuEl) skuEl.value = '';
+  if (prodEl) prodEl.value = '';
+  if (prevEl) prevEl.value = '';
+  if (qtyEl) qtyEl.value = '';
+  if (skuEl) skuEl.focus();
+  if (banner) banner.textContent = 'Added to batch (' + sscDraftItems.length + ' item(s)).';
+  renderStoreStockCountTable();
+}
+
+function removeStoreStockCountRow(idx) {
+  sscDraftItems.splice(idx, 1);
+  renderStoreStockCountTable();
+}
+
+function clearStoreStockCountDraft() {
+  sscDraftItems = [];
+  const warnBox = document.getElementById('ssc-warnings-box');
+  if (warnBox) { warnBox.style.display = 'none'; warnBox.innerHTML = ''; }
+  renderStoreStockCountTable();
+}
+
+function renderStoreStockCountTable() {
+  const tbody = document.getElementById('ssc-items-tbody');
+  if (!tbody) return;
+  if (!sscDraftItems.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="padding:10px; color:var(--text-muted); text-align:center;">No items in current count batch yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = sscDraftItems.map((it, idx) => {
+    const prevTxt = (it.previousStock !== null && it.previousStock !== undefined) ? String(it.previousStock) : '—';
+    const deltaTxt = (it.previousStock !== null && it.previousStock !== undefined)
+      ? ((it.countedQty - it.previousStock >= 0 ? '+' : '') + Math.round((it.countedQty - it.previousStock) * 100) / 100)
+      : '—';
+    return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06);">' +
+      '<td style="padding:6px 8px;">' + (it.sku || '—') + '</td>' +
+      '<td style="padding:6px 8px; font-weight:700;">' + (it.product || '') + '</td>' +
+      '<td style="padding:6px 8px;">' + prevTxt + '</td>' +
+      '<td style="padding:6px 8px; font-weight:800; color:var(--brand-teal);">' + it.countedQty + '</td>' +
+      '<td style="padding:6px 8px;">' + deltaTxt + '</td>' +
+      '<td style="padding:6px 8px;"><button type="button" onclick="removeStoreStockCountRow(' + idx + ')" style="background:none;border:none;color:var(--red-zone);font-weight:800;cursor:pointer;">✕</button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function submitStoreStockCountBatch() {
+  const banner = document.getElementById('ssc-status-banner');
+  const warnBox = document.getElementById('ssc-warnings-box');
+  const dryRun = Boolean(document.getElementById('ssc-dry-run-toggle') && document.getElementById('ssc-dry-run-toggle').checked);
+  const confirmOutliers = Boolean(document.getElementById('ssc-confirm-outliers') && document.getElementById('ssc-confirm-outliers').checked);
+  const maxSingleQty = Number((document.getElementById('ssc-max-single') && document.getElementById('ssc-max-single').value) || 250);
+  const maxJumpFactor = Number((document.getElementById('ssc-max-jump') && document.getElementById('ssc-max-jump').value) || 10);
+
+  if (!sscDraftItems.length) {
+    if (banner) banner.textContent = 'Add at least one counted item first.';
+    return;
+  }
+  if (typeof callAppsScriptApi !== 'function') {
+    if (banner) banner.textContent = 'API helper not available in this context.';
+    return;
+  }
+
+  if (banner) banner.textContent = dryRun ? 'Running dry-run validation...' : 'Pushing store stock count...';
+  callAppsScriptApi('pushStoreStockCount', {
+    items: sscDraftItems,
+    dryRun: dryRun,
+    confirmOutliers: confirmOutliers,
+    maxSingleQty: maxSingleQty,
+    maxJumpFactor: maxJumpFactor
+  }, function(res) {
+    if (!res || !res.ok) {
+      if (warnBox && res && Array.isArray(res.warnings) && res.warnings.length) {
+        warnBox.style.display = 'block';
+        warnBox.innerHTML = '<strong>Sanity Check Warnings:</strong><ul style="margin:6px 0 0 18px;">' +
+          res.warnings.map(w => '<li>' + w + '</li>').join('') + '</ul>';
+      }
+      if (banner) banner.textContent = (res && res.error) || 'Validation stopped.';
+      return;
+    }
+    if (warnBox) { warnBox.style.display = 'none'; warnBox.innerHTML = ''; }
+    if (banner) {
+      banner.textContent = res.dryRun
+        ? ('Dry-run passed (' + res.validatedCount + ' item(s)). Nothing saved.')
+        : ('Saved batch ' + res.batchId + ' (' + res.validatedCount + ' item(s)).');
+    }
+  });
+}
+
+
+// =========================================================================
+// v191: 24-HOUR TEMPORARY ADMIN PIN (SETTINGS -> SECURITY + ACTIVITY TRAIL)
+// =========================================================================
+var _tempAdminPinServerState = { activePin: null, auditLog: [], serverSupported: true, loaded: false };
+var _tempAdminPinCountdownTimerId = null;
+
+function formatTempPinDateTimeV191(ts) {
+  if (!ts) return '—';
+  const d = new Date(Number(ts));
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatTempPinRemainingV191(expiresAt) {
+  const diff = Number(expiresAt || 0) - Date.now();
+  if (diff <= 0) return 'Expired';
+  const totalMins = Math.floor(diff / 60000);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return `${hrs}h ${mins}m left`;
+}
+
+function isCurrentSessionTempAdminV191() {
+  try {
+    const s = (typeof getStoredAuthSession === 'function') ? getStoredAuthSession() : null;
+    if (s && s.isTempAdminPin) return true;
+  } catch (e) {}
+  return String(currentLoggedInUser || '').indexOf('Temp Admin') === 0;
+}
+
+function callTempAdminPinBackendV191(actionName, extraPayload, cb) {
+  const done = (res) => { if (typeof cb === 'function') cb(res || { ok: false }); };
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      const runner = google.script.run
+        .withSuccessHandler(done)
+        .withFailureHandler(err => done({ ok: false, error: String(err) }));
+      if (actionName === 'getTempAdminPinStatus') runner.getTempAdminPinStatus();
+      else if (actionName === 'generateTempAdminPin') runner.generateTempAdminPin(currentLoggedInUser || 'Admin');
+      else if (actionName === 'revokeTempAdminPin') runner.revokeTempAdminPin(currentLoggedInUser || 'Admin');
+      else if (actionName === 'clearTempAdminPinLog') runner.clearTempAdminPinLog();
+      else done({ ok: false, error: 'Unknown temp PIN action: ' + actionName });
+    } catch (e) {
+      done({ ok: false, error: String(e) });
+    }
+    return;
+  }
+  if (!cloudWebAppUrl) {
+    done({ ok: false, error: 'Cloud Web App URL is not configured on this device.' });
+    return;
+  }
+  fetch(cloudWebAppUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: actionName }, extraPayload || {}))
+  })
+    .then(r => r.json())
+    .then(done)
+    .catch(err => done({ ok: false, error: String(err) }));
+}
+
+function renderAdminTempPinPanelUI() {
+  const statusBox = document.getElementById('admin-temp-pin-status-box');
+  const auditBox = document.getElementById('admin-temp-pin-audit-box');
+  const genBtn = document.getElementById('admin-temp-pin-gen-btn');
+  if (!statusBox || !auditBox) return;
+
+  const isTempSess = isCurrentSessionTempAdminV191();
+  if (genBtn) {
+    genBtn.style.display = isTempSess ? 'none' : '';
+  }
+
+  let active = _tempAdminPinServerState.activePin;
+  if (active && Number(active.expiresAt || 0) <= Date.now()) {
+    active = null;
+    _tempAdminPinServerState.activePin = null;
+  }
+
+  if (genBtn && !isTempSess) {
+    genBtn.innerText = active ? '↻ Regenerate 24-Hr PIN' : '+ Generate 24-Hr PIN';
+  }
+
+  if (isTempSess) {
+    statusBox.innerHTML = `<div style="background:var(--bg-dark); border:1px solid var(--amber-zone); border-radius:9px; padding:10px 12px; font-size:11.5px; color:var(--amber-zone); font-weight:700; line-height:1.4;">
+      Signed in using a 24-hour Temporary Admin PIN. Only permanent admins (Patricia or Benedict) can generate or revoke temporary PINs.
+    </div>`;
+    auditBox.innerHTML = '';
+    return;
+  }
+
+  const backendWarn = !_tempAdminPinServerState.serverSupported
+    ? `<div style="margin-bottom:8px; padding:8px 10px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid var(--amber-zone); font-size:11px; color:var(--amber-zone); line-height:1.4;">
+         Paste <strong>Code-v164.js</strong> into Google Apps Script (<code>Code.gs</code>) and redeploy a new version to activate live 24-hour Temporary Admin PINs across all devices.
+       </div>`
+    : '';
+
+  const esc = (typeof escapeCashOutHtml === 'function')
+    ? escapeCashOutHtml
+    : (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  statusBox.innerHTML = backendWarn + (active
+    ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--bg-dark); border:1px solid var(--green-zone); border-radius:10px; padding:12px 14px;">
+         <div>
+           <div style="font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase; letter-spacing:0.05em;">Active 24-Hr Temporary Admin PIN · Unlimited Uses</div>
+           <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:4px;">
+             <span style="font-size:25px; font-weight:900; font-family:monospace; letter-spacing:4px; color:var(--text-main);">${esc(active.pin)}</span>
+             <span style="font-size:11px; font-weight:800; color:var(--brand-teal); background:var(--bg-layer-2); border:1px solid var(--card-border); padding:2px 8px; border-radius:999px;">${esc(formatTempPinRemainingV191(active.expiresAt))}</span>
+             <span style="font-size:11px; color:var(--text-muted);">Uses: <strong style="color:var(--text-main);">${Number(active.useCount || 0)}</strong></span>
+           </div>
+           <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
+             Created by <strong>${esc(active.createdBy || 'Admin')}</strong> · Expires <strong>${esc(formatTempPinDateTimeV191(active.expiresAt))}</strong>
+           </div>
+         </div>
+         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+           <button type="button" onclick="copyActiveTempAdminPin()" class="co-subtle-toggle-btn" style="border-color:var(--brand-teal); color:var(--brand-teal); padding:7px 12px;">📋 Copy PIN</button>
+           <button type="button" onclick="triggerRevokeTempAdminPin()" class="co-subtle-toggle-btn" style="border-color:rgba(239,68,68,0.55); color:var(--red-zone); padding:7px 12px;">✕ Revoke PIN</button>
+         </div>
+       </div>`
+    : `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+         <span style="font-size:11.5px; color:var(--text-muted); line-height:1.4;">No active temporary PIN. Generate one to text a staff member 24-hour admin access without sharing your permanent PIN.</span>
+         <span style="font-size:10px; font-weight:800; color:var(--text-muted); background:var(--bg-layer-2); border:1px solid var(--card-border); padding:2px 8px; border-radius:999px;">Inactive</span>
+       </div>`);
+
+  const log = Array.isArray(_tempAdminPinServerState.auditLog) ? _tempAdminPinServerState.auditLog : [];
+  const rowsHtml = log.length === 0
+    ? `<div style="font-size:11px; color:var(--text-muted); padding:7px 2px;">No temporary PIN activity logged yet.</div>`
+    : log.slice(0, 20).map(ev => {
+        const type = String(ev.event || 'log').toLowerCase();
+        const col = type === 'generated'
+          ? 'var(--green-zone)'
+          : (type === 'used' ? '#38BDF8' : (type === 'revoked' ? 'var(--red-zone)' : 'var(--amber-zone)'));
+        return `<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:6px 0; border-bottom:1px solid var(--separator-color); font-size:11px;">
+          <div style="flex:1; min-width:0; line-height:1.35;">
+            <span style="font-size:9.5px; font-weight:900; color:${col}; border:1px solid ${col}; padding:1px 5px; border-radius:4px; margin-right:5px;">${esc(type.toUpperCase())}</span>
+            <span style="color:var(--text-main);">${esc(ev.detail || '')}</span>
+          </div>
+          <span style="color:var(--text-muted); white-space:nowrap; flex-shrink:0;">${esc(ev.actor || '')} · ${esc(formatTempPinDateTimeV191(ev.ts))}</span>
+        </div>`;
+      }).join('');
+
+  auditBox.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+      <span style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Temporary PIN Activity Trail</span>
+      ${log.length > 0 ? `<button type="button" onclick="triggerClearTempPinAuditLog()" style="background:none; border:none; color:var(--text-muted); font-size:10px; font-weight:700; cursor:pointer; text-decoration:underline;">Clear Trail</button>` : ''}
+    </div>
+    <div style="max-height:175px; overflow-y:auto; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:4px 10px;">
+      ${rowsHtml}
+    </div>`;
+
+  if (!_tempAdminPinCountdownTimerId) {
+    _tempAdminPinCountdownTimerId = setInterval(() => {
+      const sv = document.getElementById('view-settings');
+      if (sv && sv.classList.contains('active') && document.getElementById('admin-temp-pin-status-box')) {
+        renderAdminTempPinPanelUI();
+      }
+    }, 30000);
+  }
+}
+
+function loadTempAdminPinStatusFromServer() {
+  if (!isAdminUser(currentLoggedInUser) || isCurrentSessionTempAdminV191()) {
+    renderAdminTempPinPanelUI();
+    return;
+  }
+  callTempAdminPinBackendV191('getTempAdminPinStatus', {}, (res) => {
+    if (res && res.ok) {
+      _tempAdminPinServerState = {
+        activePin: res.activePin || null,
+        auditLog: Array.isArray(res.auditLog) ? res.auditLog : [],
+        serverSupported: true,
+        loaded: true
+      };
+    } else if (res && String(res.error || '').indexOf('Unknown action') !== -1) {
+      _tempAdminPinServerState.serverSupported = false;
+    }
+    renderAdminTempPinPanelUI();
+  });
+}
+
+function triggerGenerateTempAdminPin() {
+  if (isCurrentSessionTempAdminV191()) {
+    showInfo('Only permanent admins (Patricia or Benedict) can generate a 24-hour Temporary Admin PIN.');
+    return;
+  }
+  const genBtn = document.getElementById('admin-temp-pin-gen-btn');
+  if (genBtn) {
+    genBtn.disabled = true;
+    genBtn.innerText = 'Generating…';
+  }
+  callTempAdminPinBackendV191('generateTempAdminPin', {}, (res) => {
+    if (genBtn) genBtn.disabled = false;
+    if (res && res.ok && res.activePin) {
+      _tempAdminPinServerState = {
+        activePin: res.activePin,
+        auditLog: Array.isArray(res.auditLog) ? res.auditLog : [],
+        serverSupported: true,
+        loaded: true
+      };
+      renderAdminTempPinPanelUI();
+      showTopToast({
+        title: '✓ 24-Hr Temporary Admin PIN Ready',
+        message: `PIN ${res.activePin.pin} is active for 24 hours (unlimited uses) with zero PIN collisions.`,
+        variant: 'ordered',
+        durationMs: 3800
+      });
+    } else {
+      if (res && String(res.error || '').indexOf('Unknown action') !== -1) {
+        _tempAdminPinServerState.serverSupported = false;
+      }
+      renderAdminTempPinPanelUI();
+      showInfo((res && res.error) ? res.error : 'Deploy Code-v164.js in Google Apps Script to enable 24-hour Temporary Admin PINs.');
+    }
+  });
+}
+
+function copyActiveTempAdminPin() {
+  const active = _tempAdminPinServerState.activePin;
+  if (!active || !active.pin) return;
+  const txt = String(active.pin);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => {
+      showTopToast({
+        title: '✓ Temporary PIN Copied',
+        message: `PIN ${txt} copied — valid until ${formatTempPinDateTimeV191(active.expiresAt)}.`,
+        variant: 'ordered',
+        durationMs: 2800
+      });
+    }).catch(() => showInfo('24-Hour Temporary Admin PIN: ' + txt));
+  } else {
+    showInfo('24-Hour Temporary Admin PIN: ' + txt);
+  }
+}
+
+function triggerRevokeTempAdminPin() {
+  if (isCurrentSessionTempAdminV191()) return;
+  const active = _tempAdminPinServerState.activePin;
+  if (!active || !active.pin) return;
+  showModal({
+    title: 'Revoke 24-Hour Temporary PIN?',
+    text: `PIN ${active.pin} will stop working immediately and any device currently signed in with it will be logged out.`,
+    type: 'confirm',
+    confirmLabel: '✕ Revoke PIN Now',
+    onConfirm: () => {
+      callTempAdminPinBackendV191('revokeTempAdminPin', {}, (res) => {
+        if (res && res.ok) {
+          _tempAdminPinServerState.activePin = null;
+          _tempAdminPinServerState.auditLog = Array.isArray(res.auditLog) ? res.auditLog : _tempAdminPinServerState.auditLog;
+          renderAdminTempPinPanelUI();
+          showTopToast({
+            title: '🔒 Temporary PIN Revoked',
+            message: `PIN ${active.pin} has been disabled immediately.`,
+            variant: 'amber',
+            durationMs: 3200
+          });
+        } else {
+          showInfo((res && res.error) || 'Could not revoke temporary PIN.');
+        }
+      });
+    }
+  });
+}
+
+function triggerClearTempPinAuditLog() {
+  if (isCurrentSessionTempAdminV191()) return;
+  showModal({
+    title: 'Clear Temporary PIN Activity Trail?',
+    text: 'This clears the display trail in Settings (server security audit entries remain in Immutable_Input_Log).',
+    type: 'confirm',
+    confirmLabel: 'Clear Trail',
+    onConfirm: () => {
+      callTempAdminPinBackendV191('clearTempAdminPinLog', {}, (res) => {
+        if (res && res.ok) {
+          _tempAdminPinServerState.auditLog = [];
+          renderAdminTempPinPanelUI();
+        }
+      });
+    }
+  });
+}
+
+// =========================================================================
+// v191: AUPHAN ADVANCED REPORTING ATTENDANCE CSV IMPORTER (attendance_hub)
+// Supports format: Employee,Date,"Clock In","Clock Out" (e.g. "Apr 09, 2026","11:04 am","4:26 pm")
+// =========================================================================
+function parseCsvRowsRfc4180V191(csvText) {
+  const text = String(csvText || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < text.length && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field.trim());
+        field = '';
+      } else if (ch === '\r' || ch === '\n') {
+        if (ch === '\r' && i + 1 < text.length && text[i + 1] === '\n') i++;
+        row.push(field.trim());
+        if (row.some(c => c !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    if (row.some(c => c !== '')) rows.push(row);
+  }
+  return rows;
+}
+
+function parseAuphanCsvDateKeyV191(rawDate) {
+  const s = String(rawDate || '').trim();
+  if (!s || s.toLowerCase() === 'total') return '';
+  const mIso = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (mIso) {
+    return `${mIso[1]}-${String(mIso[2]).padStart(2, '0')}-${String(mIso[3]).padStart(2, '0')}`;
+  }
+  const monthMap = {
+    jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+    jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+  };
+  const mNamed = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/);
+  if (mNamed) {
+    const mo = monthMap[mNamed[1].slice(0, 3).toLowerCase()];
+    if (mo) return `${mNamed[3]}-${mo}-${String(mNamed[2]).padStart(2, '0')}`;
+  }
+  const mUs = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+  if (mUs) {
+    return `${mUs[3]}-${String(mUs[1]).padStart(2, '0')}-${String(mUs[2]).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function parseAuphanCsvTimeHHMMV191(rawTime) {
+  const s = String(rawTime || '').trim();
+  if (!s || s === '-' || s.toLowerCase() === 'null') return '';
+  const mAp = s.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)\b/i);
+  if (mAp) {
+    let h = parseInt(mAp[1], 10);
+    const min = mAp[2];
+    const ap = mAp[3].toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${min}`;
+  }
+  const m24 = s.match(/(?:^|[T\s])(\d{1,2}):(\d{2})(?::\d{2})?(?:$|[^0-9])/);
+  if (m24) {
+    const h = parseInt(m24[1], 10);
+    if (h >= 0 && h <= 23) return `${String(h).padStart(2, '0')}:${m24[2]}`;
+  }
+  return '';
+}
+
+function matchAuphanNameToRosterV191(rawName) {
+  const cleanRaw = String(rawName || '').replace(/\s+/g, ' ').trim();
+  if (!cleanRaw) return '';
+  const lowRaw = cleanRaw.toLowerCase();
+  const roster = Array.isArray(employees) ? employees : [];
+  for (let i = 0; i < roster.length; i++) {
+    const r = String(roster[i] || '').trim();
+    if (r && r !== 'Open Shift' && r.toLowerCase() === lowRaw) return r;
+  }
+  const firstTok = lowRaw.split(/[\s,_-]+/)[0] || '';
+  for (let i = 0; i < roster.length; i++) {
+    const r = String(roster[i] || '').trim();
+    if (!r || r === 'Open Shift') continue;
+    const rLow = r.toLowerCase();
+    const rFirst = rLow.split(/[\s,_-]+/)[0] || '';
+    if ((firstTok.length >= 3 && firstTok === rFirst) || lowRaw.indexOf(rLow) === 0) return r;
+  }
+  return cleanRaw;
+}
+
+function handleAuphanAttendanceCsvImport(evt) {
+  const input = evt && evt.target;
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const csvText = String((e && e.target && e.target.result) || '');
+      const rows = parseCsvRowsRfc4180V191(csvText);
+      if (rows.length < 2) {
+        showInfo('This CSV file appears to be empty (no attendance rows found).');
+        return;
+      }
+      const headers = rows[0].map(h => String(h || '').trim().toLowerCase());
+      const iEmp = headers.findIndex(h => /employee|staff|name/.test(h));
+      const iDate = headers.findIndex(h => /date/.test(h));
+      const iIn = headers.findIndex(h => /clock\s*in|time\s*in|start/.test(h));
+      const iOut = headers.findIndex(h => /clock\s*out|time\s*out|end/.test(h));
+      if (iEmp < 0 || iDate < 0 || iIn < 0) {
+        showInfo('Could not find Employee, Date, and Clock In columns in this CSV.');
+        return;
+      }
+
+      if (!Array.isArray(timesheetEntries)) timesheetEntries = [];
+      let addedCount = 0;
+      let updatedCount = 0;
+      let skippedCount = 0;
+
+      for (let r = 1; r < rows.length; r++) {
+        const cols = rows[r];
+        const rawEmp = String(cols[iEmp] || '').replace(/\s+/g, ' ').trim();
+        if (!rawEmp || rawEmp.toLowerCase() === 'total' || rawEmp.toLowerCase() === 'grand total') {
+          skippedCount++;
+          continue;
+        }
+        const dateKey = parseAuphanCsvDateKeyV191(cols[iDate]);
+        const clockIn = parseAuphanCsvTimeHHMMV191(cols[iIn]);
+        const clockOut = iOut >= 0 ? parseAuphanCsvTimeHHMMV191(cols[iOut]) : '';
+        if (!dateKey || (!clockIn && !clockOut)) {
+          skippedCount++;
+          continue;
+        }
+        const staffName = matchAuphanNameToRosterV191(rawEmp);
+        const slug = rawEmp.toLowerCase().replace(/[^a-z0-9]+/g, '');
+        const syncKey = `aup_attendance_hub_${slug}_${dateKey}_${(clockIn || 'day').replace(':', '')}`;
+
+        const existing = timesheetEntries.find(t =>
+          t && (
+            (t.auphanSyncKey && t.auphanSyncKey === syncKey) ||
+            (t.dateKey === dateKey &&
+              String(t.staff || '').toLowerCase() === staffName.toLowerCase() &&
+              t.clockIn === clockIn)
+          )
+        );
+
+        if (existing) {
+          let changed = false;
+          if (!existing.auphanSyncKey) { existing.auphanSyncKey = syncKey; changed = true; }
+          if (clockOut && !existing.clockOut) {
+            existing.clockOut = clockOut;
+            existing.status = 'completed';
+            changed = true;
+          }
+          if (changed) {
+            existing.updatedAt = Date.now();
+            updatedCount++;
+          }
+        } else {
+          timesheetEntries.push({
+            id: 'ts_aup_' + dateKey.replace(/-/g, '') + '_' + Math.random().toString(36).slice(2, 7),
+            auphanSyncKey: syncKey,
+            source: 'auphan',
+            staff: staffName,
+            auphanEmployeeRaw: rawEmp,
+            dateKey: dateKey,
+            clockIn: clockIn,
+            clockOut: clockOut,
+            breakMinutes: 0,
+            originalClockIn: clockIn,
+            originalClockOut: clockOut,
+            status: clockOut ? 'completed' : 'active',
+            paidRunId: '',
+            paidAt: 0,
+            notes: '',
+            auditLog: [{
+              at: Date.now(),
+              by: currentLoggedInUser || 'Admin',
+              detail: `Imported from Auphan CSV (${file.name})`
+            }],
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          });
+          addedCount++;
+        }
+      }
+
+      if (addedCount > 0 || updatedCount > 0) {
+        timesheetEntries.sort((a, b) => String(b.dateKey || '').localeCompare(String(a.dateKey || '')) || String(b.clockIn || '').localeCompare(String(a.clockIn || '')));
+        if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+        if (typeof renderTimesheetsView === 'function') renderTimesheetsView();
+      }
+      showTopToast({
+        title: `✓ Attendance CSV Imported (+${addedCount} new, ${updatedCount} updated)`,
+        message: `Parsed ${file.name} (${skippedCount} summary/blank row skipped).`,
+        variant: 'ordered',
+        durationMs: 4200
+      });
+    } catch (err) {
+      showInfo('Error importing CSV: ' + String(err));
+    } finally {
+      if (input) input.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+// =========================================================================
+// v191 BOOTSTRAP HOOKS (Temp Admin Role/Color + Settings Security Loader)
+// =========================================================================
+(function initV191TempAdminHooks() {
+  if (typeof getUserRoleType === 'function' && !getUserRoleType._v191Patched) {
+    const _origGetUserRoleType = getUserRoleType;
+    getUserRoleType = function(name) {
+      if (String(name || '').indexOf('Temp Admin') === 0) return 'admin';
+      return _origGetUserRoleType.apply(this, arguments);
+    };
+    getUserRoleType._v191Patched = true;
+  }
+
+  if (typeof getEmployeeColor === 'function' && !getEmployeeColor._v191Patched) {
+    const _origGetEmployeeColor = getEmployeeColor;
+    getEmployeeColor = function(name) {
+      if (String(name || '').indexOf('Temp Admin') === 0) return '#14B8A6';
+      return _origGetEmployeeColor.apply(this, arguments);
+    };
+    getEmployeeColor._v191Patched = true;
+  }
+
+  if (typeof saveStoredAuthSession === 'function' && !saveStoredAuthSession._v191Patched) {
+    const _origSaveStoredAuthSession = saveStoredAuthSession;
+    saveStoredAuthSession = function(sessObj) {
+      _origSaveStoredAuthSession.apply(this, arguments);
+      try {
+        if (sessObj && sessObj.isTempAdminPin && typeof SOMBREROS_SESSION_STORAGE !== 'undefined') {
+          const cur = JSON.parse(safeStorageGet(SOMBREROS_SESSION_STORAGE, '{}') || '{}');
+          cur.isTempAdminPin = true;
+          safeStorageSet(SOMBREROS_SESSION_STORAGE, JSON.stringify(cur));
+        }
+      } catch (e) {}
+    };
+    saveStoredAuthSession._v191Patched = true;
+  }
+
+  if (typeof loadAdminSecurityPanelData === 'function' && !loadAdminSecurityPanelData._v191Patched) {
+    const _origLoadAdminSec = loadAdminSecurityPanelData;
+    loadAdminSecurityPanelData = function() {
+      const r = _origLoadAdminSec.apply(this, arguments);
+      loadTempAdminPinStatusFromServer();
+      return r;
+    };
+    loadAdminSecurityPanelData._v191Patched = true;
+  }
+
+  if (typeof renderSettingsView === 'function' && !renderSettingsView._v191Patched) {
+    const _origRenderSettings = renderSettingsView;
+    renderSettingsView = function() {
+      const r = _origRenderSettings.apply(this, arguments);
+      if (isAdminUser(currentLoggedInUser)) {
+        renderAdminTempPinPanelUI();
+      }
+      return r;
+    };
+    renderSettingsView._v191Patched = true;
+  }
+})();
+
+
+// =========================================================================
+// v192: LIVE AUPHAN BARCODE SERVER FALLBACK LOOKUP (menu/products.list)
+// =========================================================================
+function lookupGroceryBarcodeLiveOnServer(codeRaw, cb) {
+  const clean = String(codeRaw || '').trim();
+  const done = (item) => { if (typeof cb === 'function') cb(item || null); };
+  if (!clean) { done(null); return; }
+
+  const handleRes = (res) => {
+    if (res && res.ok && res.item && res.item.product) {
+      const it = res.item;
+      if (!Array.isArray(auphanCatalogCache)) auphanCatalogCache = [];
+      const existsIdx = auphanCatalogCache.findIndex(c =>
+        c && ((it.productId && c.productId && String(c.productId) === String(it.productId)) ||
+              (String(c.product || '').toLowerCase() === String(it.product || '').toLowerCase()))
+      );
+      if (existsIdx >= 0) {
+        auphanCatalogCache[existsIdx] = Object.assign({}, auphanCatalogCache[existsIdx], it);
+      } else {
+        auphanCatalogCache.push(it);
+      }
+      done(it);
+    } else {
+      done(null);
+    }
+  };
+
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      google.script.run
+        .withSuccessHandler(handleRes)
+        .withFailureHandler(() => done(null))
+        .lookupAuphanProductByBarcode(clean);
+      return;
+    } catch (e) {
+      done(null);
+      return;
+    }
+  }
+  if (cloudWebAppUrl) {
+    fetch(cloudWebAppUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'lookupAuphanBarcode', code: clean })
+    })
+      .then(r => r.json())
+      .then(handleRes)
+      .catch(() => done(null));
+    return;
+  }
+  done(null);
+}
+
+// Also hook onGroceryBarcodeDecoded (photo backup modal) to use live server fallback
+(function hookPhotoScannerLiveLookupV192() {
+  if (typeof onGroceryBarcodeDecoded === 'function' && !onGroceryBarcodeDecoded._v192Hooked) {
+    const _origDecoded = onGroceryBarcodeDecoded;
+    onGroceryBarcodeDecoded = function(codeRaw, opts) {
+      const clean = String(codeRaw || '').trim();
+      if (clean && typeof findGroceryCatalogItemByBarcode === 'function' && !findGroceryCatalogItemByBarcode(clean)) {
+        const fb = document.getElementById('grocery-scan-feedback');
+        if (fb) fb.innerHTML = `<span style="color:#38BDF8;">🔎 Checking Auphan POS live for barcode <strong>${escapeCashOutHtml(clean)}</strong>…</span>`;
+        lookupGroceryBarcodeLiveOnServer(clean, (found) => {
+          _origDecoded.call(this, clean, opts);
+        });
+        return;
+      }
+      return _origDecoded.apply(this, arguments);
+    };
+    onGroceryBarcodeDecoded._v192Hooked = true;
+  }
+})();
+
+
+// =========================================================================
+// v192: STAFF SHIFT TRADING / SWAP APPROVAL WORKFLOW ON THE SCHEDULE
+// Flow: 1) Staff Proposes Trade -> 2) Teammate Agrees -> 3) Admin Approves
+//       -> Automatically swaps/updates `currentSchedule` across all devices!
+// =========================================================================
+function getAllScheduleSlotsForStaffV192(staffName) {
+  const target = String(staffName || '').trim().toLowerCase();
+  const out = [];
+  (currentSchedule || []).forEach((dayObj, dayIdx) => {
+    if (!dayObj || !dayObj.day) return;
+    const amTime = dayObj.am_time || '11:30 AM - 4:30 PM';
+    const pmTime = dayObj.pm_time || '4:30 PM - 8:30 PM';
+    if (String(dayObj.am_cashier || '').trim().toLowerCase() === target) {
+      out.push({
+        key: `${dayIdx}|am|-1`,
+        dayIdx,
+        day: dayObj.day,
+        slot: 'am',
+        extraIdx: -1,
+        time: amTime,
+        label: `${dayObj.day} · ${amTime} (Opening)`
+      });
+    }
+    if (String(dayObj.pm_cashier || '').trim().toLowerCase() === target) {
+      out.push({
+        key: `${dayIdx}|pm|-1`,
+        dayIdx,
+        day: dayObj.day,
+        slot: 'pm',
+        extraIdx: -1,
+        time: pmTime,
+        label: `${dayObj.day} · ${pmTime} (Closing)`
+      });
+    }
+    if (Array.isArray(dayObj.extra_shifts)) {
+      dayObj.extra_shifts.forEach((es, eIdx) => {
+        if (es && String(es.name || '').trim().toLowerCase() === target) {
+          out.push({
+            key: `${dayIdx}|extra|${eIdx}`,
+            dayIdx,
+            day: dayObj.day,
+            slot: 'extra',
+            extraIdx: eIdx,
+            time: es.time || 'Extra Shift',
+            label: `${dayObj.day} · ${es.time || 'Extra Shift'} (Support)`
+          });
+        }
+      });
+    }
+  });
+  return out;
+}
+
+function getShiftOwnerAtSlotV192(dayName, slot, extraIdx) {
+  const dayObj = (currentSchedule || []).find(d => d && d.day === dayName);
+  if (!dayObj) return '';
+  if (slot === 'am') return String(dayObj.am_cashier || '');
+  if (slot === 'pm') return String(dayObj.pm_cashier || '');
+  if (slot === 'extra' && Array.isArray(dayObj.extra_shifts) && dayObj.extra_shifts[extraIdx]) {
+    return String(dayObj.extra_shifts[extraIdx].name || '');
+  }
+  return '';
+}
+
+function setShiftOwnerAtSlotV192(dayName, slot, extraIdx, newOwner) {
+  const dayObj = (currentSchedule || []).find(d => d && d.day === dayName);
+  if (!dayObj) return false;
+  if (slot === 'am') { dayObj.am_cashier = newOwner; return true; }
+  if (slot === 'pm') { dayObj.pm_cashier = newOwner; return true; }
+  if (slot === 'extra' && Array.isArray(dayObj.extra_shifts) && dayObj.extra_shifts[extraIdx]) {
+    dayObj.extra_shifts[extraIdx].name = newOwner;
+    return true;
+  }
+  return false;
+}
+
+function updateShiftTradeModalSlotsV192() {
+  const reqSel = document.getElementById('strade-requester-sel');
+  const myShiftSel = document.getElementById('strade-my-shift-sel');
+  const targetSel = document.getElementById('strade-target-staff-sel');
+  const targetShiftSel = document.getElementById('strade-target-shift-sel');
+  if (!myShiftSel || !targetSel || !targetShiftSel) return;
+
+  const requesterName = reqSel ? reqSel.value : (currentLoggedInUser || '');
+  const prevMyVal = myShiftSel.value;
+  const mySlots = getAllScheduleSlotsForStaffV192(requesterName);
+  if (mySlots.length === 0) {
+    myShiftSel.innerHTML = `<option value="">No shifts assigned to ${escapeCashOutHtml(requesterName)} on this schedule</option>`;
+  } else {
+    myShiftSel.innerHTML = mySlots.map(s =>
+      `<option value="${escapeCashOutHtml(s.key)}" ${prevMyVal === s.key ? 'selected' : ''}>${escapeCashOutHtml(s.label)}</option>`
+    ).join('');
+  }
+
+  const targetName = targetSel.value || '';
+  const targetSlots = targetName ? getAllScheduleSlotsForStaffV192(targetName) : [];
+  const isEs = currentLang === 'es';
+  let optsHtml = `<option value="COVER">${isEs ? `Solo cubrir (sin cambio de día — ${escapeCashOutHtml(targetName || 'compañero')} toma mi turno)` : `Cover Only (no return shift — ${escapeCashOutHtml(targetName || 'teammate')} takes my shift)`}</option>`;
+  targetSlots.forEach(s => {
+    optsHtml += `<option value="${escapeCashOutHtml(s.key)}">${isEs ? 'Cambiar por:' : 'Swap for:'} ${escapeCashOutHtml(s.label)}</option>`;
+  });
+  targetShiftSel.innerHTML = optsHtml;
+  if (targetSlots.length > 0) {
+    targetShiftSel.value = targetSlots[0].key;
+  }
+}
+
+function openShiftTradeModal(preDay, preSlot, preExtraIdx) {
+  const isEs = currentLang === 'es';
+  const me = currentLoggedInUser || '';
+  const isAdm = isAdminUser(me);
+  const staffPool = (employees || []).filter(e => e && e !== 'Open Shift');
+  const defaultRequester = (isAdm && getAllScheduleSlotsForStaffV192(me).length === 0 && staffPool.length > 0)
+    ? (staffPool.find(e => getAllScheduleSlotsForStaffV192(e).length > 0) || me)
+    : me;
+
+  const otherStaff = staffPool.filter(e => e !== defaultRequester);
+  const preKey = (preDay !== undefined && preSlot)
+    ? `${(currentSchedule || []).findIndex(d => d && d.day === preDay)}|${preSlot}|${preExtraIdx !== undefined ? preExtraIdx : -1}`
+    : '';
+
+  const editorEl = document.getElementById('modal-editor-container');
+  if (!editorEl) return;
+  editorEl.style.display = 'block';
+  editorEl.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:11px;">
+      ${isAdm ? `
+        <div>
+          <label style="display:block; font-size:11px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:4px;">Staff Member Trading Shift</label>
+          <select id="strade-requester-sel" onchange="onShiftTradeRequesterChangeV192()" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 10px; font-size:13px;">
+            ${staffPool.map(e => `<option value="${escapeCashOutHtml(e)}" ${e === defaultRequester ? 'selected' : ''}>${escapeCashOutHtml(e)}</option>`).join('')}
+          </select>
+        </div>
+      ` : `<input type="hidden" id="strade-requester-sel" value="${escapeCashOutHtml(me)}">`}
+
+      <div>
+        <label style="display:block; font-size:11px; font-weight:800; color:var(--brand-teal); text-transform:uppercase; margin-bottom:4px;">
+          ${isEs ? '1. Turno que quieres cambiar' : '1. Shift You Want to Trade'}
+        </label>
+        <select id="strade-my-shift-sel" class="notes-box" style="min-height:40px; margin-bottom:0; padding:7px 10px; font-size:13px;"></select>
+      </div>
+
+      <div>
+        <label style="display:block; font-size:11px; font-weight:800; color:#38BDF8; text-transform:uppercase; margin-bottom:4px;">
+          ${isEs ? '2. ¿Con quién cambias el turno?' : '2. Trade With Which Teammate?'}
+        </label>
+        <select id="strade-target-staff-sel" onchange="updateShiftTradeModalSlotsV192()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:7px 10px; font-size:13px;">
+          ${otherStaff.map(e => `<option value="${escapeCashOutHtml(e)}">${escapeCashOutHtml(e)}</option>`).join('')}
+        </select>
+      </div>
+
+      <div>
+        <label style="display:block; font-size:11px; font-weight:800; color:var(--amber-zone); text-transform:uppercase; margin-bottom:4px;">
+          ${isEs ? '3. ¿Qué turno te da a cambio (o solo cubrir)?' : '3. Which Shift Are You Trading For (or Cover Only)?'}
+        </label>
+        <select id="strade-target-shift-sel" class="notes-box" style="min-height:40px; margin-bottom:0; padding:7px 10px; font-size:13px;"></select>
+      </div>
+
+      <div>
+        <label style="display:block; font-size:11px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:4px;">
+          ${isEs ? 'Nota (opcional)' : 'Note (optional)'}
+        </label>
+        <input type="text" id="strade-note-inp" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 10px; font-size:13px;" placeholder="${isEs ? 'Ej. Ya lo platiqué con Karen' : 'e.g. Already agreed with Karen in person'}">
+      </div>
+
+      <div style="font-size:11px; color:var(--text-muted); background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:8px 10px; line-height:1.4;">
+        ${isEs
+          ? '<strong>Cómo funciona:</strong> 1) Envías la solicitud → 2) Tu compañero acepta → 3) Patricia o Benedict aprueban y el horario se actualiza solo.'
+          : '<strong>How it works:</strong> 1) Send request → 2) Your teammate taps Agree → 3) Patricia or Benedict approve and the schedule updates automatically.'}
+      </div>
+    </div>
+  `;
+
+  showModal({
+    title: isEs ? '⇄ Solicitar Cambio de Turno' : '⇄ Request Shift Trade / Swap',
+    text: '',
+    type: 'custom-editor',
+    wide: true,
+    showCancel: true,
+    confirmLabel: isEs ? 'Enviar Solicitud ➔' : 'Send Trade Request ➔',
+    onConfirm: () => submitShiftTradeRequestV192()
+  });
+
+  updateShiftTradeModalSlotsV192();
+  if (preKey) {
+    const mySel = document.getElementById('strade-my-shift-sel');
+    if (mySel) mySel.value = preKey;
+  }
+}
+
+function onShiftTradeRequesterChangeV192() {
+  const reqSel = document.getElementById('strade-requester-sel');
+  const targetSel = document.getElementById('strade-target-staff-sel');
+  if (!reqSel || !targetSel) return;
+  const reqName = reqSel.value;
+  const others = (employees || []).filter(e => e && e !== 'Open Shift' && e !== reqName);
+  targetSel.innerHTML = others.map(e => `<option value="${escapeCashOutHtml(e)}">${escapeCashOutHtml(e)}</option>`).join('');
+  updateShiftTradeModalSlotsV192();
+}
+
+function submitShiftTradeRequestV192() {
+  if (typeof isTrainingPracticeMode !== 'undefined' && isTrainingPracticeMode) {
+    if (typeof notifyTrainingModeBlocked === 'function') notifyTrainingModeBlocked();
+    return;
+  }
+  const reqSel = document.getElementById('strade-requester-sel');
+  const myShiftSel = document.getElementById('strade-my-shift-sel');
+  const targetSel = document.getElementById('strade-target-staff-sel');
+  const targetShiftSel = document.getElementById('strade-target-shift-sel');
+  const noteInp = document.getElementById('strade-note-inp');
+
+  const requester = String((reqSel && reqSel.value) || currentLoggedInUser || '').trim();
+  const targetStaff = String((targetSel && targetSel.value) || '').trim();
+  const myKey = String((myShiftSel && myShiftSel.value) || '').trim();
+  const targetKey = String((targetShiftSel && targetShiftSel.value) || 'COVER').trim();
+  const note = String((noteInp && noteInp.value) || '').trim();
+
+  if (!requester || !targetStaff || requester === targetStaff) {
+    showInfo('Please pick a teammate to trade shifts with.');
+    return;
+  }
+  const mySlot = getAllScheduleSlotsForStaffV192(requester).find(s => s.key === myKey);
+  if (!mySlot) {
+    showInfo(`No assigned shift selected for ${requester}.`);
+    return;
+  }
+
+  let tradeType = 'cover';
+  let targetSlot = null;
+  if (targetKey && targetKey !== 'COVER') {
+    targetSlot = getAllScheduleSlotsForStaffV192(targetStaff).find(s => s.key === targetKey) || null;
+    if (targetSlot) tradeType = 'swap';
+  }
+
+  const now = Date.now();
+  const rec = {
+    id: 'strade_' + now + '_' + Math.random().toString(36).slice(2, 6),
+    status: 'pending_teammate',
+    requester: requester,
+    requesterDay: mySlot.day,
+    requesterSlot: mySlot.slot,
+    requesterExtraIdx: mySlot.extraIdx,
+    requesterTime: mySlot.time,
+    targetStaff: targetStaff,
+    tradeType: tradeType,
+    targetDay: targetSlot ? targetSlot.day : '',
+    targetSlot: targetSlot ? targetSlot.slot : '',
+    targetExtraIdx: targetSlot ? targetSlot.extraIdx : -1,
+    targetTime: targetSlot ? targetSlot.time : '',
+    note: note,
+    createdBy: currentLoggedInUser || requester,
+    createdAt: now,
+    updatedAt: now,
+    teammateRespondedAt: 0,
+    teammateResponse: '',
+    adminRespondedAt: 0,
+    adminRespondedBy: '',
+    adminNote: ''
+  };
+
+  if (!Array.isArray(shiftTradeRequests)) shiftTradeRequests = [];
+  shiftTradeRequests.unshift(rec);
+  if (typeof recordImmutableManualEntry === 'function') {
+    const desc = tradeType === 'swap'
+      ? `${requester} (${mySlot.day} ${mySlot.time}) ⇄ ${targetStaff} (${targetSlot.day} ${targetSlot.time})`
+      : `${requester} (${mySlot.day} ${mySlot.time}) → covered by ${targetStaff}`;
+    recordImmutableManualEntry('schedule', 'shift_trade_proposed', 'Shift trade requested: ' + desc, rec);
+  }
+  saveSombrerosState(true);
+  renderShiftTradePanelsV192();
+  showTopToast({
+    title: currentLang === 'es' ? '✓ Solicitud Enviada' : '✓ Shift Trade Sent',
+    message: currentLang === 'es'
+      ? `Esperando que ${targetStaff} acepte el cambio antes de aprobación de Admin.`
+      : `Waiting for ${targetStaff} to tap Agree, then Admin will approve & update the schedule.`,
+    variant: 'ordered',
+    durationMs: 3600
+  });
+}
+
+function respondToShiftTradeAsTeammate(tradeId, agree) {
+  if (typeof isTrainingPracticeMode !== 'undefined' && isTrainingPracticeMode) {
+    if (typeof notifyTrainingModeBlocked === 'function') notifyTrainingModeBlocked();
+    return;
+  }
+  const rec = (shiftTradeRequests || []).find(t => t && t.id === tradeId);
+  if (!rec) return;
+  const now = Date.now();
+  rec.teammateRespondedAt = now;
+  rec.teammateResponse = agree ? 'agreed' : 'declined';
+  rec.status = agree ? 'pending_admin' : 'declined';
+  rec.updatedAt = now;
+
+  const summaryTxt = rec.tradeType === 'swap'
+    ? `${rec.requester} (${rec.requesterDay} ${rec.requesterTime}) ⇄ ${rec.targetStaff} (${rec.targetDay} ${rec.targetTime})`
+    : `${rec.targetStaff} covering ${rec.requester}'s ${rec.requesterDay} (${rec.requesterTime})`;
+
+  if (typeof recordImmutableManualEntry === 'function') {
+    recordImmutableManualEntry('schedule', agree ? 'shift_trade_teammate_agreed' : 'shift_trade_teammate_declined', `${rec.targetStaff} ${agree ? 'agreed to' : 'declined'} shift trade: ${summaryTxt}`, rec);
+  }
+
+  if (agree && typeof triggerAdminNotificationAlert === 'function') {
+    triggerAdminNotificationAlert('schedule', {
+      title: `Shift Trade Ready for Approval (${rec.requester} ⇄ ${rec.targetStaff})`,
+      staff: rec.targetStaff,
+      summary: `Both staff agreed: ${summaryTxt}. Open Schedule to approve.`,
+      notes: rec.note || ''
+    });
+  }
+
+  saveSombrerosState(true);
+  renderShiftTradePanelsV192();
+  showTopToast({
+    title: agree
+      ? (currentLang === 'es' ? '✓ Cambio Aceptado — Enviado a Admin' : '✓ Agreed — Sent to Admin for Approval')
+      : (currentLang === 'es' ? 'Cambio Rechazado' : 'Shift Trade Declined'),
+    message: agree
+      ? `Both ${rec.requester} & ${rec.targetStaff} agreed. Patricia or Benedict can now approve with 1 tap.`
+      : `Declined the trade request from ${rec.requester}.`,
+    variant: agree ? 'ordered' : 'amber',
+    durationMs: 3600
+  });
+}
+
+function approveShiftTradeAsAdmin(tradeId) {
+  if (!isAdminUser(currentLoggedInUser)) {
+    requireManagerPIN(() => approveShiftTradeAsAdmin(tradeId));
+    return;
+  }
+  const rec = (shiftTradeRequests || []).find(t => t && t.id === tradeId);
+  if (!rec) return;
+
+  // Apply shift swap / cover directly to currentSchedule
+  const ok1 = setShiftOwnerAtSlotV192(rec.requesterDay, rec.requesterSlot, rec.requesterExtraIdx, rec.targetStaff);
+  let ok2 = true;
+  if (rec.tradeType === 'swap' && rec.targetDay && rec.targetSlot) {
+    ok2 = setShiftOwnerAtSlotV192(rec.targetDay, rec.targetSlot, rec.targetExtraIdx, rec.requester);
+  }
+
+  if (!ok1 || !ok2) {
+    showInfo('One of the shifts in this trade was already changed on the schedule. Please review Edit Schedule manually.');
+    return;
+  }
+
+  const now = Date.now();
+  rec.status = 'approved';
+  rec.adminRespondedAt = now;
+  rec.adminRespondedBy = currentLoggedInUser || 'Admin';
+  rec.updatedAt = now;
+  scheduleUpdatedAt = now;
+
+  const summaryTxt = rec.tradeType === 'swap'
+    ? `Swapped ${rec.requester} (${rec.requesterDay} ${rec.requesterTime}) ⇄ ${rec.targetStaff} (${rec.targetDay} ${rec.targetTime})`
+    : `${rec.targetStaff} now covering ${rec.requester}'s ${rec.requesterDay} (${rec.requesterTime})`;
+
+  if (typeof recordImmutableManualEntry === 'function') {
+    recordImmutableManualEntry('schedule', 'shift_trade_approved', `Admin ${rec.adminRespondedBy} approved: ${summaryTxt}`, rec);
+  }
+
+  saveSombrerosState(true);
+  if (typeof renderScheduleDisplay === 'function') renderScheduleDisplay();
+  if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
+  renderShiftTradePanelsV192();
+
+  showTopToast({
+    title: '✓ Shift Trade Approved & Schedule Updated',
+    message: summaryTxt,
+    variant: 'ordered',
+    durationMs: 4000
+  });
+}
+
+function declineShiftTradeAsAdmin(tradeId) {
+  if (!isAdminUser(currentLoggedInUser)) {
+    requireManagerPIN(() => declineShiftTradeAsAdmin(tradeId));
+    return;
+  }
+  const rec = (shiftTradeRequests || []).find(t => t && t.id === tradeId);
+  if (!rec) return;
+  rec.status = 'declined';
+  rec.adminRespondedAt = Date.now();
+  rec.adminRespondedBy = currentLoggedInUser || 'Admin';
+  rec.updatedAt = Date.now();
+  saveSombrerosState(true);
+  renderShiftTradePanelsV192();
+  showTopToast({
+    title: 'Shift Trade Declined',
+    message: `Declined trade between ${rec.requester} and ${rec.targetStaff}.`,
+    variant: 'amber',
+    durationMs: 2800
+  });
+}
+
+function cancelShiftTradeRequest(tradeId) {
+  const rec = (shiftTradeRequests || []).find(t => t && t.id === tradeId);
+  if (!rec) return;
+  rec.status = 'cancelled';
+  rec.updatedAt = Date.now();
+  saveSombrerosState(true);
+  renderShiftTradePanelsV192();
+  showTopToast({
+    title: 'Trade Request Cancelled',
+    message: 'Removed your pending shift trade request.',
+    variant: 'amber',
+    durationMs: 2400
+  });
+}
+
+function buildShiftTradeCardHtmlV192(tr, compactHome) {
+  const isEs = currentLang === 'es';
+  const me = String(currentLoggedInUser || '').trim().toLowerCase();
+  const isAdm = isAdminUser(currentLoggedInUser);
+  const isTarget = me && String(tr.targetStaff || '').trim().toLowerCase() === me;
+  const isRequester = me && String(tr.requester || '').trim().toLowerCase() === me;
+  const escId = String(tr.id || '').replace(/'/g, "\\'");
+
+  const reqCol = getEmployeeColor(tr.requester);
+  const tgtCol = getEmployeeColor(tr.targetStaff);
+  const swapDesc = tr.tradeType === 'swap'
+    ? `<strong style="color:${reqCol};">${escapeCashOutHtml(tr.requester)}</strong> (${escapeCashOutHtml(tr.requesterDay)} · ${escapeCashOutHtml(tr.requesterTime)}) <span style="color:var(--brand-teal); font-weight:900;">⇄</span> <strong style="color:${tgtCol};">${escapeCashOutHtml(tr.targetStaff)}</strong> (${escapeCashOutHtml(tr.targetDay)} · ${escapeCashOutHtml(tr.targetTime)})`
+    : `<strong style="color:${tgtCol};">${escapeCashOutHtml(tr.targetStaff)}</strong> ${isEs ? 'cubre a' : 'covers'} <strong style="color:${reqCol};">${escapeCashOutHtml(tr.requester)}</strong> (${escapeCashOutHtml(tr.requesterDay)} · ${escapeCashOutHtml(tr.requesterTime)})`;
+
+  let badgeHtml = '';
+  let borderCol = 'var(--amber-zone)';
+  let actionsHtml = '';
+
+  if (tr.status === 'pending_teammate') {
+    borderCol = isTarget ? '#38BDF8' : 'var(--amber-zone)';
+    badgeHtml = isTarget
+      ? `<span style="font-size:10px; font-weight:900; color:#0B1220; background:#38BDF8; padding:2px 8px; border-radius:999px;">${isEs ? 'TU RESPUESTA REQUERIDA' : 'YOUR AGREEMENT NEEDED'}</span>`
+      : `<span style="font-size:10px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.14); border:1px solid var(--amber-zone); padding:2px 8px; border-radius:999px;">${isEs ? `Esperando a ${escapeCashOutHtml(tr.targetStaff)}` : `Waiting on ${escapeCashOutHtml(tr.targetStaff)}`}</span>`;
+    if (isTarget) {
+      actionsHtml += `<button type="button" onclick="respondToShiftTradeAsTeammate('${escId}', true)" class="btn btn-green" style="flex:none; padding:7px 14px; font-size:11.5px; border-radius:9px;">✓ ${isEs ? 'Aceptar Cambio' : 'Agree to Trade'}</button>`;
+      actionsHtml += `<button type="button" onclick="respondToShiftTradeAsTeammate('${escId}', false)" class="co-subtle-toggle-btn" style="padding:7px 11px; border-color:rgba(239,68,68,0.5); color:var(--red-zone);">✕ ${isEs ? 'Rechazar' : 'Decline'}</button>`;
+    }
+    if (isRequester || isAdm) {
+      actionsHtml += `<button type="button" onclick="cancelShiftTradeRequest('${escId}')" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;">${isEs ? 'Cancelar' : 'Cancel'}</button>`;
+    }
+    if (isAdm && !isTarget) {
+      actionsHtml += `<button type="button" onclick="approveShiftTradeAsAdmin('${escId}')" class="co-subtle-toggle-btn active-chip" style="padding:6px 10px; font-size:11px;" title="Approve immediately if both staff already agreed verbally">✓ Approve Now (Admin)</button>`;
+    }
+  } else if (tr.status === 'pending_admin') {
+    borderCol = 'var(--green-zone)';
+    badgeHtml = `<span style="font-size:10px; font-weight:900; color:#0B1220; background:var(--green-zone); padding:2px 8px; border-radius:999px;">✓ ${isEs ? 'Ambos Aceptaron · Falta Admin' : 'Both Agreed · Needs Admin Approval'}</span>`;
+    if (isAdm) {
+      actionsHtml += `<button type="button" onclick="approveShiftTradeAsAdmin('${escId}')" class="btn btn-green" style="flex:none; padding:7px 14px; font-size:11.5px; border-radius:9px;">✓ Approve &amp; Update Schedule</button>`;
+      actionsHtml += `<button type="button" onclick="declineShiftTradeAsAdmin('${escId}')" class="co-subtle-toggle-btn" style="padding:7px 11px; border-color:rgba(239,68,68,0.5); color:var(--red-zone);">✕ Decline</button>`;
+    } else if (isRequester) {
+      actionsHtml += `<button type="button" onclick="cancelShiftTradeRequest('${escId}')" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;">${isEs ? 'Cancelar' : 'Cancel'}</button>`;
+    }
+  } else if (tr.status === 'approved') {
+    borderCol = 'var(--brand-teal)';
+    badgeHtml = `<span style="font-size:10px; font-weight:800; color:var(--brand-teal); background:rgba(32,227,178,0.14); border:1px solid var(--brand-teal); padding:2px 8px; border-radius:999px;">✓ Approved by ${escapeCashOutHtml(tr.adminRespondedBy || 'Admin')}</span>`;
+  } else if (tr.status === 'declined') {
+    borderCol = 'var(--red-zone)';
+    badgeHtml = `<span style="font-size:10px; font-weight:800; color:var(--red-zone); background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); padding:2px 8px; border-radius:999px;">✕ Declined</span>`;
+  }
+
+  return `
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:4px solid ${borderCol}; border-radius:11px; padding:${compactHome ? '10px 12px' : '11px 13px'}; margin-bottom:7px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
+        <span style="font-size:11px; font-weight:900; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em;">⇄ ${tr.tradeType === 'swap' ? (isEs ? 'Cambio de Turno' : 'Shift Swap') : (isEs ? 'Cobertura de Turno' : 'Shift Cover')}</span>
+        ${badgeHtml}
+      </div>
+      <div style="font-size:13px; color:var(--text-main); line-height:1.4;">${swapDesc}</div>
+      ${tr.note ? `<div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">📝 "${escapeCashOutHtml(tr.note)}"</div>` : ''}
+      ${actionsHtml ? `<div style="display:flex; gap:7px; flex-wrap:wrap; margin-top:8px;">${actionsHtml}</div>` : ''}
+    </div>
+  `;
+}
+
+function renderShiftTradePanelsV192() {
+  const me = String(currentLoggedInUser || '').trim().toLowerCase();
+  const isAdm = isAdminUser(currentLoggedInUser);
+  const allTrades = Array.isArray(shiftTradeRequests) ? shiftTradeRequests : [];
+  const activeTrades = allTrades.filter(t => t && (t.status === 'pending_teammate' || t.status === 'pending_admin'));
+  const recentClosed = allTrades.filter(t => t && (t.status === 'approved' || t.status === 'declined')).slice(0, 6);
+
+  // 1) Schedule View Panel (#schedule-trade-requests-panel)
+  const schedPanel = document.getElementById('schedule-trade-requests-panel');
+  if (schedPanel) {
+    const visibleActive = activeTrades.filter(t =>
+      isAdm ||
+      String(t.requester || '').toLowerCase() === me ||
+      String(t.targetStaff || '').toLowerCase() === me
+    );
+    if (visibleActive.length === 0 && recentClosed.length === 0) {
+      schedPanel.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); padding:7px 11px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:10px;">
+        ${currentLang === 'es'
+          ? '💡 Toca cualquiera de tus turnos abajo o <strong>⇄ Trade / Swap Shift</strong> arriba para proponer un cambio con un compañero.'
+          : '💡 Tap any of your shifts below or <strong>⇄ Trade / Swap Shift</strong> above to propose trading a day with a teammate.'}
+      </div>`;
+    } else {
+      const closedDrawer = recentClosed.length > 0
+        ? `<details style="margin-top:6px;"><summary style="font-size:11px; font-weight:700; color:var(--text-muted); cursor:pointer;">Recent Approved / Declined Trades (${recentClosed.length})</summary><div style="margin-top:6px;">${recentClosed.map(t => buildShiftTradeCardHtmlV192(t, false)).join('')}</div></details>`
+        : '';
+      schedPanel.innerHTML = `
+        <div class="history-card" style="padding:12px 14px; margin-bottom:0; border-left:4px solid var(--brand-teal);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+            <span style="font-size:11.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase; letter-spacing:0.05em;">
+              ⇄ Shift Trade Requests (${visibleActive.length} Active)
+            </span>
+          </div>
+          ${visibleActive.length > 0
+            ? visibleActive.map(t => buildShiftTradeCardHtmlV192(t, false)).join('')
+            : `<div style="font-size:12px; color:var(--text-muted);">No pending shift trade requests right now.</div>`}
+          ${closedDrawer}
+        </div>
+      `;
+    }
+  }
+
+  // 2) Home Dashboard Action Banner (#home-shift-trades-banner)
+  const homeBanner = document.getElementById('home-shift-trades-banner');
+  if (homeBanner) {
+    const actionableForMe = activeTrades.filter(t => {
+      if (t.status === 'pending_teammate' && String(t.targetStaff || '').toLowerCase() === me) return true;
+      if (t.status === 'pending_admin' && isAdm) return true;
+      if (t.status === 'pending_teammate' && String(t.requester || '').toLowerCase() === me) return true;
+      if (t.status === 'pending_admin' && (String(t.requester || '').toLowerCase() === me || String(t.targetStaff || '').toLowerCase() === me)) return true;
+      return false;
+    });
+    if (actionableForMe.length === 0) {
+      homeBanner.style.display = 'none';
+      homeBanner.innerHTML = '';
+    } else {
+      homeBanner.style.display = 'block';
+      homeBanner.innerHTML = `
+        <div class="history-card" style="padding:12px 14px; margin-bottom:0; border-left:4px solid #38BDF8; background:linear-gradient(135deg, rgba(56,189,248,0.10), rgba(32,227,178,0.05));">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <span style="font-size:11.5px; font-weight:900; color:#38BDF8; text-transform:uppercase;">
+              ⇄ Shift Trade Requests (${actionableForMe.length})
+            </span>
+            <button type="button" onclick="switchView('schedule')" style="background:none; border:none; color:var(--brand-teal); font-size:11px; font-weight:800; cursor:pointer; text-decoration:underline;">Open Schedule ➔</button>
+          </div>
+          ${actionableForMe.map(t => buildShiftTradeCardHtmlV192(t, true)).join('')}
+        </div>
+      `;
+    }
+  }
+}
+
+// Hook renderScheduleDisplay & renderHomeDashboard so shift trade panels always stay live
+// AND make your own shift blocks on the Schedule clickable to start a trade!
+(function initV192ScheduleTradeHooks() {
+  if (typeof renderScheduleDisplay === 'function' && !renderScheduleDisplay._v192Hooked) {
+    const _origRenderSched = renderScheduleDisplay;
+    renderScheduleDisplay = function() {
+      const r = _origRenderSched.apply(this, arguments);
+      renderShiftTradePanelsV192();
+      // Attach click-to-trade on current user's own shift blocks in the timeline
+      const container = document.getElementById('schedule-display-container');
+      const meLow = String(currentLoggedInUser || '').trim().toLowerCase();
+      if (container && meLow) {
+        const cards = container.querySelectorAll('.history-card');
+        cards.forEach((card, dayIdx) => {
+          const dayObj = currentSchedule[dayIdx];
+          if (!dayObj) return;
+          card.querySelectorAll('strong').forEach(stEl => {
+            const nm = String(stEl.innerText || '').trim();
+            if (nm.toLowerCase() === meLow) {
+              const blk = stEl.parentElement;
+              if (blk && !blk._v192TradeClick) {
+                blk._v192TradeClick = true;
+                blk.style.cursor = 'pointer';
+                blk.title = 'Tap to propose trading this shift with a teammate';
+                const timeTxt = (blk.querySelector('span') ? blk.querySelector('span').innerText : '').trim();
+                let slot = 'am';
+                let eIdx = -1;
+                if (dayObj.pm_cashier === nm && timeTxt === (dayObj.pm_time || '4:30 PM - 8:30 PM')) slot = 'pm';
+                else if (Array.isArray(dayObj.extra_shifts)) {
+                  const foundE = dayObj.extra_shifts.findIndex(es => es && es.name === nm && es.time === timeTxt);
+                  if (foundE >= 0) { slot = 'extra'; eIdx = foundE; }
+                }
+                blk.addEventListener('click', () => openShiftTradeModal(dayObj.day, slot, eIdx));
+              }
+            }
+          });
+        });
+      }
+      return r;
+    };
+    renderScheduleDisplay._v192Hooked = true;
+  }
+
+  if (typeof renderHomeDashboard === 'function' && !renderHomeDashboard._v192Hooked) {
+    const _origHomeV192 = renderHomeDashboard;
+    renderHomeDashboard = function() {
+      const r = _origHomeV192.apply(this, arguments);
+      renderShiftTradePanelsV192();
+      return r;
+    };
+    renderHomeDashboard._v192Hooked = true;
+  }
+})();
+
+
+// =========================================================================
+// v194: ORFAM / NEW PRODUCT INVENTORY STAGING & PUSH HOOKS
+// =========================================================================
+var orfamProductSyncQueueV194 = [];
+
+function stageOrfamProductLinkV194(productRecord) {
+  if (!productRecord || typeof productRecord !== 'object') return null;
+  const entry = Object.assign({
+    id: 'orf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    source: 'Orfam',
+    sku: '',
+    barcode: '',
+    name: '',
+    qty: 0,
+    unit: 'units',
+    status: 'staged',
+    stagedBy: (typeof currentLoggedInUser !== 'undefined' && currentLoggedInUser) ? currentLoggedInUser : 'Admin',
+    stagedAt: Date.now()
+  }, productRecord);
+  orfamProductSyncQueueV194.push(entry);
+  if (typeof recordImmutableManualEntry === 'function') {
+    recordImmutableManualEntry('catalog_sync', 'orfam_product_staged',
+      'Staged ' + (entry.name || entry.sku || 'product') + ' (' + entry.qty + ' ' + entry.unit + ') for ' + entry.source,
+      entry);
+  }
+  return entry;
+}
+
+function pushOrfamProductInventoryV194(itemsList, onComplete) {
+  const batch = Array.isArray(itemsList) && itemsList.length > 0
+    ? itemsList.slice()
+    : orfamProductSyncQueueV194.slice();
+  const payload = {
+    action: 'pushNewProductInventory',
+    source: 'Orfam',
+    mode: 'push',
+    items: batch
+  };
+  const finish = (res) => {
+    if (res && res.ok) {
+      orfamProductSyncQueueV194 = [];
+    }
+    if (typeof onComplete === 'function') onComplete(res || { ok: false });
+  };
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      google.script.run
+        .withSuccessHandler(finish)
+        .withFailureHandler(err => finish({ ok: false, error: String(err) }))
+        .pushNewProductInventoryToCloud(payload);
+      return;
+    } catch (e) {}
+  }
+  if (typeof cloudWebAppUrl !== 'undefined' && cloudWebAppUrl) {
+    const fn = window._sombrerosNativeFetch || window.fetch;
+    fn(cloudWebAppUrl.split('?')[0], {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    })
+      .then(r => r.json())
+      .then(finish)
+      .catch(err => finish({ ok: false, error: String(err) }));
+    return;
+  }
+  finish({ ok: true, localOnly: true, count: batch.length });
 }
