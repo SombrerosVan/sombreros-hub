@@ -53,14 +53,54 @@ function getStoredAuthSession() {
 
 function saveStoredAuthSession(sessObj) {
   try {
+    const isTemp = Boolean(sessObj && (sessObj.isTempAdminPin || sessObj.role === 'temp_stock_count'));
     safeStorageSet(SOMBREROS_SESSION_STORAGE, JSON.stringify({
       token: String(sessObj.token || ''),
       user: String(sessObj.user || ''),
-      role: String(sessObj.role || 'cashier'),
+      role: isTemp ? 'temp_stock_count' : String(sessObj.role || 'cashier'),
+      isTempAdminPin: isTemp,
+      allowedView: isTemp ? 'store-stock-count' : '*',
       issuedAt: Number(sessObj.issuedAt || Date.now()),
       expiresAt: Number(sessObj.expiresAt || (Date.now() + 12 * 3600 * 1000))
     }));
   } catch (e) {}
+}
+
+function isTempStockCountUser() {
+  try {
+    const s = getStoredAuthSession();
+    if (s && (s.role === 'temp_stock_count' || s.isTempAdminPin)) return true;
+  } catch (e) {}
+  const cur = String(currentLoggedInUser || '').trim();
+  if (!cur) return false;
+  if (employeeRoles && employeeRoles[cur] === 'temp_stock_count') return true;
+  return cur.indexOf('Temp Admin') === 0 || cur.indexOf('Temp Stock') === 0;
+}
+
+function applyTempStockScopeUI() {
+  const isTemp = isTempStockCountUser();
+  const adminCmd = document.getElementById('admin-command-center-wrap');
+  const adminPanels = document.getElementById('admin-overview-panels');
+  if (adminCmd) adminCmd.style.display = isTemp ? 'none' : '';
+  if (adminPanels) adminPanels.style.display = isTemp ? 'none' : '';
+  const admCtrl = document.getElementById('ssc-admin-controls');
+  if (admCtrl) admCtrl.style.display = isTemp ? 'none' : 'flex';
+  const rolePill = document.getElementById('ssc-role-pill');
+  if (rolePill) {
+    rolePill.textContent = isTemp ? 'Temp Stock Counter (24h Scoped)' : (isAdminUser(currentLoggedInUser) ? 'Admin (Direct Access)' : 'Staff');
+  }
+  document.querySelectorAll('.menu-item, .rail-nav-btn, .menu-quick-pill-btn').forEach(el => {
+    const id = el.id || '';
+    if (isTemp) {
+      const keep = (id === 'nav-store-stock-count' || id === 'rail-store-stock-count');
+      if (!keep) el.style.display = 'none';
+      else el.style.display = '';
+    } else {
+      if (el.style.display === 'none' && id !== 'nav-store-stock-count') {
+        el.style.display = '';
+      }
+    }
+  });
 }
 
 function clearStoredAuthSession() {
@@ -159,6 +199,9 @@ function handleServerAuthRejection(authError, msg) {
       mEl.style.color = 'var(--amber-zone)';
       mEl.innerText = msg || '12-hour shift session expired — please enter your 4-digit PIN.';
     }
+  } else if (authError === 'FORBIDDEN_TEMP_SCOPE') {
+    showInfo(msg || 'This temporary 24-hour PIN is scoped strictly to Store Stock Count.');
+    if (typeof openStoreStockCountView === 'function') openStoreStockCountView();
   } else if (authError === 'FORBIDDEN_ADMIN_ONLY') {
     showInfo(msg || 'Admin role required for this action.');
   }
@@ -1594,7 +1637,11 @@ if (roleBanner) {
 roleBanner.style.background = isAdmin ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-layer-2)';
 roleBanner.style.color = isAdmin ? 'var(--brand-red)' : 'var(--text-secondary)';
 roleBanner.style.borderColor = isAdmin ? 'var(--brand-red)' : 'var(--card-border)';
-if (isAdmin) {
+if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) {
+roleBanner.innerText = currentLang === 'es'
+? 'Rol: Conteo de Tienda Temporal (24h)'
+: 'Role: Temp Stock Counter (Store Stock Count Only)';
+} else if (isAdmin) {
 roleBanner.innerText = currentLang === 'es'
 ? `Rol: Administrador (${name} • Acceso Total)`
 : `Role: Admin (${name} • Full Store & Roster Access)`;
@@ -1805,7 +1852,12 @@ employeeRoles[empName] = serverRole;
 isUserAuthenticated = true;
 setLoggedInUser(empName);
 closePinLoginOverlay();
-switchView('home');
+if (serverRole === 'temp_stock_count' || isTempStockCountUser()) {
+  if (typeof openStoreStockCountView === 'function') openStoreStockCountView();
+  else switchView('store-stock-count');
+} else {
+  switchView('home');
+}
 if (!(typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript())) {
 hasCompletedInitialCloudSync = false;
 pullSombrerosStateFromCloud(false);
@@ -1925,7 +1977,11 @@ const menu = document.getElementById('sideMenu');
 if (menu) menu.classList.remove('open');
 }
 function switchView(viewName) {
+if (typeof isTempStockCountUser === 'function' && isTempStockCountUser() && viewName !== 'store-stock-count') {
+  viewName = 'store-stock-count';
+}
 if (viewName !== 'home' && typeof stopInlineGroceryCamera === 'function') stopInlineGroceryCamera();
+if (viewName !== 'store-stock-count' && typeof stopStoreStockCameraScanner === 'function') stopStoreStockCameraScanner();
 document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
 document.querySelectorAll('.menu-item').forEach(n => n.classList.remove('active'));
 const targetView = document.getElementById('view-' + viewName);
@@ -2016,6 +2072,9 @@ renderCashOutView();
 renderExpirationView();
 } else if (viewName === 'audit-vault') {
 renderAuditVaultView();
+} else if (viewName === 'store-stock-count') {
+if (typeof refreshStoreStockCountUi === 'function') refreshStoreStockCountUi();
+if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
 } else if (viewName === 'settings') {
 renderSettingsView();
 } else if (viewName === 'foh-veggies') {
@@ -4387,13 +4446,14 @@ return 'packaging';
 }
 return 'produce';
 }
-function generateDistributorDrafts(itemsObj, staffName, timeStr, notes, orderType) {
+function generateDistributorDrafts(itemsObj, staffName, timeStr, notes, orderType, deliveryDueDate) {
 const grouped = { butcher: {}, produce: {}, packaging: {} };
 Object.keys(itemsObj || {}).forEach(itemName => {
 const distKey = classifyDistributorForItem(itemName, orderType || '');
 grouped[distKey][itemName] = itemsObj[itemName];
 });
 const dateStr = new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+const cleanDue = String(deliveryDueDate || '').trim();
 const drafts = [];
 ['butcher', 'produce', 'packaging'].forEach(distKey => {
 const groupItems = grouped[distKey];
@@ -4402,18 +4462,28 @@ if (keys.length === 0) return;
 const cfg = distributorConfig[distKey] || {};
 const toEmails = (cfg.email || '').trim();
 const ccEmails = (cfg.cc || '').trim();
-const subject = `Sombreros Order (${cfg.vendorName || distKey}) - ${dateStr}`;
+const isProduce = (distKey === 'produce');
+const dueTag = (isProduce && cleanDue) ? ` (Delivery: ${cleanDue})` : '';
+const subject = `Sombreros Order (${cfg.vendorName || distKey}) - ${dateStr}${dueTag}`;
 let bodyLines = [
 `Hello ${cfg.vendorName || 'Supplier'},`,
 ``,
-`Please find our Sombreros order below for delivery to 1151 Homer St, Vancouver:`,
+isProduce
+  ? `Please confirm the exact quantity and delivery date for our Sombreros produce order below (delivery to 1151 Homer St, Vancouver):`
+  : `Please find our Sombreros order below for delivery to 1151 Homer St, Vancouver:`,
 ``
 ];
+if (cleanDue) {
+bodyLines.push(`Requested Delivery Date: ${cleanDue}`, ``);
+}
 keys.forEach(k => {
 bodyLines.push(formatOutgoingOrderItemLine(k, groupItems[k].qty, groupItems[k].unit, false));
 });
 if (notes) {
 bodyLines.push(``, `Notes: ${notes}`);
+}
+if (isProduce) {
+bodyLines.push(``, `Please reply to confirm the exact quantities available and the delivery date.`);
 }
 bodyLines.push(
 ``,
@@ -4461,7 +4531,7 @@ lines.push(`--------------------------`, `📝 *Notes:* ${notes}`);
 }
 return lines.join('\n');
 }
-function showConfirmationSplash(title, itemsObj, notes) {
+function showConfirmationSplash(title, itemsObj, notes, deliveryDueDate) {
 if (itemsObj && Object.keys(itemsObj).length > 0) {
 if (typeof recordImmutableManualEntry === 'function') {
 const _ordKeys = Object.keys(itemsObj);
@@ -4502,7 +4572,7 @@ const confirmMsg = document.getElementById('splash-confirm-msg');
 if (confirmMsg) {
 confirmMsg.innerText = `${title} logged by ${currentLoggedInUser} at ${timeStr}.`;
 }
-const drafts = generateDistributorDrafts(itemsObj, currentLoggedInUser, timeStr, notes, title);
+const drafts = generateDistributorDrafts(itemsObj, currentLoggedInUser, timeStr, notes, title, deliveryDueDate || "");
 renderSplashDistributorDrafts(drafts);
 triggerCloudGmailDraftsCreation(drafts, title, currentLoggedInUser);
 const itemSummaryList = Object.keys(itemsObj || {}).map(k => {
@@ -4590,6 +4660,8 @@ const notesValue = notesEl ? notesEl.value : '';
 const _ordNow = Date.now();
 const _localBuyEl = document.getElementById('review-local-buy-toggle');
 const _isLocalBuy = Boolean(_localBuyEl && _localBuyEl.checked);
+const _vegDueEl = document.getElementById('kitchen-veggie-delivery-date');
+const _deliveryDueDate = _vegDueEl ? String(_vegDueEl.value || '').trim() : '';
 const _hasCombinedItems = combinedOrder && Object.keys(combinedOrder).length > 0;
 sessionHistory.push({
 id: 'ord_' + _ordNow + '_' + Math.random().toString(36).slice(2, 6),
@@ -4600,12 +4672,14 @@ time: timeStr,
 ordered: _hasCombinedItems,
 localBuy: _hasCombinedItems && _isLocalBuy,
 orderStatus: _hasCombinedItems ? 'requested' : 'synced',
+deliveryDueDate: _deliveryDueDate,
 createdAt: _ordNow,
 updatedAt: _ordNow,
 items: combinedOrder,
 notes: notesValue
 });
 if (_localBuyEl) _localBuyEl.checked = false;
+if (_vegDueEl) _vegDueEl.value = '';
 proteins.forEach(p => {
 const defItem = p.defaultOrder && p.defaultOrder.item;
 if ((countState[p.id] !== null && countState[p.id] <= p.thresholdAmber && orderToggles[p.id]) || (defItem && combinedOrder[defItem])) {
@@ -4617,7 +4691,7 @@ activeOrderMeats = {};
 activeAutoVeggies = {};
 activeManualVeggies = {};
 if (notesEl) notesEl.value = '';
-showConfirmationSplash('Kitchen Order', combinedOrder, notesValue);
+showConfirmationSplash('Kitchen Order', combinedOrder, notesValue, _deliveryDueDate);
 }
 function setSingleUseMode(deptKey, mode, skipWarning = false) {
 singleUsePageMode[deptKey] = mode;
@@ -5171,6 +5245,8 @@ singleUseAutoOrderToggles[catItem.id] = false;
 }
 });
 const _dpNow = Date.now();
+const _dueDateEl = document.getElementById(`delivery-date-${deptKey}`);
+const _deptDueDate = _dueDateEl ? String(_dueDateEl.value || '').trim() : '';
 sessionHistory.push({
 id: 'ord_' + _dpNow + '_' + Math.random().toString(36).slice(2, 6),
 dateKey: getLocalDateKey(),
@@ -5179,6 +5255,7 @@ staff: currentLoggedInUser,
 time: timeStr,
 ordered: true,
 orderStatus: 'requested',
+deliveryDueDate: _deptDueDate,
 createdAt: _dpNow,
 updatedAt: _dpNow,
 items: JSON.parse(JSON.stringify(itemsObj)),
@@ -5188,7 +5265,8 @@ const submittedCopy = JSON.parse(JSON.stringify(itemsObj));
 deptOrdersState[deptKey] = {};
 deptIconTally[deptKey] = {};
 if (notesEl) notesEl.value = '';
-showConfirmationSplash(orderTitle, submittedCopy, notes);
+if (_dueDateEl) _dueDateEl.value = '';
+showConfirmationSplash(orderTitle, submittedCopy, notes, _deptDueDate);
 }
 function extractYouTubeId(input) {
 if (!input) return 'dQw4w9WgXcQ';
@@ -6974,6 +7052,7 @@ return '<div class="history-card" style="padding:14px 16px; ' + accentLeft + '">
 + '<span>' + escapeCashOutHtml(session.type || 'Order') + ' #' + (realIdx + 1) + '</span>'
 + '<span style="font-size:11.5px; font-weight:500; color:var(--text-muted);">' + escapeCashOutHtml(session.time || '') + escapeCashOutHtml(dateChip) + ' · ' + escapeCashOutHtml(session.staff || 'Staff') + '</span>'
 + statusBadgeHtml
++ (session.deliveryDueDate ? ' <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.14); color:var(--green-zone); border:1px solid rgba(16,185,129,0.45);">📅 Delivery Due: ' + escapeCashOutHtml(session.deliveryDueDate) + '</span>' : '')
 + '</div>'
 + ownerDraftTopRightBtn
 + '</div>'
@@ -8193,7 +8272,8 @@ session.items,
 session.staff || 'Staff',
 session.time,
 session.notes || '',
-session.type || ''
+session.type || '',
+session.deliveryDueDate || ''
 );
 lastGeneratedDistributorDrafts = drafts;
 const editorEl = document.getElementById('modal-editor-container');

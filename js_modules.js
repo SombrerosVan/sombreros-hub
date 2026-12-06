@@ -13234,11 +13234,19 @@ ${staffList.map(s => `<option value="${escapeCashOutHtml(s)}" ${s === defaultSta
 <div style="display:grid; grid-template-columns:1fr 1fr 0.85fr; gap:8px;">
 <div>
 <label style="display:block; font-size:11px; font-weight:800; color:var(--green-zone); margin-bottom:4px;">${isEs ? 'Entrada *' : 'Clock In *'}</label>
-<input type="time" id="ts-ed-in" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 8px; font-size:13.5px; font-weight:800;" value="${escapeCashOutHtml(defIn)}" oninput="tsPreviewEditModalHours()">
+<input type="time" id="ts-ed-in" class="notes-box" style="min-height:38px; margin-bottom:4px; padding:7px 8px; font-size:13.5px; font-weight:800;" value="${escapeCashOutHtml(defIn)}" oninput="tsPreviewEditModalHours()">
+<div style="display:flex; gap:4px;">
+<button type="button" class="ts-step-btn" style="flex:1;" onclick="tsNudgeEditModalTime('ts-ed-in', -30)">−30m</button>
+<button type="button" class="ts-step-btn" style="flex:1;" onclick="tsNudgeEditModalTime('ts-ed-in', 30)">+30m</button>
+</div>
 </div>
 <div>
 <label style="display:block; font-size:11px; font-weight:800; color:var(--brand-red); margin-bottom:4px;">${isEs ? 'Salida *' : 'Clock Out *'}</label>
-<input type="time" id="ts-ed-out" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 8px; font-size:13.5px; font-weight:800;" value="${escapeCashOutHtml(defOut)}" oninput="tsPreviewEditModalHours()">
+<input type="time" id="ts-ed-out" class="notes-box" style="min-height:38px; margin-bottom:4px; padding:7px 8px; font-size:13.5px; font-weight:800;" value="${escapeCashOutHtml(defOut)}" oninput="tsPreviewEditModalHours()">
+<div style="display:flex; gap:4px;">
+<button type="button" class="ts-step-btn" style="flex:1;" onclick="tsNudgeEditModalTime('ts-ed-out', -30)">−30m</button>
+<button type="button" class="ts-step-btn" style="flex:1;" onclick="tsNudgeEditModalTime('ts-ed-out', 30)">+30m</button>
+</div>
 </div>
 <div>
 <label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:4px;">${isEs ? 'Descanso (m)' : 'Break (m)'}</label>
@@ -13368,6 +13376,18 @@ durationMs: 3000
 }
 });
 setTimeout(tsPreviewEditModalHours, 30);
+}
+
+function tsNudgeEditModalTime(inputId, deltaMinutes) {
+const el = document.getElementById(inputId);
+if (!el) return;
+const parts = String(el.value || '09:00').split(':');
+const cur = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+const next = Math.max(0, Math.min(1439, cur + Number(deltaMinutes || 0)));
+const hh = String(Math.floor(next / 60)).padStart(2, '0');
+const mm = String(next % 60).padStart(2, '0');
+el.value = hh + ':' + mm;
+tsPreviewEditModalHours();
 }
 
 function tsPreviewEditModalHours() {
@@ -13515,82 +13535,41 @@ if (el2) el2.innerText = txt;
 function renderChefHomeTimesheetCard() {
 const box = document.getElementById('chef-home-timesheet-card');
 if (!box) return;
-// Hide on Admin Overview (Admin has its own compact strip in admin-overview-panels)
 if (isAdminUser(currentLoggedInUser) && currentAdminWorkspaceMode === 'admin') {
 box.style.display = 'none';
 return;
 }
-// Restrict in-app clock-in/out card to Oscar only (other staff don't clock in/out in this app)
 if (String(currentLoggedInUser || '').trim().toLowerCase() !== 'oscar') {
 box.style.display = 'none';
 return;
 }
 box.style.display = 'block';
-ensureTimesheetLiveClockInterval();
-
 const isEs = currentLang === 'es';
 const staff = currentLoggedInUser || 'Oscar';
-const openShift = tsGetActiveOpenShift(staff);
 const period = tsGetActivePeriodBounds();
 const periodShifts = (timesheetEntries || []).filter(t =>
 t && !t.deleted && String(t.staff || '').toLowerCase() === staff.toLowerCase() &&
 t.dateKey >= period.startKey && t.dateKey <= period.endKey && t.clockOut
 );
 const periodHours = Math.round(periodShifts.reduce((s, t) => s + tsComputeShiftNetHours(t), 0) * 100) / 100;
+const pendingCount = (timesheetEntries || []).filter(t =>
+t && !t.deleted && String(t.staff || '').toLowerCase() === staff.toLowerCase() && t.status === 'pending'
+).length;
 
-if (openShift) {
-const elapsedSecs = tsGetElapsedSecondsForOpenShift(openShift);
-const isStale = elapsedSecs > (14 * 3600);
-const onBreak = Boolean(openShift.breakStartedMs);
-const escId = String(openShift.id).replace(/'/g, "\\'");
-box.innerHTML = `<div class="levels-widget" style="margin-top:0; border-left:4px solid ${isStale ? 'var(--amber-zone)' : (onBreak ? '#38BDF8' : 'var(--green-zone)')}; padding:13px 15px;">
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-<div>
-<div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-<span style="font-size:10.5px; font-weight:900; color:${isStale ? 'var(--amber-zone)' : (onBreak ? '#38BDF8' : 'var(--green-zone)')}; background:${isStale ? 'rgba(245,158,11,0.16)' : (onBreak ? 'rgba(56,189,248,0.16)' : 'rgba(16,185,129,0.16)')}; border:1px solid ${isStale ? 'var(--amber-zone)' : (onBreak ? '#38BDF8' : 'var(--green-zone)')}; padding:2px 8px; border-radius:999px;">
-${isStale ? (isEs ? '⚠ OLVIDASTE FICHAR SALIDA' : '⚠ FORGOT TO CLOCK OUT?') : (onBreak ? (isEs ? '☕ EN DESCANSO' : '☕ ON BREAK') : (isEs ? '● EN TURNO' : '● CLOCKED IN'))}
-</span>
-<span style="font-size:11.5px; color:var(--text-muted);">${isEs ? 'Entrada:' : 'Since'} <strong style="color:var(--text-main);">${tsFormat12h(openShift.clockIn)}</strong> (${tsFormatDatePretty(openShift.dateKey)})</span>
-</div>
-<div id="chef-ts-live-timer" style="font-size:26px; font-weight:900; color:var(--text-main); font-variant-numeric:tabular-nums; margin-top:4px; letter-spacing:0.5px;">${tsFormatDurationHMS(elapsedSecs)}</div>
-</div>
-<div style="display:flex; gap:7px; flex-wrap:wrap;">
-<button type="button" onclick="tsToggleLiveBreak('${escId}')" style="background:var(--bg-layer-2); border:1px solid ${onBreak ? '#38BDF8' : 'var(--card-border)'}; color:${onBreak ? '#38BDF8' : 'var(--text-main)'}; padding:9px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer;">
-${onBreak ? (isEs ? '▶ Reanudar' : '▶ Resume') : (isEs ? '☕ Descanso' : '☕ Break')}
-</button>
-<button type="button" onclick="tsOpenClockOutModal('${escId}')" style="background:var(--brand-red); border:none; color:#FFFFFF; padding:9px 16px; border-radius:10px; font-size:12.5px; font-weight:900; cursor:pointer;">
-${isEs ? '■ Fichar Salida' : '■ Clock Out'}
-</button>
-</div>
-</div>
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-top:8px; border-top:1px solid var(--separator-color); font-size:11.5px; color:var(--text-muted);">
-<span>${isEs ? 'Este periodo:' : 'This Period:'} <strong style="color:var(--text-main);">${periodHours.toFixed(2)} hrs</strong> (${periodShifts.length} ${isEs ? 'turnos' : 'shifts'})</span>
-<div style="display:flex; gap:6px;">
-<button type="button" onclick="tsOpenAddOrEditShiftModal(null, '${escapeCashOutHtml(staff).replace(/'/g, "\\'")}')" class="co-subtle-toggle-btn">＋ ${isEs ? 'Turno Olvidado' : 'Add Missed'}</button>
-<button type="button" onclick="switchView('timesheets')" class="co-subtle-toggle-btn active-chip">${isEs ? 'Mis Horas ➔' : 'My Timesheet ➔'}</button>
-</div>
-</div>
-</div>`;
-} else {
 box.innerHTML = `<div class="levels-widget" style="margin-top:0; border-left:4px solid var(--brand-teal); padding:13px 15px;">
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:9px;">
 <div>
-<div style="font-size:11px; font-weight:800; color:var(--brand-teal); text-transform:uppercase; letter-spacing:0.06em;">⏱ ${isEs ? 'Control de Horas' : 'Shift Time Clock'}</div>
-<div style="font-size:13.5px; font-weight:800; color:var(--text-main); margin-top:2px;">${escapeCashOutHtml(staff)} · <span style="color:var(--text-muted); font-weight:600;">${isEs ? 'Fuera de turno' : 'Not clocked in'}</span></div>
+<div style="font-size:11px; font-weight:800; color:var(--brand-teal); text-transform:uppercase; letter-spacing:0.06em;">⏱ ${isEs ? 'Ajuste de Horas (Orfam)' : 'Hours Adjustment (Orfam)'}</div>
+<div style="font-size:13px; font-weight:700; color:var(--text-main); margin-top:2px;">${escapeCashOutHtml(staff)} · <span style="color:var(--text-muted); font-weight:600;">${isEs ? 'Fichaje en Orfam · Requiere aprobación Admin' : 'Clock in/out in Orfam · Changes require Admin approval'}</span></div>
 </div>
-<button type="button" onclick="tsClockInNow('${escapeCashOutHtml(staff).replace(/'/g, "\\'")}')" style="background:var(--green-zone); border:none; color:#0B1220; padding:10px 18px; border-radius:10px; font-size:13px; font-weight:900; cursor:pointer; box-shadow:0 4px 12px rgba(16,185,129,0.28);">
-${isEs ? '▶ Fichar Entrada' : '▶ Clock In'}
+<button type="button" onclick="switchView('timesheets')" style="background:var(--brand-teal); border:none; color:#0B1220; padding:9px 15px; border-radius:10px; font-size:12.5px; font-weight:900; cursor:pointer;">
+${isEs ? 'Ajustar Horas ➔' : 'Adjust Hours ➔'}
 </button>
 </div>
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-top:8px; border-top:1px solid var(--separator-color); font-size:11.5px; color:var(--text-muted);">
-<span>${isEs ? 'Este periodo:' : 'This Period:'} <strong style="color:var(--text-main);">${periodHours.toFixed(2)} hrs</strong> (${periodShifts.length} ${isEs ? 'turnos' : 'shifts'})</span>
-<div style="display:flex; gap:6px; flex-wrap:wrap;">
-<button type="button" onclick="tsOpenAddOrEditShiftModal(null, '${escapeCashOutHtml(staff).replace(/'/g, "\\'")}')" class="co-subtle-toggle-btn">＋ ${isEs ? 'Agregar Turno Olvidado' : 'Add Missed Shift'}</button>
-<button type="button" onclick="switchView('timesheets')" class="co-subtle-toggle-btn active-chip">${isEs ? 'Ver / Editar Horas ➔' : 'View / Edit Hours ➔'}</button>
-</div>
+<span>${isEs ? 'Este periodo:' : 'This Period:'} <strong style="color:var(--text-main);">${periodHours.toFixed(2)} hrs</strong> (${periodShifts.length} ${isEs ? 'turnos' : 'shifts'}${pendingCount > 0 ? ` · <span style="color:var(--amber-zone); font-weight:800;">${pendingCount} ${isEs ? 'pendiente(s)' : 'pending approval'}</span>` : ''})</span>
 </div>
 </div>`;
-}
 }
 
 function renderAdminHomeTimesheetStrip() {
@@ -14921,6 +14900,8 @@ const actor = currentLoggedInUser || staff;
 
 let savedDaysCount = 0;
 let weekTotalHours = 0;
+const addedDayLabels = [];
+const adjustedDayLabels = [];
 
 _tsWeeklyDraft.days.forEach(d => {
 if (d.isPaid && !isAdm) return; // never alter already-paid days from staff view
@@ -14958,10 +14939,11 @@ existing.breakMinutes = brk;
 existing.netHours = hrs;
 existing.isEdited = true;
 if (existing.status === 'clocked_in') existing.status = 'pending';
-if (!isAdm && existing.status === 'approved') existing.status = 'pending';
+if (!isAdm) existing.status = 'pending';
 existing.updatedAt = now;
 existing.auditLog = existing.auditLog || [];
 existing.auditLog.push({ at: stampLbl, by: actor, detail: `Weekly Adjuster: ${oldDesc} -> ${tsFormat12h(inHHMM)}–${tsFormat12h(outHHMM)} (${brk}m)` });
+if (!isAdm) adjustedDayLabels.push(`${tsFormatDatePretty(d.dateKey)}: ${oldDesc} → ${tsFormat12h(inHHMM)}–${tsFormat12h(outHHMM)}`);
 tsSyncEntryToCloudSheet(existing);
 savedDaysCount++;
 }
@@ -14984,12 +14966,13 @@ isManual: true,
 isEdited: false,
 isStatHoliday: false,
 notes: 'Confirmed via Weekly Adjuster',
-auditLog: [{ at: stampLbl, by: actor, detail: `Confirmed weekly shift ${tsFormat12h(inHHMM)}–${tsFormat12h(outHHMM)} (${hrs.toFixed(2)}h, ${brk}m brk)` }],
+auditLog: [{ at: stampLbl, by: actor, detail: `Added weekly shift ${tsFormat12h(inHHMM)}–${tsFormat12h(outHHMM)} (${hrs.toFixed(2)}h, ${brk}m brk)` }],
 createdAt: now,
 updatedAt: now,
 deleted: false
 };
 timesheetEntries.unshift(rec);
+if (!isAdm) addedDayLabels.push(`${tsFormatDatePretty(d.dateKey)} (${tsFormat12h(inHHMM)}–${tsFormat12h(outHHMM)}, ${hrs.toFixed(2)}h)`);
 tsSyncEntryToCloudSheet(rec);
 savedDaysCount++;
 }
@@ -15004,11 +14987,19 @@ if (typeof recordImmutableManualEntry === 'function') {
 recordImmutableManualEntry('timesheet', 'weekly_timesheet_submitted', `${actor} confirmed week ${monKey}–${sunKey} for ${staff}: ${weekTotalHours.toFixed(2)} hrs (${savedDaysCount} day(s) updated)`, { staff, monKey, sunKey, weekTotalHours, savedDaysCount });
 }
 if (!isAdm && savedDaysCount > 0 && typeof triggerAdminNotificationAlert === 'function') {
+const alertParts = [];
+if (addedDayLabels.length > 0) alertParts.push(`Added day(s): ${addedDayLabels.join('; ')}`);
+if (adjustedDayLabels.length > 0) alertParts.push(`Adjusted time(s): ${adjustedDayLabels.join('; ')}`);
+const detailSummary = alertParts.length > 0
+  ? `${staff} (${tsFormatDatePretty(monKey)}–${tsFormatDatePretty(sunKey)}, ${weekTotalHours.toFixed(2)} hrs) — ${alertParts.join(' | ')}. Approval required.`
+  : `Week of ${tsFormatDatePretty(monKey)} – ${tsFormatDatePretty(sunKey)}: ${weekTotalHours.toFixed(2)} hrs submitted for approval.`;
 triggerAdminNotificationAlert('order', {
-title: `Weekly Timesheet Submitted (${staff})`,
+title: addedDayLabels.length > 0
+  ? `Timesheet Day Added & Needs Approval (${staff})`
+  : `Timesheet Hours Adjusted — Needs Approval (${staff})`,
 staff: staff,
-summary: `Week of ${tsFormatDatePretty(monKey)} – ${tsFormatDatePretty(sunKey)}: ${weekTotalHours.toFixed(2)} hrs confirmed.`,
-notes: ''
+summary: detailSummary,
+notes: detailSummary
 });
 }
 
@@ -15083,18 +15074,18 @@ ${locked ? '' : `<div class="ts-tl-handle ts-tl-handle-r" title="Drag end time" 
 <div class="ts-step-bar">
 <div class="ts-step-grp">
 <span style="font-size:9.5px; font-weight:800; color:var(--green-zone); padding:0 3px;">${isEs ? 'IN' : 'IN'}</span>
-${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'start', -15)">−15m</button>`}
+${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'start', -30)">−30m</button><button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'start', -15)">−15m</button>`}
 <span class="ts-step-time" id="ts-stxt-${escDk}">${sFmt}</span>
-${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'start', 15)">+15m</button>`}
+${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'start', 15)">+15m</button><button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'start', 30)">+30m</button>`}
 </div>
 <div style="display:flex; align-items:center; gap:6px;">
 ${locked ? `<span style="font-size:11px; color:var(--text-muted);">${d.breakMinutes > 0 ? d.breakMinutes + 'm brk' : ''}</span>` : `<button type="button" class="co-subtle-toggle-btn" style="padding:4px 8px; font-size:10.5px;" onclick="tsCycleWeeklyDayBreak('${escDk}')" title="Tap to cycle unpaid break">${isEs ? 'Descanso:' : 'Break:'} ${d.breakMinutes}m</button>`}
 </div>
 <div class="ts-step-grp">
 <span style="font-size:9.5px; font-weight:800; color:var(--brand-red); padding:0 3px;">${isEs ? 'OUT' : 'OUT'}</span>
-${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'end', -15)">−15m</button>`}
+${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'end', -30)">−30m</button><button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'end', -15)">−15m</button>`}
 <span class="ts-step-time" id="ts-etxt-${escDk}">${eFmt}</span>
-${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'end', 15)">+15m</button>`}
+${locked ? '' : `<button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'end', 15)">+15m</button><button type="button" class="ts-step-btn" onclick="tsStepWeeklyDayTime('${escDk}', 'end', 30)">+30m</button>`}
 </div>
 </div>`
 : `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:9px; font-size:12px; color:var(--text-muted);">
@@ -18050,44 +18041,278 @@ setTimeout(bootSombrerosApp, 0);
 // ============================================================================
 // FULL-STORE STOCK COUNT UI CONTROLLER (Admin-Gated + First-Count Jump Friendly)
 // ============================================================================
+const SOMBREROS_SSC_DRAFT_KEY = 'sombreros_ssc_draft_v200';
 let sscDraftItems = [];
 let sscCatalogCache = [];
+window.storeStockCountHistory = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
+let _sscCamStream = null;
+let _sscCamActive = false;
+let _sscCamRaf = null;
+let _sscLastScanCode = '';
+let _sscLastScanAt = 0;
+
+function callAppsScriptApi(actionName, payload, callback) {
+  const done = (res) => { if (typeof callback === 'function') callback(res || { ok: false, error: 'Empty response' }); };
+  const body = Object.assign({}, payload || {});
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      const runner = google.script.run
+        .withSuccessHandler(done)
+        .withFailureHandler(err => done({ ok: false, error: String(err) }));
+      if (actionName === 'getAuphanCatalog') runner.getAuphanCatalogForLinking(Boolean(body.forceRefresh));
+      else if (actionName === 'lookupAuphanBarcode') runner.lookupAuphanProductByBarcode(String(body.code || body.sku || ''));
+      else if (actionName === 'pushStoreStockCount') runner.pushStoreStockCount(Object.assign({}, body, { staff: currentLoggedInUser || 'Staff' }));
+      else if (actionName === 'getStoreStockCountHistory') runner.getStoreStockCountHistoryServer();
+      else done({ ok: false, error: 'Unsupported Apps Script action: ' + actionName });
+    } catch (e) {
+      done({ ok: false, error: String(e) });
+    }
+    return;
+  }
+  const baseUrl = String(cloudWebAppUrl || window.SOMBREROS_WEBAPP_URL || '').trim();
+  if (!baseUrl) {
+    done({ ok: false, error: 'Cloud Web App URL is not configured on this device.' });
+    return;
+  }
+  fetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: actionName }, body))
+  })
+    .then(r => r.json())
+    .then(done)
+    .catch(err => done({ ok: false, error: String(err) }));
+}
 
 function isCurrentUserAdminForStockCount_() {
-  const role = String(window.SOMBREROS_ACTIVE_ROLE || localStorage.getItem('sombreros_active_role') || '').toLowerCase();
-  const user = String(window.SOMBREROS_ACTIVE_USER || localStorage.getItem('sombreros_active_user') || '').toLowerCase();
-  return role === 'admin' || user === 'patricia' || user === 'benedict' || user === 'admin';
+  if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) return true;
+  if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) return true;
+  const user = String(currentLoggedInUser || '').trim().toLowerCase();
+  return user === 'patricia' || user === 'benedict' || user === 'admin';
+}
+
+function isPermanentAdminForStockCount_() {
+  if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) return false;
+  if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) return true;
+  const user = String(currentLoggedInUser || '').trim().toLowerCase();
+  return user === 'patricia' || user === 'benedict';
+}
+
+function saveStoreStockDraftToLocal() {
+  try {
+    const notes = String(document.getElementById('ssc-batch-notes')?.value || '');
+    safeStorageSet(SOMBREROS_SSC_DRAFT_KEY, JSON.stringify({
+      updatedAt: Date.now(),
+      notes: notes,
+      items: sscDraftItems
+    }));
+  } catch (e) {}
+}
+
+function loadStoreStockDraftFromLocal() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_SSC_DRAFT_KEY, '');
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.items) && !sscDraftItems.length) {
+      sscDraftItems = parsed.items;
+    }
+    const notesEl = document.getElementById('ssc-batch-notes');
+    if (notesEl && !notesEl.value && parsed && parsed.notes) {
+      notesEl.value = parsed.notes;
+    }
+  } catch (e) {}
 }
 
 function openStoreStockCountView() {
   if (!isCurrentUserAdminForStockCount_()) {
-    if (typeof showToast === 'function') {
-      showToast('Admin PIN / Admin role required for Full-Store Stock Count.', 'warn');
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: 'Admin / Temp Count PIN Required', message: 'Permanent Admin (Patricia/Benedict) or a 24-Hour Temp Stock Count PIN is required.', variant: 'amber', durationMs: 3200 });
     } else {
-      alert('Admin PIN / Admin role required for Full-Store Stock Count.');
+      alert('Admin or 24-Hour Temp Stock Count PIN required for Full-Store Stock Count.');
     }
     if (typeof openPinLoginOverlay === 'function') openPinLoginOverlay();
     return;
   }
+  loadStoreStockDraftFromLocal();
   if (typeof switchView === 'function') switchView('store-stock-count');
   refreshStoreStockCountUi();
+  if (!sscCatalogCache.length) {
+    loadStoreStockCatalogNow(false);
+  }
+  refreshStoreStockCountHistoryFromCloud();
 }
 
 function refreshStoreStockCountUi() {
+  loadStoreStockDraftFromLocal();
+  const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
+  const isPermAdm = isPermanentAdminForStockCount_();
   const cfg = (typeof auphanConfig === 'object' && auphanConfig) ? auphanConfig : {};
   const enabled = Boolean(cfg.allowStockCountWrite);
   const toggleEl = document.getElementById('ssc-allow-write-toggle');
+  const dryEl = document.getElementById('ssc-dry-run-toggle');
   const badgeEl = document.getElementById('ssc-write-badge');
-  if (toggleEl) toggleEl.checked = enabled;
-  if (badgeEl) {
-    badgeEl.textContent = enabled ? 'Write Lock: ON (Count Window)' : 'Write Lock: OFF (Safe)';
-    badgeEl.style.color = enabled ? 'var(--green-zone)' : 'var(--amber-zone)';
+  const admCtrl = document.getElementById('ssc-admin-controls');
+  const rolePill = document.getElementById('ssc-role-pill');
+
+  if (admCtrl) admCtrl.style.display = isTemp ? 'none' : 'flex';
+  if (rolePill) {
+    rolePill.textContent = isTemp ? 'Temp Stock Counter (24h Scoped)' : (isPermAdm ? 'Admin (Direct Access)' : 'Staff');
   }
+  if (toggleEl) toggleEl.checked = enabled;
+  if (dryEl && isTemp) dryEl.checked = false;
+  if (badgeEl) {
+    if (isTemp) {
+      badgeEl.textContent = 'Count Window: ACTIVE (24h PIN)';
+      badgeEl.style.color = 'var(--green-zone)';
+    } else {
+      badgeEl.textContent = enabled ? 'Write Lock: ON (Live Save Ready)' : 'Write Lock: OFF (Dry Run Ready)';
+      badgeEl.style.color = enabled ? 'var(--green-zone)' : 'var(--amber-zone)';
+    }
+  }
+  if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
+  updateStoreStockCatalogPill();
   renderStoreStockCountTable();
+  renderStoreStockCountHistory();
+}
+
+function updateStoreStockCatalogPill() {
+  const pill = document.getElementById('ssc-catalog-count-pill');
+  if (!pill) return;
+  const pool = getStoreStockMergedCatalogPool();
+  if (pool.length > 0) {
+    pill.textContent = '✓ ' + pool.length + ' store products ready';
+    pill.style.color = 'var(--green-zone)';
+  } else {
+    pill.textContent = 'Tap "Load Store Products" to search Auphan catalog';
+    pill.style.color = 'var(--text-muted)';
+  }
+}
+
+function getStoreStockMergedCatalogPool() {
+  if (Array.isArray(sscCatalogCache) && sscCatalogCache.length > 0) return sscCatalogCache;
+  if (typeof auphanCatalogCache !== 'undefined' && Array.isArray(auphanCatalogCache) && auphanCatalogCache.length > 0) {
+    return auphanCatalogCache;
+  }
+  return [];
+}
+
+function populateStoreStockCategoryDropdown(items) {
+  const sel = document.getElementById('ssc-catalog-cat-filter');
+  if (!sel) return;
+  const prev = sel.value || 'ALL';
+  const cats = new Set();
+  (items || []).forEach(it => {
+    const c = String(it.parentCategory || it.category || it.menuPath || '').trim();
+    if (c) cats.add(c);
+  });
+  const sorted = Array.from(cats).sort((a, b) => a.localeCompare(b));
+  sel.innerHTML = '<option value="ALL">All Categories (' + (items || []).length + ')</option>' +
+    sorted.map(c => '<option value="' + escapeCashOutHtml(c) + '">' + escapeCashOutHtml(c) + '</option>').join('');
+  if (prev && sorted.includes(prev)) sel.value = prev;
+}
+
+function loadStoreStockCatalogNow(forceRefresh) {
+  const banner = document.getElementById('ssc-status-banner');
+  if (!forceRefresh && typeof auphanCatalogCache !== 'undefined' && Array.isArray(auphanCatalogCache) && auphanCatalogCache.length > 0 && !sscCatalogCache.length) {
+    sscCatalogCache = auphanCatalogCache.slice();
+    populateStoreStockCategoryDropdown(sscCatalogCache);
+    updateStoreStockCatalogPill();
+    renderStoreStockCatalogSearchResults();
+    if (banner) banner.textContent = 'Loaded ' + sscCatalogCache.length + ' store products from cache.';
+    return;
+  }
+  if (banner) banner.textContent = forceRefresh ? 'Refreshing live Auphan store stock...' : 'Loading Auphan store product catalog...';
+  callAppsScriptApi('getAuphanCatalog', { forceRefresh: Boolean(forceRefresh) }, function(res) {
+    if (res && res.ok && Array.isArray(res.items)) {
+      sscCatalogCache = res.items;
+      if (typeof auphanCatalogCache !== 'undefined') auphanCatalogCache = res.items;
+      populateStoreStockCategoryDropdown(sscCatalogCache);
+      updateStoreStockCatalogPill();
+      renderStoreStockCatalogSearchResults();
+      if (banner) banner.textContent = '✓ Loaded ' + sscCatalogCache.length + ' store products from Auphan POS.';
+    } else {
+      if (banner) banner.textContent = (res && res.error) || 'Could not load Auphan catalog — manual SKU/barcode entry still works.';
+    }
+  });
+}
+
+function renderStoreStockCatalogSearchResults() {
+  const qEl = document.getElementById('ssc-catalog-search');
+  const catEl = document.getElementById('ssc-catalog-cat-filter');
+  const box = document.getElementById('ssc-catalog-results');
+  if (!box) return;
+  const q = String((qEl && qEl.value) || '').trim().toLowerCase();
+  const cat = String((catEl && catEl.value) || 'ALL');
+  const pool = getStoreStockMergedCatalogPool();
+  if (!pool.length || (!q && cat === 'ALL')) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const matches = pool.filter(it => {
+    if (!it) return false;
+    if (cat !== 'ALL') {
+      const c = String(it.parentCategory || it.category || it.menuPath || '').trim();
+      if (c !== cat) return false;
+    }
+    if (!q) return true;
+    const hay = [it.product, it.sku, it.barcode, it.allCodes, it.category, it.parentCategory].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }).slice(0, 30);
+
+  box.style.display = 'flex';
+  if (!matches.length) {
+    box.innerHTML = '<div style="font-size:11.5px; color:var(--text-muted); padding:6px;">No matching store products found for "' + escapeCashOutHtml(q) + '". You can still type it manually below.</div>';
+    return;
+  }
+  box.innerHTML = matches.map((it, idx) => {
+    const code = it.barcode || it.sku || '';
+    const stockTxt = (it.stock !== undefined && it.stock !== null && it.stock !== '') ? ('POS: ' + it.stock) : 'POS: —';
+    const catTxt = it.parentCategory || it.category || '';
+    return `<button type="button" onclick="selectStoreStockCatalogItem(${pool.indexOf(it)})" style="text-align:left; width:100%; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:8px; padding:7px 10px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text-main);">
+      <div style="min-width:0;">
+        <div style="font-size:12.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeCashOutHtml(it.product || code)}</div>
+        <div style="font-size:10.5px; color:var(--text-muted);">${escapeCashOutHtml(code || 'No SKU')}${catTxt ? ' · ' + escapeCashOutHtml(catTxt) : ''}</div>
+      </div>
+      <span style="font-size:11px; font-weight:800; color:var(--brand-teal); white-space:nowrap;">${escapeCashOutHtml(stockTxt)}</span>
+    </button>`;
+  }).join('');
+}
+
+function selectStoreStockCatalogItem(poolIdx) {
+  const pool = getStoreStockMergedCatalogPool();
+  const it = pool[poolIdx];
+  if (!it) return;
+  applyMatchedItemToStoreStockForm(it, 'Selected from catalog');
+  const box = document.getElementById('ssc-catalog-results');
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+}
+
+function applyMatchedItemToStoreStockForm(it, sourceNote) {
+  if (!it) return;
+  const skuEl = document.getElementById('ssc-sku-input');
+  const prodEl = document.getElementById('ssc-prod-input');
+  const prevEl = document.getElementById('ssc-prev-input');
+  const pidEl = document.getElementById('ssc-prodid-input');
+  const catEl = document.getElementById('ssc-cat-input');
+  const qtyEl = document.getElementById('ssc-qty-input');
+  const banner = document.getElementById('ssc-status-banner');
+
+  const code = it.barcode || it.sku || '';
+  if (skuEl && code) skuEl.value = code;
+  if (prodEl && it.product) prodEl.value = it.product;
+  if (prevEl && it.stock !== undefined && it.stock !== null && it.stock !== '') prevEl.value = it.stock;
+  if (pidEl) pidEl.value = it.productId || it.id || '';
+  if (catEl) catEl.value = it.parentCategory || it.category || '';
+  if (banner) {
+    banner.textContent = '✓ ' + (sourceNote || 'Matched') + ': "' + (it.product || code) + '" (POS stock: ' + (it.stock !== undefined ? it.stock : '—') + ') — enter Counted Qty.';
+  }
+  if (qtyEl) { qtyEl.focus(); qtyEl.select(); }
 }
 
 function toggleStoreStockWriteFlag(checked) {
-  if (!isCurrentUserAdminForStockCount_()) {
+  if (!isPermanentAdminForStockCount_()) {
     refreshStoreStockCountUi();
     return;
   }
@@ -18098,176 +18323,410 @@ function toggleStoreStockWriteFlag(checked) {
   const banner = document.getElementById('ssc-status-banner');
   if (banner) {
     banner.textContent = checked
-      ? 'Stock Count push enabled for this count window. Remember to toggle OFF when finished.'
-      : 'Stock Count push locked (OFF). Dry Run preview still works anytime.';
+      ? '✓ Live Stock Count save enabled for this count window. Toggle OFF when finished.'
+      : 'Stock Count save locked (OFF). Dry Run preview still works anytime.';
   }
 }
 
-function lookupStoreStockItemBySku() {
+function matchCatalogCodeLocally(list, rawCode, rawName) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const qCode = String(rawCode || '').trim().toLowerCase();
+  const qDigits = qCode.replace(/[^0-9]/g, '').replace(/^0+/, '');
+  const qName = String(rawName || '').trim().toLowerCase();
+  if (qCode) {
+    const exact = list.find(it => {
+      if (!it) return false;
+      const fields = [it.sku, it.barcode, it.allCodes].filter(Boolean).join(',').toLowerCase();
+      if (String(it.sku || '').trim().toLowerCase() === qCode) return true;
+      if (String(it.barcode || '').trim().toLowerCase() === qCode) return true;
+      if (qDigits && fields.replace(/[^0-9,]/g, '').split(',').some(tok => tok.replace(/^0+/, '') === qDigits)) return true;
+      return false;
+    });
+    if (exact) return exact;
+  }
+  if (qName) {
+    const mName = list.find(it => it && String(it.product || '').trim().toLowerCase().indexOf(qName) !== -1);
+    if (mName) return mName;
+  }
+  return null;
+}
+
+function lookupStoreStockItemBySku(overrideCode) {
   const skuEl = document.getElementById('ssc-sku-input');
   const prodEl = document.getElementById('ssc-prod-input');
-  const prevEl = document.getElementById('ssc-prev-input');
   const banner = document.getElementById('ssc-status-banner');
-  const querySku = String((skuEl && skuEl.value) || '').trim().toLowerCase();
-  const queryName = String((prodEl && prodEl.value) || '').trim().toLowerCase();
+  if (overrideCode && skuEl) skuEl.value = String(overrideCode).trim();
+  const querySku = String((skuEl && skuEl.value) || '').trim();
+  const queryName = String((prodEl && prodEl.value) || '').trim();
 
-  const tryMatch = (list) => {
-    if (!Array.isArray(list) || !list.length) return null;
-    if (querySku) {
-      const mSku = list.find(it => String(it.sku || '').trim().toLowerCase() === querySku);
-      if (mSku) return mSku;
-    }
-    if (queryName) {
-      const mName = list.find(it => String(it.product || '').trim().toLowerCase().indexOf(queryName) !== -1);
-      if (mName) return mName;
-    }
-    return null;
-  };
-
-  const localMatch = tryMatch(sscCatalogCache);
-  if (localMatch) {
-    if (skuEl && localMatch.sku) skuEl.value = localMatch.sku;
-    if (prodEl && localMatch.product) prodEl.value = localMatch.product;
-    if (prevEl && localMatch.stock !== undefined && localMatch.stock !== null) prevEl.value = localMatch.stock;
-    if (banner) banner.textContent = 'Matched "' + localMatch.product + '" (POS stock: ' + localMatch.stock + ').';
+  if (!querySku && !queryName) {
+    loadStoreStockCatalogNow(false);
     return;
   }
 
-  if (typeof callAppsScriptApi === 'function') {
-    if (banner) banner.textContent = 'Fetching Auphan catalog...';
-    callAppsScriptApi('getAuphanCatalog', {}, function(res) {
-      if (res && res.ok && Array.isArray(res.items)) {
-        sscCatalogCache = res.items;
-        const found = tryMatch(sscCatalogCache);
-        if (found) {
-          if (skuEl && found.sku) skuEl.value = found.sku;
-          if (prodEl && found.product) prodEl.value = found.product;
-          if (prevEl && found.stock !== undefined && found.stock !== null) prevEl.value = found.stock;
-          if (banner) banner.textContent = 'Matched "' + found.product + '" (POS stock: ' + found.stock + ').';
-        } else if (banner) {
-          banner.textContent = 'Catalog loaded (' + sscCatalogCache.length + ' items) — enter product name & counted qty manually if new.';
+  const pool = getStoreStockMergedCatalogPool();
+  const localMatch = matchCatalogCodeLocally(pool, querySku, queryName);
+  if (localMatch) {
+    applyMatchedItemToStoreStockForm(localMatch, 'Matched');
+    return;
+  }
+
+  if (querySku) {
+    if (banner) banner.textContent = 'Looking up barcode "' + querySku + '" on Auphan POS...';
+    callAppsScriptApi('lookupAuphanBarcode', { code: querySku }, function(res) {
+      if (res && res.ok && res.item) {
+        if (!sscCatalogCache.some(c => c && String(c.productId || '') === String(res.item.productId || '') && c.product === res.item.product)) {
+          sscCatalogCache.push(res.item);
+          updateStoreStockCatalogPill();
         }
-      } else if (banner) {
-        banner.textContent = (res && res.error) || 'Could not load Auphan catalog; manual entry still works.';
+        applyMatchedItemToStoreStockForm(res.item, 'POS Barcode Match');
+      } else {
+        if (banner) banner.textContent = 'No Auphan POS match for "' + querySku + '" — type Product Name & Counted Qty to still include it in this count.';
+        if (prodEl) prodEl.focus();
       }
     });
+  } else {
+    loadStoreStockCatalogNow(false);
   }
+}
+
+async function toggleStoreStockCameraScanner() {
+  if (_sscCamActive) {
+    stopStoreStockCameraScanner();
+    return;
+  }
+  const wrap = document.getElementById('ssc-camera-wrap');
+  const video = document.getElementById('ssc-cam-video');
+  const statusEl = document.getElementById('ssc-cam-status');
+  const btn = document.getElementById('ssc-cam-toggle-btn');
+  if (!wrap || !video) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (statusEl) statusEl.textContent = 'Camera unavailable in this browser — use a handheld barcode scanner or type the barcode.';
+    wrap.style.display = 'block';
+    return;
+  }
+
+  wrap.style.display = 'block';
+  if (statusEl) statusEl.textContent = '📷 Starting HD barcode scanner…';
+  if (btn) btn.textContent = '⏹ Stop Camera Scanner';
+
+  try {
+    let detector = null;
+    if (typeof getInlineBarcodeDetectorV193 === 'function') {
+      const detWrap = await getInlineBarcodeDetectorV193();
+      if (detWrap && detWrap.detector) detector = detWrap.detector;
+    } else if (typeof BarcodeDetector !== 'undefined') {
+      detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] });
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    _sscCamStream = stream;
+    _sscCamActive = true;
+    video.srcObject = stream;
+    await video.play();
+    if (statusEl) statusEl.textContent = detector ? '📷 Point at any store product barcode…' : '📷 Camera open (auto-detect unavailable on this browser — type or use gun).';
+
+    if (detector) {
+      const scanLoop = async () => {
+        if (!_sscCamActive || !video || video.readyState < 2) {
+          if (_sscCamActive) _sscCamRaf = requestAnimationFrame(scanLoop);
+          return;
+        }
+        try {
+          const codes = await detector.detect(video);
+          if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+            const raw = String(codes[0].rawValue).trim();
+            const now = Date.now();
+            if (raw && (raw !== _sscLastScanCode || now - _sscLastScanAt > 2200)) {
+              _sscLastScanCode = raw;
+              _sscLastScanAt = now;
+              if (statusEl) statusEl.textContent = '✓ Scanned: ' + raw;
+              lookupStoreStockItemBySku(raw);
+            }
+          }
+        } catch (detErr) {}
+        if (_sscCamActive) {
+          _sscCamRaf = setTimeout(() => requestAnimationFrame(scanLoop), 180);
+        }
+      };
+      requestAnimationFrame(scanLoop);
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'Camera permission denied or unavailable: ' + String(err.message || err);
+    _sscCamActive = false;
+    if (btn) btn.textContent = '📷 Scan Barcode (Camera)';
+  }
+}
+
+function stopStoreStockCameraScanner() {
+  _sscCamActive = false;
+  if (_sscCamRaf) {
+    try { cancelAnimationFrame(_sscCamRaf); clearTimeout(_sscCamRaf); } catch (e) {}
+    _sscCamRaf = null;
+  }
+  if (_sscCamStream) {
+    try { _sscCamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    _sscCamStream = null;
+  }
+  const video = document.getElementById('ssc-cam-video');
+  if (video) video.srcObject = null;
+  const wrap = document.getElementById('ssc-camera-wrap');
+  if (wrap) wrap.style.display = 'none';
+  const btn = document.getElementById('ssc-cam-toggle-btn');
+  if (btn) btn.textContent = '📷 Scan Barcode (Camera)';
 }
 
 function addStoreStockCountRow() {
   const skuEl = document.getElementById('ssc-sku-input');
   const prodEl = document.getElementById('ssc-prod-input');
   const prevEl = document.getElementById('ssc-prev-input');
+  const pidEl = document.getElementById('ssc-prodid-input');
+  const catEl = document.getElementById('ssc-cat-input');
   const qtyEl = document.getElementById('ssc-qty-input');
   const banner = document.getElementById('ssc-status-banner');
 
   const sku = String((skuEl && skuEl.value) || '').trim();
   const product = String((prodEl && prodEl.value) || '').trim();
+  const productId = String((pidEl && pidEl.value) || '').trim();
+  const category = String((catEl && catEl.value) || '').trim();
   const prevRaw = prevEl ? prevEl.value : '';
   const qtyRaw = qtyEl ? qtyEl.value : '';
   const countedQty = Number(qtyRaw);
 
   if (!product && !sku) {
-    if (banner) banner.textContent = 'Enter a SKU or Product Name first.';
+    if (banner) banner.textContent = 'Enter a Barcode/SKU or Product Name first.';
     return;
   }
   if (qtyRaw === '' || !isFinite(countedQty) || countedQty < 0) {
     if (banner) banner.textContent = 'Enter a valid Counted Qty (0 or higher).';
+    if (qtyEl) qtyEl.focus();
     return;
   }
 
   const previousStock = (prevRaw !== '' && isFinite(Number(prevRaw))) ? Number(prevRaw) : null;
-  sscDraftItems.push({
-    sku: sku,
-    product: product || ('SKU ' + sku),
-    previousStock: previousStock,
-    countedQty: countedQty
-  });
+  const matchIdx = sscDraftItems.findIndex(it =>
+    (productId && it.productId && String(it.productId) === productId) ||
+    (sku && it.sku && String(it.sku).toLowerCase() === sku.toLowerCase()) ||
+    (!sku && product && String(it.product || '').toLowerCase() === product.toLowerCase())
+  );
+
+  if (matchIdx >= 0) {
+    sscDraftItems[matchIdx].countedQty = Math.round((Number(sscDraftItems[matchIdx].countedQty || 0) + countedQty) * 100) / 100;
+    if (previousStock !== null && sscDraftItems[matchIdx].previousStock === null) {
+      sscDraftItems[matchIdx].previousStock = previousStock;
+    }
+    if (banner) banner.textContent = '✓ Added +' + countedQty + ' to existing "' + sscDraftItems[matchIdx].product + '" (new total: ' + sscDraftItems[matchIdx].countedQty + ').';
+  } else {
+    sscDraftItems.unshift({
+      productId: productId,
+      sku: sku,
+      product: product || ('SKU ' + sku),
+      category: category,
+      previousStock: previousStock,
+      countedQty: countedQty
+    });
+    if (banner) banner.textContent = '✓ Added "' + (product || sku) + '" (' + countedQty + ') — ' + sscDraftItems.length + ' product(s) in batch.';
+  }
 
   if (skuEl) skuEl.value = '';
   if (prodEl) prodEl.value = '';
   if (prevEl) prevEl.value = '';
+  if (pidEl) pidEl.value = '';
+  if (catEl) catEl.value = '';
   if (qtyEl) qtyEl.value = '';
   if (skuEl) skuEl.focus();
-  if (banner) banner.textContent = 'Added to batch (' + sscDraftItems.length + ' item(s)).';
+  saveStoreStockDraftToLocal();
+  renderStoreStockCountTable();
+}
+
+function updateStoreStockRowQty(idx, nextVal) {
+  const q = Number(nextVal);
+  if (!sscDraftItems[idx] || !isFinite(q) || q < 0) return;
+  sscDraftItems[idx].countedQty = Math.round(q * 100) / 100;
+  saveStoreStockDraftToLocal();
   renderStoreStockCountTable();
 }
 
 function removeStoreStockCountRow(idx) {
   sscDraftItems.splice(idx, 1);
+  saveStoreStockDraftToLocal();
   renderStoreStockCountTable();
 }
 
 function clearStoreStockCountDraft() {
+  if (sscDraftItems.length > 0 && !confirm('Clear all ' + sscDraftItems.length + ' counted item(s) from the current draft batch?')) return;
   sscDraftItems = [];
+  const notesEl = document.getElementById('ssc-batch-notes');
+  if (notesEl) notesEl.value = '';
   const warnBox = document.getElementById('ssc-warnings-box');
   if (warnBox) { warnBox.style.display = 'none'; warnBox.innerHTML = ''; }
+  saveStoreStockDraftToLocal();
   renderStoreStockCountTable();
 }
 
 function renderStoreStockCountTable() {
   const tbody = document.getElementById('ssc-items-tbody');
+  const summaryEl = document.getElementById('ssc-summary-strip');
+  if (summaryEl) {
+    const totalItems = sscDraftItems.length;
+    const totalUnits = Math.round(sscDraftItems.reduce((s, it) => s + (Number(it.countedQty) || 0), 0) * 100) / 100;
+    const varianceItems = sscDraftItems.filter(it => it.previousStock !== null && it.previousStock !== undefined && Number(it.countedQty) !== Number(it.previousStock)).length;
+    summaryEl.innerHTML = totalItems > 0
+      ? `<span><strong>${totalItems}</strong> product(s)</span> · <span><strong>${totalUnits}</strong> total units</span> · <span style="color:${varianceItems > 0 ? 'var(--amber-zone)' : 'var(--green-zone)'};"><strong>${varianceItems}</strong> POS variance(s)</span>`
+      : '';
+  }
   if (!tbody) return;
   if (!sscDraftItems.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="padding:10px; color:var(--text-muted); text-align:center;">No items in current count batch yet.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="padding:10px; color:var(--text-muted); text-align:center;">No items in current count batch yet. Scan a barcode or search a store product above.</td></tr>';
     return;
   }
   tbody.innerHTML = sscDraftItems.map((it, idx) => {
     const prevTxt = (it.previousStock !== null && it.previousStock !== undefined) ? String(it.previousStock) : '—';
-    const deltaTxt = (it.previousStock !== null && it.previousStock !== undefined)
-      ? ((it.countedQty - it.previousStock >= 0 ? '+' : '') + Math.round((it.countedQty - it.previousStock) * 100) / 100)
-      : '—';
+    const delta = (it.previousStock !== null && it.previousStock !== undefined)
+      ? Math.round((it.countedQty - it.previousStock) * 100) / 100
+      : null;
+    const deltaTxt = delta === null ? '—' : ((delta >= 0 ? '+' : '') + delta);
+    const deltaColor = delta === null ? 'var(--text-muted)' : (delta === 0 ? 'var(--green-zone)' : (delta < 0 ? 'var(--red-zone)' : 'var(--amber-zone)'));
     return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06);">' +
-      '<td style="padding:6px 8px;">' + (it.sku || '—') + '</td>' +
-      '<td style="padding:6px 8px; font-weight:700;">' + (it.product || '') + '</td>' +
-      '<td style="padding:6px 8px;">' + prevTxt + '</td>' +
-      '<td style="padding:6px 8px; font-weight:800; color:var(--brand-teal);">' + it.countedQty + '</td>' +
-      '<td style="padding:6px 8px;">' + deltaTxt + '</td>' +
+      '<td style="padding:6px 8px; font-family:monospace; font-size:11px;">' + escapeCashOutHtml(it.sku || '—') + '</td>' +
+      '<td style="padding:6px 8px; font-weight:700;">' + escapeCashOutHtml(it.product || '') + (it.category ? '<div style="font-size:10px; color:var(--text-muted); font-weight:500;">' + escapeCashOutHtml(it.category) + '</div>' : '') + '</td>' +
+      '<td style="padding:6px 8px;">' + escapeCashOutHtml(prevTxt) + '</td>' +
+      '<td style="padding:6px 8px;"><input type="number" step="any" min="0" value="' + it.countedQty + '" onchange="updateStoreStockRowQty(' + idx + ', this.value)" style="width:68px; padding:3px 6px; border-radius:6px; background:var(--bg-dark); border:1px solid var(--brand-teal); color:var(--brand-teal); font-weight:800; font-size:12px;"></td>' +
+      '<td style="padding:6px 8px; font-weight:800; color:' + deltaColor + ';">' + escapeCashOutHtml(deltaTxt) + '</td>' +
       '<td style="padding:6px 8px;"><button type="button" onclick="removeStoreStockCountRow(' + idx + ')" style="background:none;border:none;color:var(--red-zone);font-weight:800;cursor:pointer;">✕</button></td>' +
       '</tr>';
   }).join('');
 }
 
+function exportStoreStockItemsToCsv(itemsList, fileLabel) {
+  const list = Array.isArray(itemsList) ? itemsList : [];
+  if (!list.length) { showInfo('No counted products to export.'); return; }
+  const escCsv = (v) => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['Product ID', 'SKU / Barcode', 'Product Name', 'Category', 'POS Stock', 'Counted Qty', 'Variance']];
+  list.forEach(it => {
+    const delta = (it.previousStock !== null && it.previousStock !== undefined) ? Math.round((Number(it.countedQty) - Number(it.previousStock)) * 100) / 100 : '';
+    rows.push([it.productId || '', it.sku || '', it.product || '', it.category || '', it.previousStock !== null && it.previousStock !== undefined ? it.previousStock : '', it.countedQty, delta]);
+  });
+  const csv = rows.map(r => r.map(escCsv).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (fileLabel || ('Sombreros_Store_Stock_Count_' + getLocalDateKey())) + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function exportStoreStockDraftCsv() {
+  exportStoreStockItemsToCsv(sscDraftItems, 'Sombreros_Store_Stock_Draft_' + getLocalDateKey());
+}
+
+function exportSubmittedStockBatchCsv(batchIdx) {
+  const b = (window.storeStockCountHistory || [])[batchIdx];
+  if (!b || !Array.isArray(b.items)) return;
+  exportStoreStockItemsToCsv(b.items, 'Sombreros_StockCount_' + (b.dateKey || getLocalDateKey()) + '_' + (b.id || batchIdx));
+}
+
+function renderStoreStockCountHistory() {
+  const box = document.getElementById('ssc-history-list');
+  if (!box) return;
+  const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
+  if (!list.length) {
+    box.innerHTML = '<div style="color:var(--text-muted); font-size:12px;">No submitted store product counts yet.</div>';
+    return;
+  }
+  box.innerHTML = list.slice(0, 20).map((b, idx) => {
+    const items = Array.isArray(b.items) ? b.items : [];
+    const totalUnits = Math.round(items.reduce((s, it) => s + (Number(it.countedQty) || 0), 0) * 100) / 100;
+    return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <div>
+          <strong style="color:var(--text-main); font-size:12.5px;">${escapeCashOutHtml(b.dateKey || '')} ${escapeCashOutHtml(b.time || '')}</strong>
+          <span style="font-size:11px; color:var(--brand-teal); font-weight:700; margin-left:6px;">by ${escapeCashOutHtml(b.staff || 'Staff')}</span>
+          <span style="font-size:11px; color:var(--text-muted); margin-left:6px;">· ${items.length} SKU(s) · ${totalUnits} units</span>
+        </div>
+        <button type="button" class="co-subtle-toggle-btn" onclick="exportSubmittedStockBatchCsv(${idx})">⬇ CSV</button>
+      </div>
+      ${b.notes ? `<div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">📝 ${escapeCashOutHtml(b.notes)}</div>` : ''}
+      <details style="margin-top:6px;">
+        <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)</summary>
+        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:180px; overflow-y:auto;">
+          ${items.map(it => `<div style="display:flex; justify-content:space-between; gap:8px; font-size:11.5px; padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+            <span>${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span></span>
+            <strong style="color:var(--brand-teal);">${it.countedQty}${it.previousStock !== null && it.previousStock !== undefined ? ' <span style="color:var(--text-muted); font-weight:500;">(POS ' + it.previousStock + ')</span>' : ''}</strong>
+          </div>`).join('')}
+        </div>
+      </details>
+    </div>`;
+  }).join('');
+}
+
+function refreshStoreStockCountHistoryFromCloud() {
+  callAppsScriptApi('getStoreStockCountHistory', {}, function(res) {
+    if (res && res.ok && Array.isArray(res.history)) {
+      window.storeStockCountHistory = res.history;
+      renderStoreStockCountHistory();
+    }
+  });
+}
+
 function submitStoreStockCountBatch() {
   const banner = document.getElementById('ssc-status-banner');
   const warnBox = document.getElementById('ssc-warnings-box');
-  const dryRun = Boolean(document.getElementById('ssc-dry-run-toggle') && document.getElementById('ssc-dry-run-toggle').checked);
+  const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
+  const dryRun = isTemp ? false : Boolean(document.getElementById('ssc-dry-run-toggle') && document.getElementById('ssc-dry-run-toggle').checked);
   const confirmOutliers = Boolean(document.getElementById('ssc-confirm-outliers') && document.getElementById('ssc-confirm-outliers').checked);
   const maxSingleQty = Number((document.getElementById('ssc-max-single') && document.getElementById('ssc-max-single').value) || 250);
   const maxJumpFactor = Number((document.getElementById('ssc-max-jump') && document.getElementById('ssc-max-jump').value) || 10);
+  const notes = String(document.getElementById('ssc-batch-notes')?.value || '').trim();
 
   if (!sscDraftItems.length) {
-    if (banner) banner.textContent = 'Add at least one counted item first.';
-    return;
-  }
-  if (typeof callAppsScriptApi !== 'function') {
-    if (banner) banner.textContent = 'API helper not available in this context.';
+    if (banner) banner.textContent = 'Add at least one counted product first.';
     return;
   }
 
-  if (banner) banner.textContent = dryRun ? 'Running dry-run validation...' : 'Pushing store stock count...';
+  if (banner) banner.textContent = dryRun ? 'Running dry-run validation...' : 'Saving store product count to Google Sheet (Store_Stock_Counts)...';
   callAppsScriptApi('pushStoreStockCount', {
     items: sscDraftItems,
     dryRun: dryRun,
     confirmOutliers: confirmOutliers,
     maxSingleQty: maxSingleQty,
-    maxJumpFactor: maxJumpFactor
+    maxJumpFactor: maxJumpFactor,
+    notes: notes
   }, function(res) {
     if (!res || !res.ok) {
       if (warnBox && res && Array.isArray(res.warnings) && res.warnings.length) {
         warnBox.style.display = 'block';
         warnBox.innerHTML = '<strong>Sanity Check Warnings:</strong><ul style="margin:6px 0 0 18px;">' +
-          res.warnings.map(w => '<li>' + w + '</li>').join('') + '</ul>';
+          res.warnings.map(w => '<li>' + escapeCashOutHtml(w) + '</li>').join('') + '</ul>';
       }
       if (banner) banner.textContent = (res && res.error) || 'Validation stopped.';
       return;
     }
     if (warnBox) { warnBox.style.display = 'none'; warnBox.innerHTML = ''; }
-    if (banner) {
-      banner.textContent = res.dryRun
-        ? ('Dry-run passed (' + res.validatedCount + ' item(s)). Nothing saved.')
-        : ('Saved batch ' + res.batchId + ' (' + res.validatedCount + ' item(s)).');
+    if (res.dryRun) {
+      if (banner) banner.textContent = '✓ Dry-run passed (' + res.validatedCount + ' product(s) validated). Uncheck Dry Run and enable Live Save to commit.';
+      return;
     }
+    if (banner) {
+      banner.textContent = '✓ Saved batch ' + res.batchId + ' (' + res.validatedCount + ' product(s)) to Store_Stock_Counts sheet & history!';
+    }
+    if (res.record) {
+      window.storeStockCountHistory = [res.record].concat(window.storeStockCountHistory || []).slice(0, 120);
+      renderStoreStockCountHistory();
+    }
+    sscDraftItems = [];
+    const notesEl = document.getElementById('ssc-batch-notes');
+    if (notesEl) notesEl.value = '';
+    const confEl = document.getElementById('ssc-confirm-outliers');
+    if (confEl) confEl.checked = false;
+    saveStoreStockDraftToLocal();
+    renderStoreStockCountTable();
   });
 }
 
@@ -18790,7 +19249,8 @@ function handleAuphanAttendanceCsvImport(evt) {
   if (typeof getUserRoleType === 'function' && !getUserRoleType._v191Patched) {
     const _origGetUserRoleType = getUserRoleType;
     getUserRoleType = function(name) {
-      if (String(name || '').indexOf('Temp Admin') === 0) return 'admin';
+      const s = String(name || '');
+      if (s.indexOf('Temp Admin') === 0 || s.indexOf('Temp Stock') === 0) return 'temp_stock_count';
       return _origGetUserRoleType.apply(this, arguments);
     };
     getUserRoleType._v191Patched = true;

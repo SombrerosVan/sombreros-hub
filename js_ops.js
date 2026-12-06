@@ -2500,7 +2500,8 @@ employees,
 employeeColors,
 employeePins,
 employeeRoles,
-distributorConfig
+distributorConfig,
+storeStockCountHistory: (typeof storeStockCountHistory !== 'undefined' && Array.isArray(storeStockCountHistory)) ? storeStockCountHistory : []
 };
 }
 function applyStatePayloadToMemory(data) {
@@ -2981,6 +2982,10 @@ cookingInProgress[pid] = incCk;
 }
 });
 if (typeof pruneExpiredCookingInProgress === 'function') pruneExpiredCookingInProgress();
+}
+if (Array.isArray(data.storeStockCountHistory)) {
+window.storeStockCountHistory = data.storeStockCountHistory;
+if (typeof renderStoreStockCountHistory === 'function') renderStoreStockCountHistory();
 }
 if (typeof reconcileActiveOrderTrackersFromSessions === 'function') {
 reconcileActiveOrderTrackersFromSessions();
