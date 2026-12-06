@@ -18044,6 +18044,7 @@ function callAppsScriptApi(actionName, payload, callback) {
       else if (actionName === 'lookupAuphanBarcode') runner.lookupAuphanProductByBarcode(String(body.code || body.sku || ''));
       else if (actionName === 'pushStoreStockCount') runner.pushStoreStockCount(Object.assign({}, body, { staff: currentLoggedInUser || 'Staff' }));
       else if (actionName === 'getStoreStockCountHistory') runner.getStoreStockCountHistoryServer();
+      else if (actionName === 'syncEmployeesFromAuphan') runner.syncEmployeesFromAuphan(body);
       else done({ ok: false, error: 'Unsupported Apps Script action: ' + actionName });
     } catch (e) {
       done({ ok: false, error: String(e) });
@@ -20221,3 +20222,170 @@ function matchAuphanNameOrIdToRosterV195(rawName, empIdRaw) {
   }
   return mappedName;
 }
+// =========================================================================
+// v202: AUTOMATIC AUPHAN POS EMPLOYEE ROSTER, ID, ROLE & PIN SYNC
+// =========================================================================
+let _auphanStaffSyncInFlight = false;
+let _auphanStaffLastAutoCheckMs = 0;
+
+function renderAuphanStaffSyncStatusStrip(overrideMsg, isError) {
+  const el = document.getElementById('settings-auphan-staff-sync-status');
+  if (!el) return;
+  if (overrideMsg) {
+    el.style.color = isError ? 'var(--amber-zone)' : 'var(--brand-teal)';
+    el.textContent = overrideMsg;
+    return;
+  }
+  const meta = (window.auphanEmployeeSyncMeta && typeof window.auphanEmployeeSyncMeta === 'object')
+    ? window.auphanEmployeeSyncMeta
+    : null;
+  if (!meta || !meta.lastSyncMs) {
+    el.style.color = 'var(--text-muted)';
+    el.textContent = 'Auto-syncs new hires, Employee IDs, roles & PINs (when available) from Auphan POS.';
+    return;
+  }
+  const whenStr = new Date(meta.lastSyncMs).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (meta.lastError) {
+    el.style.color = 'var(--amber-zone)';
+    el.textContent = '⚠ Last Auphan staff check (' + whenStr + '): ' + meta.lastError;
+    return;
+  }
+  const missingPinNames = (Array.isArray(employees) ? employees : []).filter(e => {
+    if (!e || e === 'Open Shift') return false;
+    const p = String((employeePins && employeePins[e]) || '').trim();
+    return !/^\d{4}$/.test(p);
+  });
+  const extras = [];
+  if (meta.totalAuphanActive) extras.push(meta.totalAuphanActive + ' active in Auphan');
+  if (meta.addedCount) extras.push(meta.addedCount + ' newly added');
+  if (meta.pinSyncedCount) extras.push(meta.pinSyncedCount + ' PINs matched');
+  if (missingPinNames.length > 0) {
+    el.style.color = 'var(--amber-zone)';
+    el.textContent = '⚠ Enter matching Auphan POS PIN below for: ' + missingPinNames.join(', ') + ' (Last sync: ' + whenStr + ')';
+    return;
+  }
+  el.style.color = 'var(--text-muted)';
+  el.textContent = '✓ Last Auphan staff sync: ' + whenStr + (extras.length ? (' · ' + extras.join(' · ')) : '');
+}
+
+function syncEmployeesFromAuphanUI(silent) {
+  if (!isAdminUser(currentLoggedInUser)) return;
+  if (_auphanStaffSyncInFlight) return;
+  const now = Date.now();
+  if (silent && (now - _auphanStaffLastAutoCheckMs) < 15 * 60 * 1000) return;
+
+  _auphanStaffSyncInFlight = true;
+  if (silent) _auphanStaffLastAutoCheckMs = now;
+  const btn = document.getElementById('settings-sync-auphan-staff-btn');
+  if (btn && !silent) {
+    btn.disabled = true;
+    btn.textContent = '↻ Syncing…';
+  }
+  if (!silent) renderAuphanStaffSyncStatusStrip('Connecting to Auphan POS (employees/employees.list)…', false);
+
+  callAppsScriptApi('syncEmployeesFromAuphan', {
+    silent: Boolean(silent),
+    force: !silent,
+    cooldownMins: silent ? 15 : 0
+  }, function(res) {
+    _auphanStaffSyncInFlight = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '↻ Sync from Auphan';
+    }
+    if (!res || !res.ok) {
+      const errTxt = (res && res.error) || 'Could not reach Auphan Employees API.';
+      if (!silent) {
+        renderAuphanStaffSyncStatusStrip('⚠ ' + errTxt, true);
+        if (typeof showTopToast === 'function') {
+          showTopToast({ title: 'Auphan Staff Sync Notice', message: errTxt, variant: 'amber', durationMs: 4500 });
+        }
+      }
+      return;
+    }
+
+    if (res.meta) window.auphanEmployeeSyncMeta = res.meta;
+
+    if (Array.isArray(res.employees) && res.employees.length > 0) {
+      employees = res.employees.slice();
+    }
+    if (res.employeePins && typeof res.employeePins === 'object') {
+      employeePins = Object.assign({}, employeePins, res.employeePins);
+    }
+    if (res.employeeRoles && typeof res.employeeRoles === 'object') {
+      employeeRoles = Object.assign({}, employeeRoles, res.employeeRoles);
+    }
+    if (res.employeeColors && typeof res.employeeColors === 'object') {
+      employeeColors = Object.assign({}, employeeColors, res.employeeColors);
+    }
+    if (res.auphanEmployeeIdMap && typeof res.auphanEmployeeIdMap === 'object') {
+      if (!timesheetConfig || typeof timesheetConfig !== 'object') timesheetConfig = {};
+      timesheetConfig.auphanEmployeeIdMap = Object.assign({}, timesheetConfig.auphanEmployeeIdMap || {}, res.auphanEmployeeIdMap);
+    }
+    if (res.staffRates && typeof res.staffRates === 'object') {
+      if (!timesheetConfig || typeof timesheetConfig !== 'object') timesheetConfig = {};
+      timesheetConfig.staffRates = Object.assign({}, timesheetConfig.staffRates || {}, res.staffRates);
+    }
+    if (res.rosterUpdatedAt) rosterUpdatedAt = Number(res.rosterUpdatedAt);
+
+    if (typeof renderInlineRosterSettings === 'function') renderInlineRosterSettings();
+    renderAuphanStaffSyncStatusStrip();
+
+    const addedNames = Array.isArray(res.addedStaff) ? res.addedStaff : [];
+    const updatedNames = Array.isArray(res.updatedStaff) ? res.updatedStaff : [];
+    const needsPinList = Array.isArray(res.needsManualPin) ? res.needsManualPin : [];
+
+    if (addedNames.length > 0) {
+      const pinNote = needsPinList.length > 0
+        ? (' — Auphan hides POS PINs, so enter their matching Auphan 4-digit PIN in Settings → Staff Roster (' + needsPinList.map(x => x.name).join(', ') + ').')
+        : ' — Name, Employee ID, role & matching POS PIN synced from Auphan!';
+      if (typeof showTopToast === 'function') {
+        showTopToast({
+          title: needsPinList.length > 0
+            ? ('✓ ' + addedNames.length + ' New Staff Added — Set Matching POS PIN')
+            : ('✓ ' + addedNames.length + ' New Staff Synced from Auphan'),
+          message: addedNames.join(', ') + pinNote,
+          variant: needsPinList.length > 0 ? 'amber' : 'procedure',
+          durationMs: 6000
+        });
+      }
+    } else if (!silent) {
+      const msg = res.skippedCooldown
+        ? 'Roster is already up to date with Auphan.'
+        : ('Checked ' + (res.totalAuphanActive || 0) + ' active Auphan employee(s)' +
+            (updatedNames.length ? (' · updated ' + updatedNames.length + ' link(s)') : ' · all staff already synced!'));
+      if (typeof showTopToast === 'function') {
+        showTopToast({ title: '✓ Auphan Staff Roster Up to Date', message: msg, variant: 'procedure', durationMs: 3200 });
+      }
+    }
+  });
+}
+
+(function hookAutoAuphanEmployeeSyncV202() {
+  if (typeof renderSettingsView === 'function' && !renderSettingsView._v202EmpSyncHooked) {
+    const _origRS = renderSettingsView;
+    renderSettingsView = function() {
+      const r = _origRS.apply(this, arguments);
+      renderAuphanStaffSyncStatusStrip();
+      if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) {
+        syncEmployeesFromAuphanUI(true);
+      }
+      return r;
+    };
+    renderSettingsView._v202EmpSyncHooked = true;
+  }
+
+  if (typeof completeAuthenticatedSignIn === 'function' && !completeAuthenticatedSignIn._v202EmpSyncHooked) {
+    const _origSignIn = completeAuthenticatedSignIn;
+    completeAuthenticatedSignIn = function(empName, serverRole) {
+      const r = _origSignIn.apply(this, arguments);
+      setTimeout(() => {
+        if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) {
+          syncEmployeesFromAuphanUI(true);
+        }
+      }, 2800);
+      return r;
+    };
+    completeAuthenticatedSignIn._v202EmpSyncHooked = true;
+  }
+})();

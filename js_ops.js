@@ -73,7 +73,9 @@ function renderInlineRosterSettings() {
   const staffList = employees.filter(e => e !== 'Open Shift');
   rContainer.innerHTML = staffList.map((emp) => {
     const col = getEmployeeColor(emp);
-    const pin = employeePins[emp] || '0000';
+    const rawPin = String((employeePins && employeePins[emp]) || '').trim();
+    const pinNeedsSetup = !/^\d{4}$/.test(rawPin);
+    const pin = pinNeedsSetup ? '' : rawPin;
     const role = getUserRoleType(emp);
     const auphanId = getStaffAuphanId(emp);
     const escaped = emp.replace(/'/g, "\\'");
@@ -83,7 +85,10 @@ function renderInlineRosterSettings() {
         <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px;">
           <input type="color" value="${col}" title="Pick schedule color" onchange="updateStaffColor('${escaped}', this.value)" style="width: 28px; height: 28px; border: none; background: none; cursor: pointer; flex-shrink: 0;">
           <div style="flex: 1; min-width: 120px;">
-            <div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Name / Profile</div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Name / Profile</span>
+              ${pinNeedsSetup ? '<span style="font-size:9px; font-weight:900; padding:1px 6px; border-radius:999px; background:rgba(245,158,11,0.16); border:1px solid var(--amber-zone); color:var(--amber-zone);">⚠ Set Auphan PIN</span>' : ''}
+            </div>
             <input type="text" value="${emp}" onchange="renameStaffMember('${escaped}', this.value)" class="notes-box" style="min-height: 32px; margin-bottom: 0; padding: 4px 8px; font-size: 13px; font-weight: 700;">
             <div style="margin-top: 5px; display: flex; align-items: center; gap: 6px;">
               <span style="font-size: 9.5px; font-weight: 800; color: var(--brand-teal); text-transform: uppercase;">Employee ID:</span>
@@ -101,8 +106,8 @@ function renderInlineRosterSettings() {
             </select>
           </div>
           <div>
-            <div style="font-size: 9.5px; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">4-Digit PIN</div>
-            <input type="text" maxlength="4" value="${pin}" onchange="updateStaffPin('${escaped}', this.value)" class="settings-input" style="width: 70px; height: 32px; padding: 4px 6px; font-size: 13px; font-family: monospace;">
+            <div style="font-size: 9.5px; font-weight: 800; color: ${pinNeedsSetup ? 'var(--amber-zone)' : 'var(--text-muted)'}; text-transform: uppercase;">${pinNeedsSetup ? 'Enter POS PIN' : '4-Digit PIN'}</div>
+            <input type="text" maxlength="4" inputmode="numeric" value="${pin}" placeholder="POS PIN" onchange="updateStaffPin('${escaped}', this.value)" class="settings-input" style="width: 78px; height: 32px; padding: 4px 6px; font-size: 13px; font-family: monospace; ${pinNeedsSetup ? 'border-color: var(--amber-zone); background: rgba(245, 158, 11, 0.12);' : ''}">
           </div>
           ${!isProtectedAdmin ? `
             <button type="button" class="trash-btn" style="margin-top: 12px;" title="Remove user profile" onclick="removeStaffProfile('${escaped}')">✕</button>
@@ -127,7 +132,13 @@ function updateStaffPin(empName, newPin) {
 requireManagerPIN(() => {
 const cleanPin = String(newPin || '').replace(/[^0-9]/g, '').slice(0, 4);
 if (cleanPin.length !== 4) {
-showInfo('PIN must be exactly 4 digits (e.g. 2829).');
+showInfo('PIN must be exactly 4 digits (matching their Auphan POS PIN).');
+renderInlineRosterSettings();
+return;
+}
+const dupOwner = Object.keys(employeePins || {}).find(k => k !== empName && String(employeePins[k] || '').trim() === cleanPin);
+if (dupOwner) {
+showInfo(`PIN ${cleanPin} is already assigned to ${dupOwner}. Each staff member needs a unique 4-digit PIN.`);
 renderInlineRosterSettings();
 return;
 }
@@ -135,6 +146,7 @@ employeePins[empName] = cleanPin;
 rosterUpdatedAt = Date.now();
 saveSombrerosState(true);
 renderInlineRosterSettings();
+if (typeof renderAuphanStaffSyncStatusStrip === 'function') renderAuphanStaffSyncStatusStrip();
 showTopToast({
 title: '✓ PIN Updated',
 message: `${empName}'s 4-digit POS PIN is now ${cleanPin}.`,
@@ -2986,6 +2998,10 @@ if (typeof pruneExpiredCookingInProgress === 'function') pruneExpiredCookingInPr
 if (Array.isArray(data.storeStockCountHistory)) {
 window.storeStockCountHistory = data.storeStockCountHistory;
 if (typeof renderStoreStockCountHistory === 'function') renderStoreStockCountHistory();
+}
+if (data.auphanEmployeeSyncMeta && typeof data.auphanEmployeeSyncMeta === 'object') {
+window.auphanEmployeeSyncMeta = data.auphanEmployeeSyncMeta;
+if (typeof renderAuphanStaffSyncStatusStrip === 'function') renderAuphanStaffSyncStatusStrip();
 }
 if (typeof reconcileActiveOrderTrackersFromSessions === 'function') {
 reconcileActiveOrderTrackersFromSessions();
