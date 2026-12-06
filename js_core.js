@@ -8698,5 +8698,6 @@ return `
 if (typeof renderExpirationDiscountRulesInSettings === 'function') renderExpirationDiscountRulesInSettings();
 if (typeof renderAdminNotifySettingsUI === 'function') renderAdminNotifySettingsUI();
 renderInlineRosterSettings();
+if (typeof renderStoreStockCountSettingsUI === 'function') renderStoreStockCountSettingsUI();
 if (typeof renderBusinessBaselineTabSection === 'function') renderBusinessBaselineTabSection();
 }
