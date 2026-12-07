@@ -1981,6 +1981,7 @@ if (typeof isTempStockCountUser === 'function' && isTempStockCountUser() && view
   viewName = 'store-stock-count';
 }
 if (viewName !== 'home' && typeof stopInlineGroceryCamera === 'function') stopInlineGroceryCamera();
+if (viewName !== 'home' && typeof stopPriceHistoryBarcodeScan === 'function') stopPriceHistoryBarcodeScan();
 if (viewName !== 'store-stock-count' && typeof stopStoreStockCameraScanner === 'function') stopStoreStockCameraScanner();
 document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
 document.querySelectorAll('.menu-item').forEach(n => n.classList.remove('active'));

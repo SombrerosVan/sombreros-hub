@@ -18079,6 +18079,98 @@ function getStoreStockCountBackendConfig() {
   };
 }
 
+const SOMBREROS_SSC_ZONES_KEY = 'sombreros_ssc_custom_zones_v1';
+
+function getStoreStockZonesList() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_SSC_ZONES_KEY, '');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map(z => String(z || '').trim()).filter(Boolean);
+      }
+    }
+  } catch (e) {}
+  return SOMBREROS_SSC_ZONES.slice();
+}
+
+function saveStoreStockZonesList(list, skipCloudSave) {
+  const clean = (Array.isArray(list) ? list : [])
+    .map(z => String(z || '').trim())
+    .filter(Boolean);
+  if (!clean.length) return;
+  safeStorageSet(SOMBREROS_SSC_ZONES_KEY, JSON.stringify(clean));
+  if (!_sscActiveZone || !clean.includes(_sscActiveZone)) {
+    _sscActiveZone = clean[0];
+  }
+  populateStoreStockZoneSelect();
+  renderStoreStockCountSettingsUI();
+  if (!skipCloudSave && typeof saveSombrerosState === 'function') {
+    saveSombrerosState();
+  }
+}
+
+function populateStoreStockZoneSelect() {
+  const sel = document.getElementById('ssc-active-zone-select');
+  if (!sel) return;
+  const zones = getStoreStockZonesList();
+  if (!_sscActiveZone || !zones.includes(_sscActiveZone)) {
+    _sscActiveZone = zones[0];
+  }
+  sel.innerHTML = zones.map(z =>
+    '<option value="' + escapeCashOutHtml(z) + '"' + (z === _sscActiveZone ? ' selected' : '') + '>' + escapeCashOutHtml(z) + '</option>'
+  ).join('');
+}
+
+function renameStoreStockZoneInSettings(idx, newName) {
+  const list = getStoreStockZonesList();
+  const clean = String(newName || '').trim();
+  if (!clean || !list[idx]) {
+    renderStoreStockCountSettingsUI();
+    return;
+  }
+  const oldName = list[idx];
+  list[idx] = clean;
+  if (_sscActiveZone === oldName) _sscActiveZone = clean;
+  saveStoreStockZonesList(list, false);
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: '✓ Zone Renamed', message: oldName + ' → ' + clean, variant: 'procedure', durationMs: 2000 });
+  }
+}
+
+function removeStoreStockZoneInSettings(idx) {
+  const list = getStoreStockZonesList();
+  if (list.length <= 1) {
+    showInfo('Keep at least one counting zone.');
+    return;
+  }
+  const removed = list.splice(idx, 1)[0];
+  saveStoreStockZonesList(list, false);
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: 'Zone Removed', message: removed, variant: 'amber', durationMs: 2000 });
+  }
+}
+
+function addNewStoreStockZoneInSettings() {
+  const inp = document.getElementById('settings-ssc-new-zone-input');
+  const val = String((inp && inp.value) || '').trim();
+  if (!val) return;
+  const list = getStoreStockZonesList();
+  if (!list.includes(val)) list.push(val);
+  if (inp) inp.value = '';
+  saveStoreStockZonesList(list, false);
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: '✓ Zone Added', message: val, variant: 'procedure', durationMs: 2000 });
+  }
+}
+
+function resetStoreStockZonesToDefault() {
+  saveStoreStockZonesList(SOMBREROS_SSC_ZONES.slice(), false);
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: '✓ Zones Reset', message: 'Restored default store zones.', variant: 'procedure', durationMs: 2000 });
+  }
+}
+
 function renderStoreStockCountSettingsUI() {
   const c = getStoreStockCountBackendConfig();
   const wEl = document.getElementById('settings-ssc-allow-write');
@@ -18089,6 +18181,17 @@ function renderStoreStockCountSettingsUI() {
   if (dEl) dEl.checked = c.stockCountDryRun;
   if (mEl) mEl.value = c.stockCountMaxSingleQty;
   if (jEl) jEl.value = c.stockCountMaxJumpFactor;
+
+  const zListEl = document.getElementById('settings-ssc-zones-list');
+  if (zListEl) {
+    const zones = getStoreStockZonesList();
+    zListEl.innerHTML = zones.map((z, idx) => `
+      <div style="display:flex; align-items:center; gap:6px;">
+        <input type="text" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 9px; font-size:12px; font-weight:700; flex:1;" value="${escapeCashOutHtml(z)}" onchange="renameStoreStockZoneInSettings(${idx}, this.value)">
+        <button type="button" class="trash-btn" style="width:28px; height:28px; font-size:12px;" title="Remove zone" onclick="removeStoreStockZoneInSettings(${idx})">✕</button>
+      </div>
+    `).join('');
+  }
 }
 
 function updateStoreStockCountSetting(key, val) {
@@ -18127,6 +18230,7 @@ function saveStoreStockDraftToLocal() {
     const notes = String(document.getElementById('ssc-batch-notes')?.value || '');
     safeStorageSet(SOMBREROS_SSC_DRAFT_KEY, JSON.stringify({
       updatedAt: Date.now(),
+      activeZone: _sscActiveZone,
       notes: notes,
       items: sscDraftItems
     }));
@@ -18138,6 +18242,13 @@ function loadStoreStockDraftFromLocal() {
     const raw = safeStorageGet(SOMBREROS_SSC_DRAFT_KEY, '');
     if (!raw) return;
     const parsed = JSON.parse(raw);
+    const zones = getStoreStockZonesList();
+    if (parsed && parsed.activeZone && zones.includes(String(parsed.activeZone))) {
+      _sscActiveZone = String(parsed.activeZone);
+    } else if (!_sscActiveZone || !zones.includes(_sscActiveZone)) {
+      _sscActiveZone = zones[0];
+    }
+    populateStoreStockZoneSelect();
     if (parsed && Array.isArray(parsed.items) && !sscDraftItems.length) {
       sscDraftItems = parsed.items;
     }
@@ -18168,6 +18279,7 @@ function openStoreStockCountView() {
 }
 
 function refreshStoreStockCountUi() {
+  populateStoreStockZoneSelect();
   loadStoreStockDraftFromLocal();
   const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
   const isPermAdm = isPermanentAdminForStockCount_();
@@ -18191,15 +18303,17 @@ function refreshStoreStockCountUi() {
 
 function updateStoreStockCatalogPill() {
   const pill = document.getElementById('ssc-catalog-count-pill');
-  if (!pill) return;
   const pool = getStoreStockMergedCatalogPool();
-  if (pool.length > 0) {
-    pill.textContent = '✓ ' + pool.length + ' POS products synced';
-    pill.style.color = 'var(--text-muted)';
-  } else {
-    pill.textContent = 'POS catalog syncing…';
-    pill.style.color = 'var(--text-muted)';
+  if (pill) {
+    if (pool.length > 0) {
+      pill.textContent = '✓ ' + pool.length + ' POS products synced';
+      pill.style.color = 'var(--text-muted)';
+    } else {
+      pill.textContent = 'POS catalog syncing…';
+      pill.style.color = 'var(--text-muted)';
+    }
   }
+  if (typeof updateStoreStockUncountedUI === 'function') updateStoreStockUncountedUI();
 }
 
 function getStoreStockMergedCatalogPool() {
@@ -18408,6 +18522,17 @@ function lookupStoreStockItemBySku(overrideCode) {
 }
 
 const SOMBREROS_SSC_DRAFT_KEY = 'sombreros_ssc_draft_v200';
+const SOMBREROS_SSC_ZONES = [
+  'Aisle 1 — Chips & Snacks',
+  'Aisle 2 — Salsas, Canned & Beans',
+  'Aisle 3 — Chiles, Spices & Dry Goods',
+  'Aisle 4 — Candy & Open-Box',
+  'Fridge & Dairy',
+  'Backroom / Overstock'
+];
+let _sscActiveZone = SOMBREROS_SSC_ZONES[0];
+let _sscShowUncounted = false;
+let _sscUncountedSearch = '';
 let sscDraftItems = [];
 let sscCatalogCache = [];
 window.storeStockCountHistory = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
@@ -18845,7 +18970,142 @@ function stopStoreStockCameraScanner() {
   if (torchBtn) { torchBtn.style.display = 'none'; torchBtn.textContent = '🔦 Light'; }
 }
 
-function addStoreStockCountRow() {
+function setActiveStoreStockZone(zoneVal) {
+  _sscActiveZone = String(zoneVal || SOMBREROS_SSC_ZONES[0]).trim() || SOMBREROS_SSC_ZONES[0];
+  const banner = document.getElementById('ssc-status-banner');
+  if (banner) banner.textContent = '📍 Active zone: ' + _sscActiveZone + ' — all scans will tag here.';
+  saveStoreStockDraftToLocal();
+  updateStoreStockUncountedUI();
+}
+
+function getAllCountedStoreStockKeys_() {
+  const map = new Map(); // normalized key -> { product, totalQty, zones: Set, lastWhen }
+  const register = (it, whenLabel) => {
+    if (!it) return;
+    const prod = String(it.product || '').trim();
+    const sku = String(it.sku || '').trim().toLowerCase();
+    const pid = String(it.productId || '').trim().toLowerCase();
+    const keys = [];
+    if (pid) keys.push('id:' + pid);
+    if (sku) keys.push('sku:' + sku);
+    if (prod) keys.push('nm:' + prod.toLowerCase());
+    if (!keys.length) return;
+
+    let rec = null;
+    for (let i = 0; i < keys.length; i++) {
+      if (map.has(keys[i])) { rec = map.get(keys[i]); break; }
+    }
+    if (!rec) {
+      rec = { product: prod || it.sku, totalQty: 0, zones: new Set(), lastWhen: whenLabel || '' };
+    }
+    rec.totalQty = Math.round((rec.totalQty + (Number(it.countedQty) || 0)) * 100) / 100;
+    if (it.zone) rec.zones.add(String(it.zone));
+    if (whenLabel) rec.lastWhen = whenLabel;
+    keys.forEach(k => map.set(k, rec));
+  };
+
+  // Current active draft items
+  (sscDraftItems || []).forEach(it => register(it, 'Current draft'));
+
+  // Recent submitted batches within the last 14 days (for multi-shift count cycle awareness)
+  const cutoffMs = Date.now() - (14 * 24 * 60 * 60 * 1000);
+  (window.storeStockCountHistory || []).forEach(b => {
+    if (!b || !Array.isArray(b.items)) return;
+    const ts = Number(b.createdAt || 0);
+    if (ts && ts < cutoffMs) return;
+    const lbl = [b.dateKey, b.staff ? ('by ' + b.staff) : ''].filter(Boolean).join(' ');
+    b.items.forEach(it => register(it, lbl || 'Recent count'));
+  });
+
+  return map;
+}
+
+function findExistingCountRecordForItem_(productId, sku, productName) {
+  const map = getAllCountedStoreStockKeys_();
+  const pid = String(productId || '').trim().toLowerCase();
+  const s = String(sku || '').trim().toLowerCase();
+  const p = String(productName || '').trim().toLowerCase();
+  if (pid && map.has('id:' + pid)) return map.get('id:' + pid);
+  if (s && map.has('sku:' + s)) return map.get('sku:' + s);
+  if (p && map.has('nm:' + p)) return map.get('nm:' + p);
+  return null;
+}
+
+function toggleStoreStockUncountedDrawer() {
+  _sscShowUncounted = !_sscShowUncounted;
+  updateStoreStockUncountedUI();
+}
+
+function onStoreStockUncountedSearchInput(val) {
+  _sscUncountedSearch = String(val || '');
+  updateStoreStockUncountedUI();
+}
+
+function updateStoreStockUncountedUI() {
+  const btn = document.getElementById('ssc-uncounted-toggle-btn');
+  const drawer = document.getElementById('ssc-uncounted-drawer');
+  const pool = getStoreStockMergedCatalogPool();
+  const validPool = pool.filter(it => {
+    if (!it) return false;
+    const p = String(it.product || '').trim();
+    const c = String(it.category || it.parentCategory || '').trim();
+    if (!p) return false;
+    if (/^a-to be deleted/i.test(c) || /^a-to be deleted/i.test(p)) return false;
+    return true;
+  });
+
+  const countedMap = getAllCountedStoreStockKeys_();
+  const uncounted = validPool.filter(it => {
+    const pid = it.productId ? 'id:' + String(it.productId).trim().toLowerCase() : '';
+    const s = (it.sku || it.barcode) ? 'sku:' + String(it.sku || it.barcode).trim().toLowerCase() : '';
+    const nm = it.product ? 'nm:' + String(it.product).trim().toLowerCase() : '';
+    return !(pid && countedMap.has(pid)) && !(s && countedMap.has(s)) && !(nm && countedMap.has(nm));
+  });
+
+  if (btn) {
+    if (validPool.length > 0) {
+      btn.textContent = (_sscShowUncounted ? '▴ ' : '▾ ') + 'Uncounted: ' + uncounted.length + ' / ' + validPool.length;
+    } else {
+      btn.textContent = 'Counted: ' + (sscDraftItems || []).length;
+    }
+  }
+
+  if (!drawer) return;
+  if (!_sscShowUncounted) {
+    drawer.style.display = 'none';
+    return;
+  }
+
+  drawer.style.display = 'block';
+  const q = String(_sscUncountedSearch || '').trim().toLowerCase();
+  const filtered = q
+    ? uncounted.filter(it => [it.product, it.sku, it.barcode, it.category, it.parentCategory].filter(Boolean).join(' ').toLowerCase().indexOf(q) !== -1)
+    : uncounted;
+
+  const listHtml = filtered.length === 0
+    ? `<div style="font-size:11.5px; color:${uncounted.length === 0 ? 'var(--green-zone)' : 'var(--text-muted)'}; font-weight:700; padding:4px 2px;">${uncounted.length === 0 ? '✓ Every catalog product has been counted!' : 'No uncounted items match "' + escapeCashOutHtml(q) + '".'}</div>`
+    : filtered.slice(0, 35).map(it => {
+        const idxInPool = pool.indexOf(it);
+        const code = it.barcode || it.sku || 'No SKU';
+        const posTxt = (it.stock !== undefined && it.stock !== null && it.stock !== '') ? ('POS: ' + it.stock) : '';
+        return `<button type="button" onclick="selectStoreStockCatalogItem(${idxInPool}); _sscShowUncounted=false; updateStoreStockUncountedUI();" style="text-align:left; width:100%; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:7px; padding:6px 9px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text-main); font-size:12px;">
+          <span style="font-weight:700; min-width:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeCashOutHtml(it.product)}</span>
+          <span style="font-family:monospace; font-size:10.5px; color:var(--text-muted); white-space:nowrap;">${escapeCashOutHtml(code)}${posTxt ? ' · ' + escapeCashOutHtml(posTxt) : ''}</span>
+        </button>`;
+      }).join('');
+
+  drawer.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:7px; flex-wrap:wrap;">
+      <span style="font-size:11px; font-weight:800; color:var(--text-secondary);">Remaining Uncounted Products (${filtered.length})</span>
+      <input type="text" class="notes-box" style="width:auto; flex:1; min-width:150px; min-height:30px; margin-bottom:0; padding:4px 8px; font-size:11.5px;" value="${escapeCashOutHtml(_sscUncountedSearch)}" placeholder="Filter uncounted..." oninput="onStoreStockUncountedSearchInput(this.value)">
+    </div>
+    <div style="display:flex; flex-direction:column; gap:4px; max-height:175px; overflow-y:auto;">
+      ${listHtml}
+    </div>
+  `;
+}
+
+function addStoreStockCountRow(skipDupPrompt) {
   const skuEl = document.getElementById('ssc-sku-input');
   const prodEl = document.getElementById('ssc-prod-input');
   const prevEl = document.getElementById('ssc-prev-input');
@@ -18861,6 +19121,9 @@ function addStoreStockCountRow() {
   const prevRaw = prevEl ? prevEl.value : '';
   const qtyRaw = qtyEl ? qtyEl.value : '';
   const countedQty = Number(qtyRaw);
+  const zoneSel = document.getElementById('ssc-active-zone-select');
+  const currentZone = String((zoneSel && zoneSel.value) || _sscActiveZone || SOMBREROS_SSC_ZONES[0]).trim();
+  _sscActiveZone = currentZone;
 
   if (!product && !sku) {
     if (banner) banner.textContent = 'Scan or select a product first.';
@@ -18873,28 +19136,102 @@ function addStoreStockCountRow() {
   }
 
   const previousStock = (prevRaw !== '' && isFinite(Number(prevRaw))) ? Number(prevRaw) : null;
-  const matchIdx = sscDraftItems.findIndex(it =>
+
+  // 1. Check if item is already in the current draft (either in SAME zone or ANOTHER zone like Backroom vs Front)
+  const draftIdx = sscDraftItems.findIndex(it =>
     (productId && it.productId && String(it.productId) === productId) ||
     (sku && it.sku && String(it.sku).toLowerCase() === sku.toLowerCase()) ||
     (!sku && product && String(it.product || '').toLowerCase() === product.toLowerCase())
   );
 
-  if (matchIdx >= 0) {
-    sscDraftItems[matchIdx].countedQty = Math.round((Number(sscDraftItems[matchIdx].countedQty || 0) + countedQty) * 100) / 100;
-    if (previousStock !== null && sscDraftItems[matchIdx].previousStock === null) {
-      sscDraftItems[matchIdx].previousStock = previousStock;
+  // 2. Also check if item was already counted in a submitted batch within the last 14 days
+  const recentHistRec = (draftIdx === -1) ? findExistingCountRecordForItem_(productId, sku, product) : null;
+
+  if (!skipDupPrompt && (draftIdx >= 0 || recentHistRec)) {
+    const editorEl = document.getElementById('modal-editor-container');
+    if (draftIdx >= 0) {
+      const existing = sscDraftItems[draftIdx];
+      const existingZones = Array.isArray(existing.zones) && existing.zones.length
+        ? existing.zones
+        : (existing.zone ? [existing.zone] : []);
+      const sameZone = existingZones.includes(currentZone);
+      const newCombined = Math.round((Number(existing.countedQty || 0) + countedQty) * 100) / 100;
+
+      if (editorEl) {
+        editorEl.innerHTML = `
+          <div style="padding:10px 12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); border-radius:9px; font-size:12.5px; color:var(--text-main); line-height:1.45; margin-bottom:8px;">
+            <strong>${escapeCashOutHtml(existing.product || product)}</strong> already has <strong>${existing.countedQty}</strong> counted in <strong>${escapeCashOutHtml(existingZones.join(', ') || 'this batch')}</strong>.
+          </div>
+          <div style="font-size:12px; color:var(--text-secondary); line-height:1.45;">
+            ${sameZone
+              ? `You are still in <strong>${escapeCashOutHtml(currentZone)}</strong>. Tap confirm to add <strong>+${countedQty}</strong> (new total: <strong>${newCombined}</strong>), or Cancel if this shelf was already counted.`
+              : `Because you are now in <strong>${escapeCashOutHtml(currentZone)}</strong> (different from ${escapeCashOutHtml(existingZones.join(', '))}), adding <strong>+${countedQty}</strong> will combine Front + Backroom stock into <strong>${newCombined} total</strong>.`}
+          </div>
+        `;
+      }
+      showModal({
+        title: sameZone ? 'Already Counted in This Zone' : 'Add Backroom / Multi-Zone Stock?',
+        text: '',
+        type: 'custom-editor',
+        wide: true,
+        showCancel: true,
+        confirmLabel: `Add +${countedQty} (Total: ${newCombined}) ✓`,
+        onConfirm: function() {
+          addStoreStockCountRow(true);
+        }
+      });
+      return;
+    } else if (recentHistRec) {
+      const priorZones = Array.from(recentHistRec.zones || []).join(', ');
+      if (editorEl) {
+        editorEl.innerHTML = `
+          <div style="padding:10px 12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); border-radius:9px; font-size:12.5px; color:var(--text-main); line-height:1.45;">
+            <strong>${escapeCashOutHtml(recentHistRec.product || product)}</strong> was already counted (${recentHistRec.totalQty} units${priorZones ? ' in ' + escapeCashOutHtml(priorZones) : ''}${recentHistRec.lastWhen ? ' · ' + escapeCashOutHtml(recentHistRec.lastWhen) : ''}).
+          </div>
+          <div style="font-size:12px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
+            Confirm only if you are adding separate overstock from <strong>${escapeCashOutHtml(currentZone)}</strong> or recounting this product.
+          </div>
+        `;
+      }
+      showModal({
+        title: 'Product Already Counted Recently',
+        text: '',
+        type: 'custom-editor',
+        wide: true,
+        showCancel: true,
+        confirmLabel: 'Yes, Count Anyway ✓',
+        onConfirm: function() {
+          addStoreStockCountRow(true);
+        }
+      });
+      return;
     }
-    if (banner) banner.textContent = '✓ Added +' + countedQty + ' to ' + sscDraftItems[matchIdx].product + ' (total: ' + sscDraftItems[matchIdx].countedQty + ')';
+  }
+
+  if (draftIdx >= 0) {
+    sscDraftItems[draftIdx].countedQty = Math.round((Number(sscDraftItems[draftIdx].countedQty || 0) + countedQty) * 100) / 100;
+    const prevZones = Array.isArray(sscDraftItems[draftIdx].zones) && sscDraftItems[draftIdx].zones.length
+      ? sscDraftItems[draftIdx].zones
+      : (sscDraftItems[draftIdx].zone ? [sscDraftItems[draftIdx].zone] : []);
+    if (!prevZones.includes(currentZone)) prevZones.push(currentZone);
+    sscDraftItems[draftIdx].zones = prevZones;
+    sscDraftItems[draftIdx].zone = prevZones.join(' + ');
+    if (previousStock !== null && sscDraftItems[draftIdx].previousStock === null) {
+      sscDraftItems[draftIdx].previousStock = previousStock;
+    }
+    if (banner) banner.textContent = '✓ Added +' + countedQty + ' to ' + sscDraftItems[draftIdx].product + ' (total: ' + sscDraftItems[draftIdx].countedQty + ' across ' + sscDraftItems[draftIdx].zone + ')';
   } else {
     sscDraftItems.unshift({
       productId: productId,
       sku: sku,
       product: product || ('SKU ' + sku),
       category: category,
+      zone: currentZone,
+      zones: [currentZone],
       previousStock: previousStock,
       countedQty: countedQty
     });
-    if (banner) banner.textContent = '✓ Added ' + (product || sku) + ' (' + countedQty + ')';
+    if (banner) banner.textContent = '✓ Added ' + (product || sku) + ' (' + countedQty + ') → ' + currentZone;
   }
 
   if (skuEl) skuEl.value = '';
@@ -18913,6 +19250,15 @@ function updateStoreStockRowQty(idx, nextVal) {
   const q = Number(nextVal);
   if (!sscDraftItems[idx] || !isFinite(q) || q < 0) return;
   sscDraftItems[idx].countedQty = Math.round(q * 100) / 100;
+  saveStoreStockDraftToLocal();
+  renderStoreStockCountTable();
+}
+
+function updateStoreStockRowZone(idx, nextZone) {
+  if (!sscDraftItems[idx]) return;
+  const z = String(nextZone || '').trim();
+  sscDraftItems[idx].zone = z;
+  sscDraftItems[idx].zones = z ? [z] : [];
   saveStoreStockDraftToLocal();
   renderStoreStockCountTable();
 }
@@ -18943,9 +19289,10 @@ function renderStoreStockCountTable() {
       ? `<strong>${totalItems}</strong> SKU · <strong>${totalUnits}</strong> units` + (varianceItems > 0 ? ` · <span style="color:var(--amber-zone); font-weight:800;">${varianceItems} diff</span>` : '')
       : '';
   }
+  updateStoreStockUncountedUI();
   if (!listEl) return;
   if (!sscDraftItems.length) {
-    listEl.innerHTML = '<div style="padding:14px 10px; color:var(--text-muted); text-align:center; font-size:12px;">No products counted yet. Scan a barcode or search above, enter the quantity, and tap ✓.</div>';
+    listEl.innerHTML = '<div style="padding:14px 10px; color:var(--text-muted); text-align:center; font-size:12px;">No products counted yet. Pick your Counting Zone above, scan or search a product, enter the quantity, and tap ✓.</div>';
     return;
   }
   listEl.innerHTML = sscDraftItems.map((it, idx) => {
@@ -18961,6 +19308,10 @@ function renderStoreStockCountTable() {
     if (hasPrev) metaParts.push(`POS: ${escapeCashOutHtml(String(it.previousStock))}`);
     if (it.category) metaParts.push(escapeCashOutHtml(it.category));
 
+    const zoneBadge = it.zone
+      ? `<span style="font-size:10px; font-weight:800; color:var(--brand-teal); background:rgba(20,184,166,0.12); border:1px solid rgba(20,184,166,0.32); padding:1px 7px; border-radius:999px;">📍 ${escapeCashOutHtml(it.zone)}</span>`
+      : '';
+
     return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:5px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <div style="font-size:13.5px; font-weight:800; color:var(--text-main); line-height:1.25; flex:1; min-width:0;">${escapeCashOutHtml(it.product || it.sku || '')}</div>
@@ -18970,7 +19321,7 @@ function renderStoreStockCountTable() {
         </div>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11px; color:var(--text-muted);">
-        <div>${metaParts.join(' · ') || 'Manual entry'}</div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${zoneBadge}<span>${metaParts.join(' · ') || 'Manual entry'}</span></div>
         ${deltaPill}
       </div>
     </div>`;
@@ -18981,10 +19332,10 @@ function exportStoreStockItemsToCsv(itemsList, fileLabel) {
   const list = Array.isArray(itemsList) ? itemsList : [];
   if (!list.length) { showInfo('No counted products to export.'); return; }
   const escCsv = (v) => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
-  const rows = [['Product ID', 'SKU / Barcode', 'Product Name', 'Category', 'POS Stock', 'Counted Qty', 'Variance']];
+  const rows = [['Store Zone', 'Product ID', 'SKU / Barcode', 'Product Name', 'Category', 'POS Stock', 'Counted Qty', 'Variance']];
   list.forEach(it => {
     const delta = (it.previousStock !== null && it.previousStock !== undefined) ? Math.round((Number(it.countedQty) - Number(it.previousStock)) * 100) / 100 : '';
-    rows.push([it.productId || '', it.sku || '', it.product || '', it.category || '', it.previousStock !== null && it.previousStock !== undefined ? it.previousStock : '', it.countedQty, delta]);
+    rows.push([it.zone || '', it.productId || '', it.sku || '', it.product || '', it.category || '', it.previousStock !== null && it.previousStock !== undefined ? it.previousStock : '', it.countedQty, delta]);
   });
   const csv = rows.map(r => r.map(escCsv).join(',')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -20958,6 +21309,12 @@ let _pphSelectedItem = null;   // { productId, sku, product, supplier, retailPri
 let _pphSearchQuery = '';
 let _pphServerCache = {};      // cacheKey -> response
 let _pphLoading = false;
+let _pphScannerOpen = false;
+let _pphCamStream = null;
+let _pphCamHtml5 = null;
+let _pphCamActive = false;
+let _pphCamRunToken = 0;
+let _pphCamTimer = null;
 
 function ensureProductPriceHistoryCardInjected() {
   const anchorSlot = document.getElementById('admin-pnl-pulse-home-slot');
@@ -21059,20 +21416,73 @@ function onProductPriceSearchInput(val) {
   renderProductPriceSearchDropdown();
 }
 
+const BARE_FRESH_PRODUCE_KEYWORDS_V212 = [
+  'tomatillo', 'tomatillos',
+  'poblano', 'poblanos', 'poblano pepper', 'poblano peppers',
+  'jalapeno', 'jalapenos', 'jalapeno pepper', 'jalapeno peppers',
+  'serrano', 'serranos', 'serrano pepper', 'serrano peppers',
+  'habanero', 'habaneros',
+  'avocado', 'avocados', 'aguacate',
+  'lime', 'limes', 'limon',
+  'cilantro', 'epazote',
+  'white onion', 'red onion', 'onion', 'onions',
+  'roma tomato', 'tomato', 'tomatoes',
+  'garlic', 'peeled garlic'
+];
+
+function isBareFreshProduceQueryV212_(rawQuery) {
+  const clean = String(rawQuery || '').trim().toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return false;
+  if (/\b(salsa|verde cruda|roja picosa|verde classica|sauce|chip|chips|jar|tub|paste|dried|seco|powder|can|canned)\b/.test(clean)) {
+    return false;
+  }
+  return BARE_FRESH_PRODUCE_KEYWORDS_V212.includes(clean);
+}
+
+function scorePriceGraphProductMatch_(item, rawQuery) {
+  if (!item) return -1;
+  const p = String(item.product || '').trim().toLowerCase();
+  const c = String(item.category || '').trim().toLowerCase();
+  const s = String(item.sku || '').trim().toLowerCase();
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) return 0;
+
+  if (s && s === q) return 200;
+  const qBase = q.replace(/\b(peppers?|fresh|kg|kilos?)\b/g, ' ').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
+  const hay = [p, s, String(item.supplier || '').toLowerCase(), c].join(' ');
+  if (hay.indexOf(q) === -1 && (!qBase || hay.indexOf(qBase) === -1)) return -1;
+
+  let score = 50;
+  if (p === q || (qBase && p === qBase)) score += 45;
+  else if (p.indexOf(q) === 0 || (qBase && p.indexOf(qBase) === 0)) score += 25;
+
+  const bareProduce = isBareFreshProduceQueryV212_(q);
+  if (bareProduce) {
+    if (/\b(kg|kilo|kilos|lb|lbs|produce|veggie|vegetables|fresh)\b/.test(p + ' ' + c)) score += 60;
+    if (/\b(salsa|verde cruda|roja picosa|verde classica|sauce|chip|chips|jar|tub|paste|dried|seco|can|canned|tamal|mole)\b/.test(p + ' ' + c)) {
+      score -= 80;
+    }
+  }
+  return score;
+}
+
 function renderProductPriceSearchDropdown() {
   const drop = document.getElementById('pph-search-results');
   if (!drop) return;
-  const q = String(_pphSearchQuery || '').trim().toLowerCase();
+  const q = String(_pphSearchQuery || '').trim();
   const pool = getPriceGraphProductPool_();
   if (!q) {
     drop.style.display = 'none';
     drop.innerHTML = '';
     return;
   }
-  const matches = pool.filter(it => {
-    const hay = [it.product, it.sku, it.supplier, it.category].filter(Boolean).join(' ').toLowerCase();
-    return hay.indexOf(q) !== -1;
-  }).slice(0, 22);
+  const scored = [];
+  pool.forEach(it => {
+    const sc = scorePriceGraphProductMatch_(it, q);
+    if (sc >= 0) scored.push({ it, sc });
+  });
+  scored.sort((a, b) => (b.sc - a.sc) || a.it.product.localeCompare(b.it.product));
+  const matches = scored.slice(0, 22).map(x => x.it);
 
   drop.style.display = 'flex';
   if (!matches.length) {
@@ -21098,12 +21508,20 @@ function handleProductPriceSearchEnter() {
   const q = String(_pphSearchQuery || '').trim();
   if (!q) return;
   const pool = getPriceGraphProductPool_();
-  const exact = pool.find(it => it.product.toLowerCase() === q.toLowerCase() || (it.sku && it.sku.toLowerCase() === q.toLowerCase()));
-  if (exact) {
-    selectProductForPriceGraph(exact.key);
+  const bareProduce = isBareFreshProduceQueryV212_(q);
+
+  const scored = [];
+  pool.forEach(it => {
+    const sc = scorePriceGraphProductMatch_(it, q);
+    if (sc >= 0) scored.push({ it, sc });
+  });
+  scored.sort((a, b) => (b.sc - a.sc) || a.it.product.localeCompare(b.it.product));
+
+  if (scored.length > 0 && (scored[0].sc >= 95 || bareProduce)) {
+    selectProductForPriceGraph(scored[0].it.key);
     return;
   }
-  // Allow querying Auphan receiving logs by custom keyword (e.g. "tomatillo" or "poblano")
+
   _pphSelectedItem = {
     key: 'custom:' + q.toLowerCase(),
     productId: '',
@@ -21113,7 +21531,8 @@ function handleProductPriceSearchEnter() {
     category: '',
     retailPrice: 0,
     avgCost: 0,
-    stock: null
+    stock: null,
+    preferFreshProduce: bareProduce
   };
   const drop = document.getElementById('pph-search-results');
   if (drop) { drop.style.display = 'none'; drop.innerHTML = ''; }
@@ -21124,7 +21543,9 @@ function selectProductForPriceGraph(itemKey) {
   const pool = getPriceGraphProductPool_();
   const found = pool.find(it => it.key === itemKey);
   if (!found) return;
-  _pphSelectedItem = found;
+  _pphSelectedItem = Object.assign({}, found, {
+    preferFreshProduce: isBareFreshProduceQueryV212_(found.product) || /\b(kg|kilo|produce)\b/i.test(found.product + ' ' + (found.category || ''))
+  });
   _pphSearchQuery = found.product;
   const inp = document.getElementById('pph-search-input');
   if (inp) inp.value = found.product;
@@ -21135,16 +21556,235 @@ function selectProductForPriceGraph(itemKey) {
 
 function selectQuickProductPresetForGraph(keyword) {
   const pool = getPriceGraphProductPool_();
-  const low = String(keyword || '').toLowerCase();
-  const found = pool.find(it => it.product.toLowerCase().indexOf(low) !== -1);
-  if (found) {
-    selectProductForPriceGraph(found.key);
+  const scored = [];
+  pool.forEach(it => {
+    const sc = scorePriceGraphProductMatch_(it, keyword);
+    if (sc >= 0) scored.push({ it, sc });
+  });
+  scored.sort((a, b) => (b.sc - a.sc) || a.it.product.localeCompare(b.it.product));
+  if (scored.length > 0) {
+    selectProductForPriceGraph(scored[0].it.key);
   } else {
     _pphSearchQuery = keyword;
     const inp = document.getElementById('pph-search-input');
     if (inp) inp.value = keyword;
     handleProductPriceSearchEnter();
   }
+}
+
+function setPriceHistoryCamStatus(msg, variant) {
+  const el = document.getElementById('pph-cam-status');
+  if (!el) return;
+  el.className = 'grocery-inline-status' + (variant ? (' ' + variant) : '');
+  el.textContent = msg;
+}
+
+function stopPriceHistoryBarcodeScan() {
+  _pphCamRunToken++;
+  _pphCamActive = false;
+  if (_pphCamTimer) {
+    try { clearTimeout(_pphCamTimer); } catch (e) {}
+    _pphCamTimer = null;
+  }
+  if (_pphCamStream) {
+    try { _pphCamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    _pphCamStream = null;
+  }
+  if (_pphCamHtml5) {
+    const inst = _pphCamHtml5;
+    _pphCamHtml5 = null;
+    try { inst.stop().then(() => inst.clear()).catch(() => {}); } catch (e) {}
+  }
+  const vid = document.getElementById('pph-cam-video');
+  if (vid) { vid.srcObject = null; vid.style.display = 'none'; }
+  const h5El = document.getElementById('pph-html5-reader');
+  if (h5El) h5El.style.display = 'none';
+}
+
+function togglePriceHistoryScanner() {
+  _pphScannerOpen = !_pphScannerOpen;
+  if (!_pphScannerOpen) {
+    stopPriceHistoryBarcodeScan();
+  }
+  renderAdminProductPriceHistoryCard();
+  if (_pphSelectedItem) {
+    const daysBack = getPriceHistoryRangeDays_(_pphRangeKey);
+    const cKey = (_pphSelectedItem.key || _pphSelectedItem.product) + '::' + daysBack;
+    if (_pphServerCache[cKey]) {
+      renderProductPriceChartFromData(_pphServerCache[cKey]);
+    }
+  }
+  if (_pphScannerOpen) {
+    setTimeout(() => startPriceHistoryBarcodeScan(), 90);
+  }
+}
+
+function onPriceHistoryBarcodeScanned(rawCode) {
+  const clean = String(rawCode || '').trim();
+  if (!clean) return;
+  if (typeof playInlineScanBeep === 'function') playInlineScanBeep(true);
+  else if (typeof playGroceryBeep === 'function') playGroceryBeep(true);
+
+  stopPriceHistoryBarcodeScan();
+  _pphScannerOpen = false;
+
+  const digits = clean.replace(/[^0-9]/g, '').replace(/^0+/, '');
+  const pool = getPriceGraphProductPool_();
+  const localHit = pool.find(it => {
+    const codes = [it.sku, it.barcode].filter(Boolean);
+    return codes.some(c => c.toLowerCase() === clean.toLowerCase() || (digits && c.replace(/[^0-9]/g, '').replace(/^0+/, '') === digits));
+  });
+
+  if (localHit) {
+    selectProductForPriceGraph(localHit.key);
+    return;
+  }
+
+  _pphSearchQuery = clean;
+  renderAdminProductPriceHistoryCard();
+  callAppsScriptApi('lookupAuphanBarcode', { code: clean }, function(res) {
+    if (res && res.ok && res.item) {
+      const it = res.item;
+      _pphSelectedItem = {
+        key: it.productId ? ('id:' + it.productId) : ('sku:' + clean.toLowerCase()),
+        productId: String(it.productId || it.id || '').trim(),
+        sku: String(it.barcode || it.sku || clean).trim(),
+        product: String(it.product || clean).trim(),
+        supplier: String(it.supplier || '').trim(),
+        category: String(it.parentCategory || it.category || '').trim(),
+        retailPrice: Number(it.price || 0),
+        avgCost: Number(it.avgCost || 0),
+        stock: it.stock !== undefined ? Number(it.stock) : null
+      };
+      _pphSearchQuery = _pphSelectedItem.product;
+      loadAndRenderSelectedProductPriceHistory(true);
+    } else {
+      handleProductPriceSearchEnter();
+    }
+  });
+}
+
+async function handlePriceHistoryQuickSnap(evt) {
+  const inp = evt && evt.target;
+  const file = inp && inp.files && inp.files[0];
+  if (inp) inp.value = '';
+  if (!file) return;
+  setPriceHistoryCamStatus('🔎 Reading barcode from photo…', '');
+  try {
+    const detWrap = (typeof getInlineBarcodeDetectorV193 === 'function') ? await getInlineBarcodeDetectorV193() : null;
+    if (detWrap && detWrap.detector) {
+      const bmp = await createImageBitmap(file);
+      const codes = await detWrap.detector.detect(bmp);
+      if (bmp && typeof bmp.close === 'function') bmp.close();
+      if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+        onPriceHistoryBarcodeScanned(codes[0].rawValue);
+        return;
+      }
+    }
+    if (typeof Html5Qrcode !== 'undefined') {
+      const tmpId = 'pph-tmp-qr-' + Date.now();
+      const div = document.createElement('div');
+      div.id = tmpId;
+      div.style.display = 'none';
+      document.body.appendChild(div);
+      try {
+        const h5 = new Html5Qrcode(tmpId, { verbose: false });
+        const decoded = await h5.scanFile(file, false);
+        h5.clear();
+        if (decoded) {
+          onPriceHistoryBarcodeScanned(decoded);
+          return;
+        }
+      } finally {
+        div.remove();
+      }
+    }
+    setPriceHistoryCamStatus('⚠ No barcode detected in photo — try again or type product name.', 'warn');
+  } catch (e) {
+    setPriceHistoryCamStatus('⚠ Could not read photo — try again.', 'warn');
+  }
+}
+
+async function startPriceHistoryBarcodeScan() {
+  const vid = document.getElementById('pph-cam-video');
+  const h5El = document.getElementById('pph-html5-reader');
+  const ret = document.getElementById('pph-reticle');
+  if (!vid || !_pphScannerOpen) return;
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) return;
+
+  stopPriceHistoryBarcodeScan();
+  const runToken = ++_pphCamRunToken;
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setPriceHistoryCamStatus('Camera unavailable — use search box above.', 'warn');
+    return;
+  }
+  setPriceHistoryCamStatus('🎥 Starting barcode camera…', '');
+
+  const detWrap = (typeof getInlineBarcodeDetectorV193 === 'function') ? await getInlineBarcodeDetectorV193() : null;
+  if (runToken !== _pphCamRunToken || !_pphScannerOpen) return;
+
+  if (detWrap && detWrap.detector) {
+    const detector = detWrap.detector;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      if (runToken !== _pphCamRunToken || !_pphScannerOpen) {
+        try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        return;
+      }
+      _pphCamStream = stream;
+      _pphCamActive = true;
+      if (h5El) h5El.style.display = 'none';
+      vid.srcObject = stream;
+      vid.style.display = 'block';
+      await vid.play();
+      if (ret) ret.style.display = 'flex';
+      setPriceHistoryCamStatus('✓ Point camera at product barcode to load price history', '');
+
+      const tick = async () => {
+        if (runToken !== _pphCamRunToken || !_pphCamActive || !_pphScannerOpen) return;
+        if (vid.readyState >= 2) {
+          try {
+            const codes = await detector.detect(vid);
+            if (runToken === _pphCamRunToken && Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+              onPriceHistoryBarcodeScanned(codes[0].rawValue);
+              return;
+            }
+          } catch (e) {}
+        }
+        if (runToken === _pphCamRunToken && _pphCamActive && _pphScannerOpen) {
+          _pphCamTimer = setTimeout(tick, 160);
+        }
+      };
+      _pphCamTimer = setTimeout(tick, 120);
+      return;
+    } catch (err) {
+      stopPriceHistoryBarcodeScan();
+    }
+  }
+
+  if (typeof Html5Qrcode !== 'undefined' && h5El) {
+    try {
+      vid.style.display = 'none';
+      if (ret) ret.style.display = 'none';
+      h5El.style.display = 'block';
+      _pphCamHtml5 = new Html5Qrcode('pph-html5-reader', { verbose: false });
+      await _pphCamHtml5.start(
+        { facingMode: 'environment' },
+        { fps: 12, qrbox: (vw, vh) => ({ width: Math.max(170, Math.round(vw * 0.78)), height: Math.max(85, Math.round(vh * 0.44)) }) },
+        (decoded) => { onPriceHistoryBarcodeScanned(decoded); },
+        () => {}
+      );
+      _pphCamActive = true;
+      setPriceHistoryCamStatus('✓ Point camera at product barcode to load price history', '');
+      return;
+    } catch (e) {}
+  }
+
+  setPriceHistoryCamStatus('Camera could not start — search by product name or SKU above.', 'warn');
 }
 
 function collectLocalPricePointsForItem_(item) {
@@ -21245,6 +21885,7 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
     productId: _pphSelectedItem.productId || '',
     sku: _pphSelectedItem.sku || '',
     product: _pphSelectedItem.product || '',
+    preferFreshProduce: Boolean(_pphSelectedItem.preferFreshProduce || isBareFreshProduceQueryV212_(_pphSelectedItem.product || '')),
     daysBack: daysBack,
     forceRefresh: Boolean(forceRefresh)
   }, function(res) {
@@ -21294,6 +21935,18 @@ function renderProductPriceChartFromData(res) {
     merged.push(p);
   });
 
+  const fallbackAvgCost = Number((res && res.currentAvgCost) || (item && item.avgCost) || 0);
+  if (!merged.length && fallbackAvgCost > 0) {
+    merged.push({
+      dateKey: getLocalDateKey(),
+      supplierCost: Math.round(fallbackAvgCost * 100) / 100,
+      retailPrice: curRetail > 0 ? curRetail : null,
+      supplier: (item && item.supplier) || 'POS Current Cost',
+      qty: 1,
+      source: 'Auphan POS Current Cost'
+    });
+  }
+
   const series = bucketPriceHistoryPoints_(merged, _pphGroupBy, curRetail);
   const validCosts = series.filter(s => s.supplierCost !== null && s.supplierCost > 0);
 
@@ -21305,9 +21958,10 @@ function renderProductPriceChartFromData(res) {
     canvas.style.display = 'none';
     if (emptyEl) {
       emptyEl.style.display = 'block';
-      emptyEl.innerHTML = `No supplier receiving price entries found for <strong>${escapeCashOutHtml(item ? item.product : '')}</strong> in this window.` +
+      const diagNote = (res && res.debugNote) ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">(${escapeCashOutHtml(res.debugNote)})</div>` : '';
+      emptyEl.innerHTML = `No receiving unit costs found for <strong>${escapeCashOutHtml(item ? item.product : '')}</strong> in this window.` +
         (curRetail > 0 ? ` Current retail price in POS: <strong>$${curRetail.toFixed(2)}</strong>.` : '') +
-        ` Try switching timeframe to <strong>1Y</strong> or <strong>All</strong>, or check Auphan Receiving unit prices.`;
+        ` Try switching timeframe to <strong>1Y</strong> or <strong>All</strong>.` + diagNote;
     }
     summaryEl.innerHTML = '';
     return;
@@ -21402,7 +22056,10 @@ function renderProductPriceChartFromData(res) {
           callbacks: {
             label: function(context) {
               const v = context.parsed.y;
-              return v !== null ? `${context.dataset.label}: $${Number(v).toFixed(2)}` : '';
+              if (v === null) return '';
+              const pt = series[context.dataIndex];
+              const sup = (context.datasetIndex === 0 && pt && pt.supplier) ? ` (${pt.supplier})` : '';
+              return `${context.dataset.label}: $${Number(v).toFixed(2)}${sup}`;
             }
           }
         }
@@ -21482,9 +22139,29 @@ function renderAdminProductPriceHistoryCard() {
     </div>
 
     <div style="position:relative; margin-bottom:8px;">
-      <input type="text" id="pph-search-input" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" value="${escapeCashOutHtml(_pphSearchQuery)}" placeholder="🔍 Search product or SKU (e.g. Tomatillo, Poblano, Valentina)..." oninput="onProductPriceSearchInput(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); handleProductPriceSearchEnter(); }">
+      <div style="display:flex; gap:6px; align-items:center;">
+        <input type="text" id="pph-search-input" class="notes-box" style="flex:1; min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" value="${escapeCashOutHtml(_pphSearchQuery)}" placeholder="🔍 Search product or SKU (e.g. Tomatillo, Poblano, Valentina)..." oninput="onProductPriceSearchInput(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); handleProductPriceSearchEnter(); }">
+        <button type="button" id="pph-scan-toggle-btn" class="co-subtle-toggle-btn ${_pphScannerOpen ? 'active-chip' : ''}" style="flex:none; padding:7px 10px; font-size:11.5px; font-weight:800; white-space:nowrap;" onclick="togglePriceHistoryScanner()">${_pphScannerOpen ? '✕ Hide Cam' : '📷 Scan'}</button>
+      </div>
       <div id="pph-search-results" style="display:none; margin-top:6px; max-height:200px; overflow-y:auto; flex-direction:column; gap:5px;"></div>
     </div>
+
+    ${_pphScannerOpen ? `
+      <div style="margin-bottom:10px; padding:9px; background:var(--bg-dark); border:1.5px solid var(--brand-teal); border-radius:11px;">
+        <div class="grocery-inline-vf-shell" style="max-height:185px; margin-bottom:6px;">
+          <video id="pph-cam-video" playsinline muted autoplay style="width:100%; height:100%; object-fit:cover; display:none;"></video>
+          <div id="pph-html5-reader" style="width:100%; height:100%; display:none;"></div>
+          <div class="grocery-inline-reticle" id="pph-reticle">
+            <div class="grocery-inline-reticle-box"><div class="grocery-inline-laser"></div></div>
+          </div>
+          <div class="grocery-inline-cam-bar" style="justify-content:flex-end;">
+            <button type="button" class="grocery-inline-cam-chip" onclick="const si=document.getElementById('pph-snap-input'); if(si) si.click();">📸 Snap</button>
+          </div>
+          <input type="file" id="pph-snap-input" accept="image/*" capture="environment" style="display:none;" onchange="handlePriceHistoryQuickSnap(event)">
+        </div>
+        <div id="pph-cam-status" class="grocery-inline-status">🎥 Starting barcode camera…</div>
+      </div>
+    ` : ''}
 
     <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:10px;">
       <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">Quick check:</span>

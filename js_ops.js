@@ -2513,7 +2513,8 @@ employeeColors,
 employeePins,
 employeeRoles,
 distributorConfig,
-storeStockCountHistory: (typeof storeStockCountHistory !== 'undefined' && Array.isArray(storeStockCountHistory)) ? storeStockCountHistory : []
+storeStockCountHistory: (typeof storeStockCountHistory !== 'undefined' && Array.isArray(storeStockCountHistory)) ? storeStockCountHistory : [],
+storeStockCountZones: (typeof getStoreStockZonesList === 'function') ? getStoreStockZonesList() : []
 };
 }
 function applyStatePayloadToMemory(data) {
@@ -2994,6 +2995,9 @@ cookingInProgress[pid] = incCk;
 }
 });
 if (typeof pruneExpiredCookingInProgress === 'function') pruneExpiredCookingInProgress();
+}
+if (Array.isArray(data.storeStockCountZones) && data.storeStockCountZones.length > 0 && typeof saveStoreStockZonesList === 'function') {
+saveStoreStockZonesList(data.storeStockCountZones, true);
 }
 if (Array.isArray(data.storeStockCountHistory)) {
 window.storeStockCountHistory = data.storeStockCountHistory;

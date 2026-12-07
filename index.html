@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=209">
-  <link rel="stylesheet" href="styles.css?v=209">
+  <link rel="manifest" href="manifest.json?v=212">
+  <link rel="stylesheet" href="styles.css?v=212">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +147,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v209</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v212</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -1549,6 +1549,23 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
   </div>
 </div>
 
+<!-- Active Zone / Location Selector + Uncounted Counter -->
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; padding:9px 11px; background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--brand-teal); border-radius:11px;">
+  <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; flex:1; min-width:210px;">
+    <label for="ssc-active-zone-select" style="font-size:10.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase; letter-spacing:0.04em; white-space:nowrap;">Counting Zone:</label>
+    <select id="ssc-active-zone-select" class="notes-box" style="flex:1; min-width:170px; min-height:34px; margin-bottom:0; padding:5px 9px; font-size:12.5px; font-weight:800;" onchange="setActiveStoreStockZone(this.value)">
+      <option value="Aisle 1 — Chips & Snacks">Aisle 1 — Chips &amp; Snacks</option>
+      <option value="Aisle 2 — Salsas, Canned & Beans">Aisle 2 — Salsas, Canned &amp; Beans</option>
+      <option value="Aisle 3 — Chiles, Spices & Dry Goods">Aisle 3 — Chiles, Spices &amp; Dry Goods</option>
+      <option value="Aisle 4 — Candy & Open-Box">Aisle 4 — Candy &amp; Open-Box</option>
+      <option value="Fridge & Dairy">Fridge &amp; Dairy</option>
+      <option value="Backroom / Overstock">Backroom / Overstock</option>
+    </select>
+  </div>
+  <button type="button" id="ssc-uncounted-toggle-btn" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; font-weight:800;" onclick="toggleStoreStockUncountedDrawer()">Uncounted: —</button>
+</div>
+<div id="ssc-uncounted-drawer" style="display:none; margin-bottom:10px; padding:10px 11px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:11px;"></div>
+
 <!-- Live Camera Scanner (opens immediately, matches Grocery Restock Scanner) -->
 <div class="history-card" style="padding:12px; margin-bottom:12px; border-left:4px solid var(--brand-teal);">
   <div class="grocery-inline-vf-shell" id="ssc-vf-shell" onclick="handleStoreStockTapToFocus(event)">
@@ -2118,6 +2135,20 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
       <input type="number" id="settings-ssc-max-jump" min="2" max="100" value="10" class="notes-box" style="min-height:34px; margin-bottom:0; padding:6px 9px; font-size:13px; font-weight:800;" onchange="updateStoreStockCountSetting('stockCountMaxJumpFactor', Number(this.value) || 10)">
     </div>
   </div>
+  <div style="padding:10px 12px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+      <div>
+        <div style="font-size:12px; font-weight:800; color:var(--text-main);">Store Counting Zones (Aisles &amp; Sections)</div>
+        <div style="font-size:10.5px; color:var(--text-muted);">Rename, add, or remove the sections shown in the Store Stock Count dropdown.</div>
+      </div>
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 8px; font-size:10.5px;" onclick="resetStoreStockZonesToDefault()">↻ Reset Defaults</button>
+    </div>
+    <div id="settings-ssc-zones-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;"></div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <input type="text" id="settings-ssc-new-zone-input" class="notes-box" style="min-height:34px; margin-bottom:0; padding:6px 9px; font-size:12px; flex:1;" placeholder="New zone name (e.g., Front Counter, Freezer, Tortillas)..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); addNewStoreStockZoneInSettings(); }">
+      <button type="button" class="btn btn-primary" style="flex:none; padding:7px 12px; font-size:11.5px;" onclick="addNewStoreStockZoneInSettings()">+ Add Zone</button>
+    </div>
+  </div>
 </div>
 </div>
 </div>
@@ -2206,8 +2237,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=209"></script>
-<script src="js_ops.js?v=209"></script>
-<script src="js_modules.js?v=209"></script>
+<script src="js_core.js?v=212"></script>
+<script src="js_ops.js?v=212"></script>
+<script src="js_modules.js?v=212"></script>
 </body>
 </html>
