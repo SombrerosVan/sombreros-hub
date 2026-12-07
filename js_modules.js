@@ -18033,6 +18033,7 @@ function callAppsScriptApi(actionName, payload, callback) {
       else if (actionName === 'pushStoreStockCount') runner.pushStoreStockCount(Object.assign({}, body, { staff: currentLoggedInUser || 'Staff' }));
       else if (actionName === 'getStoreStockCountHistory') runner.getStoreStockCountHistoryServer();
       else if (actionName === 'syncEmployeesFromAuphan') runner.syncEmployeesFromAuphan(body);
+      else if (actionName === 'getProductPriceHistory') runner.getProductPriceHistoryServer(body);
       else done({ ok: false, error: 'Unsupported Apps Script action: ' + actionName });
     } catch (e) {
       done({ ok: false, error: String(e) });
@@ -20941,5 +20942,578 @@ function promptKitchenInStockOverrideModal(flaggedList, onConfirmProceed) {
       return _origSubmitFinal.apply(this, arguments);
     };
     submitFinalOrder._v205KposHooked = true;
+  }
+})();
+// =========================================================================
+// v209: PRODUCT SUPPLIER COST vs. OUR RETAIL PRICE TIME GRAPH & SPIKE ALERTS
+// Renders inside Admin Command Center (below Store Margin Pulse) so Admin
+// can pick any product (e.g., Tomatillos, Poblano Peppers, Chiles, Grocery),
+// choose timeframe (30D / 90D / 6M / 1Y / ALL) & grouping (Day / Month / Year),
+// and inspect supplier cost jumps alongside our current/historical retail price.
+// =========================================================================
+let _pphChartInstance = null;
+let _pphRangeKey = '1y';       // '30d' | '90d' | '6m' | '1y' | 'all'
+let _pphGroupBy = 'day';       // 'day' | 'month' | 'year'
+let _pphSelectedItem = null;   // { productId, sku, product, supplier, retailPrice, avgCost, stock }
+let _pphSearchQuery = '';
+let _pphServerCache = {};      // cacheKey -> response
+let _pphLoading = false;
+
+function ensureProductPriceHistoryCardInjected() {
+  const anchorSlot = document.getElementById('admin-pnl-pulse-home-slot');
+  const panelsWrap = document.getElementById('admin-overview-panels');
+  if (!panelsWrap) return null;
+  let card = document.getElementById('admin-product-price-graph-card');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'admin-product-price-graph-card';
+    card.className = 'levels-widget';
+    card.style.cssText = 'max-width:100%; margin-top:0; margin-bottom:14px; border-left:4px solid var(--amber-zone); padding:13px 15px;';
+    if (anchorSlot && anchorSlot.parentNode) {
+      anchorSlot.parentNode.insertBefore(card, anchorSlot.nextSibling);
+    } else {
+      panelsWrap.insertBefore(card, panelsWrap.firstChild);
+    }
+  }
+  return card;
+}
+
+function getPriceGraphProductPool_() {
+  const map = new Map();
+  const addItem = (raw) => {
+    if (!raw || typeof raw !== 'object') return;
+    const name = String(raw.product || raw.name || '').trim();
+    if (!name) return;
+    const pid = String(raw.productId || raw.id || '').trim();
+    const sku = String(raw.sku || raw.barcode || '').trim();
+    const key = pid ? ('id:' + pid) : (sku ? ('sku:' + sku.toLowerCase()) : ('nm:' + name.toLowerCase()));
+    const prev = map.get(key);
+    const retailPrice = Number(raw.price || raw.retailPrice || 0);
+    const avgCost = Number(raw.avgCost || raw.unitCost || 0);
+    const stock = (raw.stock !== undefined && raw.stock !== null && raw.stock !== '') ? Number(raw.stock) : null;
+    if (!prev) {
+      map.set(key, {
+        key,
+        productId: pid,
+        sku,
+        product: name,
+        supplier: String(raw.supplier || '').trim(),
+        category: String(raw.parentCategory || raw.category || '').trim(),
+        retailPrice: retailPrice > 0 ? retailPrice : 0,
+        avgCost: avgCost > 0 ? avgCost : 0,
+        stock
+      });
+    } else {
+      if (!prev.productId && pid) prev.productId = pid;
+      if (!prev.sku && sku) prev.sku = sku;
+      if (!prev.supplier && raw.supplier) prev.supplier = String(raw.supplier).trim();
+      if (retailPrice > 0) prev.retailPrice = retailPrice;
+      if (avgCost > 0) prev.avgCost = avgCost;
+      if (stock !== null) prev.stock = stock;
+    }
+  };
+
+  if (typeof auphanCatalogCache !== 'undefined' && Array.isArray(auphanCatalogCache)) {
+    auphanCatalogCache.forEach(addItem);
+  }
+  if (typeof sscCatalogCache !== 'undefined' && Array.isArray(sscCatalogCache)) {
+    sscCatalogCache.forEach(addItem);
+  }
+  if (Array.isArray(auphanLastPulledReceiving)) {
+    auphanLastPulledReceiving.forEach(addItem);
+  }
+  return Array.from(map.values()).sort((a, b) => a.product.localeCompare(b.product));
+}
+
+function getPriceHistoryRangeDays_(rKey) {
+  if (rKey === '30d') return 30;
+  if (rKey === '90d') return 90;
+  if (rKey === '6m') return 183;
+  if (rKey === '1y') return 365;
+  return 730; // 'all' (2 years of Auphan receiving + local log)
+}
+
+function setProductPriceRange(rKey) {
+  _pphRangeKey = rKey || '1y';
+  if (_pphRangeKey === '30d' || _pphRangeKey === '90d') {
+    _pphGroupBy = 'day';
+  }
+  if (_pphSelectedItem) {
+    loadAndRenderSelectedProductPriceHistory(false);
+  } else {
+    renderAdminProductPriceHistoryCard();
+  }
+}
+
+function setProductPriceGroupBy(gKey) {
+  _pphGroupBy = gKey || 'day';
+  if (_pphSelectedItem) {
+    loadAndRenderSelectedProductPriceHistory(false);
+  } else {
+    renderAdminProductPriceHistoryCard();
+  }
+}
+
+function onProductPriceSearchInput(val) {
+  _pphSearchQuery = String(val || '');
+  renderProductPriceSearchDropdown();
+}
+
+function renderProductPriceSearchDropdown() {
+  const drop = document.getElementById('pph-search-results');
+  if (!drop) return;
+  const q = String(_pphSearchQuery || '').trim().toLowerCase();
+  const pool = getPriceGraphProductPool_();
+  if (!q) {
+    drop.style.display = 'none';
+    drop.innerHTML = '';
+    return;
+  }
+  const matches = pool.filter(it => {
+    const hay = [it.product, it.sku, it.supplier, it.category].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }).slice(0, 22);
+
+  drop.style.display = 'flex';
+  if (!matches.length) {
+    drop.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); padding:7px 9px;">No catalog match for "${escapeCashOutHtml(q)}". Press Enter to query Auphan receiving invoices directly for "${escapeCashOutHtml(q)}".</div>`;
+    return;
+  }
+  drop.innerHTML = matches.map(it => {
+    const safeKey = escapeCashOutHtml(it.key).replace(/'/g, "\\'");
+    const costTag = it.avgCost > 0 ? `Cost: $${it.avgCost.toFixed(2)}` : '';
+    const sellTag = it.retailPrice > 0 ? `Sell: $${it.retailPrice.toFixed(2)}` : '';
+    const meta = [it.sku, it.supplier, costTag, sellTag].filter(Boolean).join(' · ');
+    return `<button type="button" onclick="selectProductForPriceGraph('${safeKey}')" style="text-align:left; width:100%; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:8px; padding:7px 10px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text-main);">
+      <div style="min-width:0; flex:1;">
+        <div style="font-size:12.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeCashOutHtml(it.product)}</div>
+        <div style="font-size:10.5px; color:var(--text-muted);">${escapeCashOutHtml(meta || 'Auphan Product')}</div>
+      </div>
+      <span style="font-size:11px; font-weight:800; color:var(--brand-teal); white-space:nowrap;">View Graph ➔</span>
+    </button>`;
+  }).join('');
+}
+
+function handleProductPriceSearchEnter() {
+  const q = String(_pphSearchQuery || '').trim();
+  if (!q) return;
+  const pool = getPriceGraphProductPool_();
+  const exact = pool.find(it => it.product.toLowerCase() === q.toLowerCase() || (it.sku && it.sku.toLowerCase() === q.toLowerCase()));
+  if (exact) {
+    selectProductForPriceGraph(exact.key);
+    return;
+  }
+  // Allow querying Auphan receiving logs by custom keyword (e.g. "tomatillo" or "poblano")
+  _pphSelectedItem = {
+    key: 'custom:' + q.toLowerCase(),
+    productId: '',
+    sku: '',
+    product: q,
+    supplier: '',
+    category: '',
+    retailPrice: 0,
+    avgCost: 0,
+    stock: null
+  };
+  const drop = document.getElementById('pph-search-results');
+  if (drop) { drop.style.display = 'none'; drop.innerHTML = ''; }
+  loadAndRenderSelectedProductPriceHistory(true);
+}
+
+function selectProductForPriceGraph(itemKey) {
+  const pool = getPriceGraphProductPool_();
+  const found = pool.find(it => it.key === itemKey);
+  if (!found) return;
+  _pphSelectedItem = found;
+  _pphSearchQuery = found.product;
+  const inp = document.getElementById('pph-search-input');
+  if (inp) inp.value = found.product;
+  const drop = document.getElementById('pph-search-results');
+  if (drop) { drop.style.display = 'none'; drop.innerHTML = ''; }
+  loadAndRenderSelectedProductPriceHistory(false);
+}
+
+function selectQuickProductPresetForGraph(keyword) {
+  const pool = getPriceGraphProductPool_();
+  const low = String(keyword || '').toLowerCase();
+  const found = pool.find(it => it.product.toLowerCase().indexOf(low) !== -1);
+  if (found) {
+    selectProductForPriceGraph(found.key);
+  } else {
+    _pphSearchQuery = keyword;
+    const inp = document.getElementById('pph-search-input');
+    if (inp) inp.value = keyword;
+    handleProductPriceSearchEnter();
+  }
+}
+
+function collectLocalPricePointsForItem_(item) {
+  const points = [];
+  if (!item) return points;
+  const targetPid = String(item.productId || '').trim();
+  const targetSku = String(item.sku || '').trim().toLowerCase();
+  const targetLow = String(item.product || '').trim().toLowerCase();
+
+  const matches = (rec) => {
+    if (!rec) return false;
+    if (targetPid && rec.productId && String(rec.productId).trim() === targetPid) return true;
+    if (targetSku && rec.sku && String(rec.sku).trim().toLowerCase() === targetSku) return true;
+    const rName = String(rec.product || rec.name || '').trim().toLowerCase();
+    return Boolean(targetLow && rName && (rName === targetLow || rName.indexOf(targetLow) !== -1 || targetLow.indexOf(rName) !== -1));
+  };
+
+  if (Array.isArray(auphanLastPulledReceiving)) {
+    auphanLastPulledReceiving.forEach(r => {
+      if (!matches(r)) return;
+      const dk = typeof extractAuphanReceiveDateKey === 'function'
+        ? extractAuphanReceiveDateKey(r.receiveDate || '')
+        : String(r.receiveDate || '').slice(0, 10);
+      const uc = Number(r.unitCost || 0) > 0
+        ? Number(r.unitCost)
+        : ((Number(r.totalCost || 0) > 0 && Number(r.qty || 0) > 0) ? (Number(r.totalCost) / Number(r.qty)) : 0);
+      if (dk && uc > 0) {
+        points.push({
+          dateKey: dk,
+          supplierCost: Math.round(uc * 100) / 100,
+          retailPrice: item.retailPrice > 0 ? item.retailPrice : null,
+          supplier: String(r.supplier || item.supplier || '').trim(),
+          qty: Number(r.qty || 0),
+          source: 'Auphan Receiving'
+        });
+      }
+    });
+  }
+  return points;
+}
+
+function bucketPriceHistoryPoints_(rawPoints, groupBy, fallbackRetailPrice) {
+  const sorted = (rawPoints || [])
+    .filter(p => p && p.dateKey)
+    .slice()
+    .sort((a, b) => String(a.dateKey).localeCompare(String(b.dateKey)));
+
+  const buckets = new Map();
+  sorted.forEach(pt => {
+    const dk = String(pt.dateKey);
+    const bKey = groupBy === 'year' ? dk.slice(0, 4) : (groupBy === 'month' ? dk.slice(0, 7) : dk.slice(0, 10));
+    if (!buckets.has(bKey)) {
+      buckets.set(bKey, {
+        label: bKey,
+        costs: [],
+        retails: [],
+        suppliers: new Set(),
+        totalQty: 0
+      });
+    }
+    const b = buckets.get(bKey);
+    if (Number(pt.supplierCost) > 0) b.costs.push(Number(pt.supplierCost));
+    if (Number(pt.retailPrice) > 0) b.retails.push(Number(pt.retailPrice));
+    if (pt.supplier) b.suppliers.add(pt.supplier);
+    b.totalQty += Number(pt.qty || 0);
+  });
+
+  const out = [];
+  buckets.forEach((b) => {
+    // Use latest cost in the bucket (or average if multiple) so spikes stand out clearly
+    const latestCost = b.costs.length ? b.costs[b.costs.length - 1] : null;
+    const latestRetail = b.retails.length ? b.retails[b.retails.length - 1] : (fallbackRetailPrice > 0 ? fallbackRetailPrice : null);
+    out.push({
+      label: b.label,
+      supplierCost: latestCost !== null ? Math.round(latestCost * 100) / 100 : null,
+      retailPrice: latestRetail !== null ? Math.round(latestRetail * 100) / 100 : null,
+      supplier: Array.from(b.suppliers).join(', ')
+    });
+  });
+  return out;
+}
+
+function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
+  renderAdminProductPriceHistoryCard();
+  if (!_pphSelectedItem) return;
+  const daysBack = getPriceHistoryRangeDays_(_pphRangeKey);
+  const cKey = (_pphSelectedItem.key || _pphSelectedItem.product) + '::' + daysBack;
+
+  if (!forceRefresh && _pphServerCache[cKey]) {
+    renderProductPriceChartFromData(_pphServerCache[cKey]);
+    return;
+  }
+
+  _pphLoading = true;
+  renderAdminProductPriceHistoryCard();
+
+  callAppsScriptApi('getProductPriceHistory', {
+    productId: _pphSelectedItem.productId || '',
+    sku: _pphSelectedItem.sku || '',
+    product: _pphSelectedItem.product || '',
+    daysBack: daysBack,
+    forceRefresh: Boolean(forceRefresh)
+  }, function(res) {
+    _pphLoading = false;
+    if (res && res.ok) {
+      _pphServerCache[cKey] = res;
+      if (res.currentRetailPrice > 0 && _pphSelectedItem) {
+        _pphSelectedItem.retailPrice = Number(res.currentRetailPrice);
+      }
+      if (res.currentAvgCost > 0 && _pphSelectedItem && !_pphSelectedItem.avgCost) {
+        _pphSelectedItem.avgCost = Number(res.currentAvgCost);
+      }
+      renderAdminProductPriceHistoryCard();
+      renderProductPriceChartFromData(res);
+    } else {
+      renderAdminProductPriceHistoryCard();
+      const localPts = collectLocalPricePointsForItem_(_pphSelectedItem);
+      renderProductPriceChartFromData({
+        ok: true,
+        points: localPts,
+        currentRetailPrice: _pphSelectedItem ? _pphSelectedItem.retailPrice : 0,
+        note: (res && res.error) ? res.error : ''
+      });
+    }
+  });
+}
+
+function renderProductPriceChartFromData(res) {
+  const summaryEl = document.getElementById('pph-kpi-summary');
+  const canvas = document.getElementById('pph-history-canvas');
+  const emptyEl = document.getElementById('pph-empty-msg');
+  if (!canvas || !summaryEl) return;
+
+  const item = _pphSelectedItem;
+  const curRetail = Number((res && res.currentRetailPrice) || (item && item.retailPrice) || 0);
+  const localPts = collectLocalPricePointsForItem_(item);
+  const serverPts = (res && Array.isArray(res.points)) ? res.points : [];
+
+  // Merge server receiving points + local receiving points by dateKey + supplierCost
+  const seen = new Set();
+  const merged = [];
+  serverPts.concat(localPts).forEach(p => {
+    if (!p || !p.dateKey) return;
+    const sig = String(p.dateKey) + '|' + Number(p.supplierCost || 0).toFixed(2);
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    merged.push(p);
+  });
+
+  const series = bucketPriceHistoryPoints_(merged, _pphGroupBy, curRetail);
+  const validCosts = series.filter(s => s.supplierCost !== null && s.supplierCost > 0);
+
+  if (!validCosts.length) {
+    if (_pphChartInstance) {
+      try { _pphChartInstance.destroy(); } catch (e) {}
+      _pphChartInstance = null;
+    }
+    canvas.style.display = 'none';
+    if (emptyEl) {
+      emptyEl.style.display = 'block';
+      emptyEl.innerHTML = `No supplier receiving price entries found for <strong>${escapeCashOutHtml(item ? item.product : '')}</strong> in this window.` +
+        (curRetail > 0 ? ` Current retail price in POS: <strong>$${curRetail.toFixed(2)}</strong>.` : '') +
+        ` Try switching timeframe to <strong>1Y</strong> or <strong>All</strong>, or check Auphan Receiving unit prices.`;
+    }
+    summaryEl.innerHTML = '';
+    return;
+  }
+
+  if (emptyEl) emptyEl.style.display = 'none';
+  canvas.style.display = 'block';
+
+  const firstCost = validCosts[0].supplierCost;
+  const latestCost = validCosts[validCosts.length - 1].supplierCost;
+  const deltaAmt = Math.round((latestCost - firstCost) * 100) / 100;
+  const deltaPct = firstCost > 0 ? Math.round(((latestCost - firstCost) / firstCost) * 1000) / 10 : 0;
+  const isSpike = deltaPct >= 15;
+  const marginPct = (curRetail > 0 && latestCost > 0)
+    ? Math.round(((curRetail - latestCost) / curRetail) * 1000) / 10
+    : null;
+
+  summaryEl.innerHTML = `
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:7px 10px;">
+      <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">First Cost (${escapeCashOutHtml(validCosts[0].label)})</div>
+      <div style="font-size:14px; font-weight:900; color:var(--text-main); margin-top:2px;">$${firstCost.toFixed(2)}</div>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid ${isSpike ? 'var(--brand-red)' : 'var(--card-border)'}; border-radius:9px; padding:7px 10px;">
+      <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Latest Supplier Cost</div>
+      <div style="font-size:14px; font-weight:900; color:${isSpike ? 'var(--brand-red)' : 'var(--amber-zone)'}; margin-top:2px;">$${latestCost.toFixed(2)} <span style="font-size:11px;">(${deltaPct >= 0 ? '+' : ''}${deltaPct}%)</span></div>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:7px 10px;">
+      <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Our Retail Price</div>
+      <div style="font-size:14px; font-weight:900; color:var(--brand-teal); margin-top:2px;">${curRetail > 0 ? ('$' + curRetail.toFixed(2)) : 'Not set (Kitchen / Raw)'}</div>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:7px 10px;">
+      <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Gross Margin</div>
+      <div style="font-size:14px; font-weight:900; color:${marginPct === null ? 'var(--text-muted)' : (marginPct < 35 ? 'var(--brand-red)' : 'var(--green-zone)')}; margin-top:2px;">${marginPct !== null ? (marginPct.toFixed(1) + '%') : '—'}</div>
+    </div>
+  `;
+
+  if (typeof Chart === 'undefined') return;
+  if (_pphChartInstance) {
+    try { _pphChartInstance.destroy(); } catch (e) {}
+    _pphChartInstance = null;
+  }
+
+  const labels = series.map(s => s.label);
+  const costData = series.map(s => s.supplierCost);
+  const retailData = series.map(s => (s.retailPrice && s.retailPrice > 0) ? s.retailPrice : null);
+  const hasRetailSeries = retailData.some(v => v !== null && v > 0);
+
+  const datasets = [
+    {
+      label: 'Supplier Unit Cost ($)',
+      data: costData,
+      borderColor: '#F59E0B',
+      backgroundColor: 'rgba(245, 158, 11, 0.16)',
+      borderWidth: 2.5,
+      pointRadius: 4,
+      pointHoverRadius: 6,
+      tension: 0.25,
+      spanGaps: true,
+      fill: true
+    }
+  ];
+
+  if (hasRetailSeries) {
+    datasets.push({
+      label: 'Our Retail Price ($)',
+      data: retailData,
+      borderColor: '#14B8A6',
+      backgroundColor: 'rgba(20, 184, 166, 0.10)',
+      borderWidth: 2.5,
+      borderDash: [6, 4],
+      pointRadius: 3.5,
+      pointHoverRadius: 5,
+      tension: 0.15,
+      spanGaps: true,
+      fill: false
+    });
+  }
+
+  const ctx = canvas.getContext('2d');
+  _pphChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: { color: '#CBD5E1', font: { size: 11, weight: '700' } }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const v = context.parsed.y;
+              return v !== null ? `${context.dataset.label}: $${Number(v).toFixed(2)}` : '';
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#94A3B8', font: { size: 10.5 } },
+          grid: { color: 'rgba(148, 163, 184, 0.12)' }
+        },
+        y: {
+          beginAtZero: false,
+          ticks: {
+            color: '#94A3B8',
+            font: { size: 10.5 },
+            callback: function(val) { return '$' + Number(val).toFixed(2); }
+          },
+          grid: { color: 'rgba(148, 163, 184, 0.12)' }
+        }
+      }
+    }
+  });
+}
+
+function renderAdminProductPriceHistoryCard() {
+  const card = ensureProductPriceHistoryCardInjected();
+  if (!card) return;
+  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+
+  // Ensure catalog is loaded so product picker has all ~2,753 items
+  if (typeof ensureKitchenPosStockCacheLoaded === 'function' && getPriceGraphProductPool_().length === 0) {
+    ensureKitchenPosStockCacheLoaded(false);
+  }
+
+  const rangeBtns = [
+    { id: '30d', lbl: '30D' },
+    { id: '90d', lbl: '90D' },
+    { id: '6m', lbl: '6M' },
+    { id: '1y', lbl: '1Y' },
+    { id: 'all', lbl: 'All' }
+  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_pphRangeKey === b.id ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="setProductPriceRange('${b.id}')">${b.lbl}</button>`).join('');
+
+  const groupBtns = [
+    { id: 'day', lbl: 'Day' },
+    { id: 'month', lbl: 'Month' },
+    { id: 'year', lbl: 'Year' }
+  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_pphGroupBy === b.id ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="setProductPriceGroupBy('${b.id}')">${b.lbl}</button>`).join('');
+
+  const quickChips = ['Tomatillo', 'Poblano', 'Avocado', 'Lime', 'Jalapeno'].map(kw =>
+    `<button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="selectQuickProductPresetForGraph('${kw}')">${kw}</button>`
+  ).join('');
+
+  const selTitle = _pphSelectedItem
+    ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <div>
+          <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(_pphSelectedItem.product)}</strong>
+          ${_pphSelectedItem.sku ? `<span style="font-size:11px; color:var(--text-muted); font-family:monospace; margin-left:6px;">${escapeCashOutHtml(_pphSelectedItem.sku)}</span>` : ''}
+          ${_pphSelectedItem.supplier ? `<span style="font-size:11px; color:var(--brand-teal); margin-left:6px;">· ${escapeCashOutHtml(_pphSelectedItem.supplier)}</span>` : ''}
+        </div>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="loadAndRenderSelectedProductPriceHistory(true)">↻ Refresh</button>
+      </div>`
+    : '';
+
+  card.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+      <div>
+        <div style="font-size:10.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">📈 Supplier Cost vs. Retail Price History</div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-top:1px;">Select any product to track supplier cost increases alongside our retail price over Day, Month, or Year.</div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <div style="display:flex; gap:3px;">${rangeBtns}</div>
+        <div style="display:flex; gap:3px; border-left:1px solid var(--card-border); padding-left:6px;">${groupBtns}</div>
+      </div>
+    </div>
+
+    <div style="position:relative; margin-bottom:8px;">
+      <input type="text" id="pph-search-input" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" value="${escapeCashOutHtml(_pphSearchQuery)}" placeholder="🔍 Search product or SKU (e.g. Tomatillo, Poblano, Valentina)..." oninput="onProductPriceSearchInput(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); handleProductPriceSearchEnter(); }">
+      <div id="pph-search-results" style="display:none; margin-top:6px; max-height:200px; overflow-y:auto; flex-direction:column; gap:5px;"></div>
+    </div>
+
+    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:10px;">
+      <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">Quick check:</span>
+      ${quickChips}
+    </div>
+
+    ${selTitle}
+    ${_pphLoading ? `<div style="font-size:12px; color:var(--brand-teal); padding:8px 0;">⏳ Pulling Auphan receiving invoice history…</div>` : ''}
+    <div id="pph-kpi-summary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:7px; margin-bottom:10px;"></div>
+    <div id="pph-empty-msg" style="font-size:12px; color:var(--text-muted); padding:10px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:9px;">
+      ${_pphSelectedItem ? '' : 'Search or tap a quick-check item above (such as <strong>Tomatillo</strong> or <strong>Poblano</strong>) to plot supplier unit cost vs. our retail price.'}
+    </div>
+    <div style="position:relative; height:220px; width:100%;">
+      <canvas id="pph-history-canvas" style="display:none;"></canvas>
+    </div>
+  `;
+}
+
+(function hookProductPriceHistoryCardV209() {
+  if (typeof renderAdminCommandCenter === 'function' && !renderAdminCommandCenter._v209PriceGraphWrapped) {
+    const _origCC209 = renderAdminCommandCenter;
+    renderAdminCommandCenter = function() {
+      const r = _origCC209.apply(this, arguments);
+      renderAdminProductPriceHistoryCard();
+      if (_pphSelectedItem) {
+        loadAndRenderSelectedProductPriceHistory(false);
+      }
+      return r;
+    };
+    renderAdminCommandCenter._v209PriceGraphWrapped = true;
   }
 })();
