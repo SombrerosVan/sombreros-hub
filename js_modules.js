@@ -18028,6 +18028,8 @@ let _sscCamStream = null;
 let _sscCamActive = false;
 let _sscCamPaused = false;
 let _sscCamTorch = false;
+let _sscCamZoom = 1;
+let _sscCamMaxZoom = 1;
 let _sscCamRaf = null;
 let _sscLastScanCode = '';
 let _sscLastScanAt = 0;
@@ -18438,18 +18440,87 @@ async function toggleStoreStockCamTorch() {
   } catch (e) {}
 }
 
-async function toggleStoreStockCameraScanner() {
-  if (_sscCamActive) {
-    stopStoreStockCameraScanner();
-  } else {
-    startStoreStockCameraScanner();
+async function applyStoreStockZoomLevel(targetZoom) {
+  const video = document.getElementById('ssc-cam-video');
+  const zBtn = document.getElementById('ssc-cam-zoom-btn');
+  const zVal = Math.max(1, Number(targetZoom || 1));
+  _sscCamZoom = zVal;
+  let hwZoomOk = false;
+
+  if (_sscCamStream && _sscCamStream.getVideoTracks && _sscCamStream.getVideoTracks()[0]) {
+    const track = _sscCamStream.getVideoTracks()[0];
+    if (typeof track.applyConstraints === 'function') {
+      const clampedHw = (_sscCamMaxZoom > 1) ? Math.min(zVal, _sscCamMaxZoom) : zVal;
+      try {
+        await track.applyConstraints({ advanced: [{ zoom: clampedHw }] });
+        hwZoomOk = true;
+      } catch (e1) {
+        try {
+          await track.applyConstraints({ zoom: clampedHw });
+          hwZoomOk = true;
+        } catch (e2) {}
+      }
+    }
   }
+
+  if (video) {
+    if (!hwZoomOk && zVal > 1) {
+      video.style.transform = 'scale(' + zVal + ')';
+      video.style.transformOrigin = 'center center';
+    } else {
+      video.style.transform = '';
+      video.style.transformOrigin = '';
+    }
+  }
+
+  if (zBtn) {
+    if (zVal > 1) {
+      zBtn.textContent = '🔍 ' + zVal.toFixed(1).replace('.0', '') + 'x (1x)';
+      zBtn.style.background = 'rgba(32, 227, 178, 0.25)';
+      zBtn.style.borderColor = 'var(--brand-teal)';
+    } else {
+      zBtn.textContent = '🔍 2x';
+      zBtn.style.background = '';
+      zBtn.style.borderColor = '';
+    }
+  }
+}
+
+async function toggleStoreStockCamZoom() {
+  const nextZoom = (_sscCamZoom > 1.1) ? 1 : 2;
+  await applyStoreStockZoomLevel(nextZoom);
+  await triggerStoreStockCamRefocus(true);
+  setStoreStockCamStatus(
+    nextZoom > 1
+      ? '🔍 2× zoom active — step back slightly (~25–35 cm) so the lens focuses sharply'
+      : '🔍 Back to 1× view',
+    ''
+  );
+}
+
+async function triggerStoreStockCamRefocus(quiet) {
+  if (!_sscCamStream || !_sscCamStream.getVideoTracks) return;
+  const track = _sscCamStream.getVideoTracks()[0];
+  if (!track || typeof track.applyConstraints !== 'function') return;
+  try {
+    const caps = (typeof track.getCapabilities === 'function') ? track.getCapabilities() : {};
+    if (caps.focusMode && Array.isArray(caps.focusMode)) {
+      if (caps.focusMode.includes('single-shot')) {
+        await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }).catch(() => {});
+      }
+      if (caps.focusMode.includes('continuous')) {
+        await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      }
+    }
+    if (!quiet) {
+      setStoreStockCamStatus('🎯 Refocusing camera — hold barcode steady inside box', '');
+    }
+  } catch (e) {}
 }
 
 async function startStoreStockCameraScanner() {
   const shell = document.getElementById('ssc-vf-shell');
   const video = document.getElementById('ssc-cam-video');
-  const stopBtn = document.getElementById('ssc-cam-stop-btn');
   const pauseBtn = document.getElementById('ssc-cam-pause-btn');
   const torchBtn = document.getElementById('ssc-cam-torch-btn');
   if (!shell || !video) return;
@@ -18459,7 +18530,6 @@ async function startStoreStockCameraScanner() {
   shell.style.display = '';
   _sscCamPaused = false;
   if (pauseBtn) pauseBtn.textContent = '⏸ Pause';
-  if (stopBtn) stopBtn.textContent = '✕ Camera Off';
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStoreStockCamStatus('Camera unavailable — use handheld scanner or search box below.', 'warn');
@@ -18479,7 +18549,12 @@ async function startStoreStockCameraScanner() {
     let stream = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          focusMode: { ideal: 'continuous' }
+        },
         audio: false
       });
     } catch (hdErr) {
@@ -18500,15 +18575,25 @@ async function startStoreStockCameraScanner() {
     await video.play();
 
     const track = stream.getVideoTracks()[0];
-    if (torchBtn && track && typeof track.getCapabilities === 'function') {
+    if (track && typeof track.getCapabilities === 'function') {
       try {
         const caps = track.getCapabilities();
-        torchBtn.style.display = (caps && caps.torch) ? 'inline-flex' : 'none';
+        if (torchBtn) torchBtn.style.display = caps.torch ? 'inline-flex' : 'none';
+        if (caps.zoom && Number(caps.zoom.max) > 1) {
+          _sscCamMaxZoom = Number(caps.zoom.max);
+        } else {
+          _sscCamMaxZoom = 1;
+        }
+        if (caps.focusMode && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }
       } catch (e) {}
     }
 
+    await applyStoreStockZoomLevel(1);
+
     setStoreStockCamStatus(
-      detector ? '✓ Live camera ready — hold barcode inside box' : 'Camera active — type or use handheld barcode scanner.',
+      detector ? '✓ Live camera ready — tap 🔍 2x if close barcode looks blurry' : 'Camera active — type or use handheld barcode scanner.',
       ''
     );
 
@@ -18544,8 +18629,7 @@ async function startStoreStockCameraScanner() {
     }
   } catch (err) {
     _sscCamActive = false;
-    if (stopBtn) stopBtn.textContent = '📷 Turn Camera On';
-    setStoreStockCamStatus('Camera off — tap "Turn Camera On" or search products below.', 'warn');
+    setStoreStockCamStatus('Camera could not start — check camera permission or search below.', 'warn');
   }
 }
 
@@ -18553,6 +18637,8 @@ function stopStoreStockCameraScanner() {
   _sscCamActive = false;
   _sscCamPaused = false;
   _sscCamTorch = false;
+  _sscCamZoom = 1;
+  _sscCamMaxZoom = 1;
   if (_sscCamRaf) {
     try { cancelAnimationFrame(_sscCamRaf); clearTimeout(_sscCamRaf); } catch (e) {}
     _sscCamRaf = null;
@@ -18562,12 +18648,19 @@ function stopStoreStockCameraScanner() {
     _sscCamStream = null;
   }
   const video = document.getElementById('ssc-cam-video');
-  if (video) video.srcObject = null;
-  const stopBtn = document.getElementById('ssc-cam-stop-btn');
-  if (stopBtn) stopBtn.textContent = '📷 Turn Camera On';
+  if (video) {
+    video.srcObject = null;
+    video.style.transform = '';
+    video.style.transformOrigin = '';
+  }
+  const zBtn = document.getElementById('ssc-cam-zoom-btn');
+  if (zBtn) {
+    zBtn.textContent = '🔍 2x';
+    zBtn.style.background = '';
+    zBtn.style.borderColor = '';
+  }
   const torchBtn = document.getElementById('ssc-cam-torch-btn');
   if (torchBtn) { torchBtn.style.display = 'none'; torchBtn.textContent = '🔦 Light'; }
-  setStoreStockCamStatus('Camera off — tap "Turn Camera On" or search below.', '');
 }
 
 function addStoreStockCountRow() {
@@ -20387,5 +20480,285 @@ function syncEmployeesFromAuphanUI(silent) {
       return r;
     };
     completeAuthenticatedSignIn._v202EmpSyncHooked = true;
+  }
+})();
+// =========================================================================
+// v205: KITCHEN ORDER POS IN-STOCK WARNING & OVERRIDE CONFIRMATION POP-UP
+// Flags items already in stock in POS so the chef can walk over, check them,
+// and explicitly override before adding/sending (e.g. Tomato Paste, Banana Leaves).
+// =========================================================================
+let _kposCatalogSyncInFlight = false;
+let _kposLastSyncMs = 0;
+
+function ensureKitchenPosStockCacheLoaded(forceRefresh) {
+  if (_kposCatalogSyncInFlight) return;
+  const now = Date.now();
+  if (!forceRefresh && (now - _kposLastSyncMs) < 10 * 60 * 1000) return;
+  if (typeof callAppsScriptApi !== 'function') return;
+  _kposCatalogSyncInFlight = true;
+  _kposLastSyncMs = now;
+  callAppsScriptApi('getAuphanCatalog', { forceRefresh: Boolean(forceRefresh) }, function(res) {
+    _kposCatalogSyncInFlight = false;
+    if (res && res.ok && Array.isArray(res.items) && res.items.length > 0) {
+      if (typeof auphanCatalogCache === 'undefined' || !Array.isArray(auphanCatalogCache) || auphanCatalogCache.length === 0) {
+        window.auphanCatalogCache = res.items;
+      } else {
+        // Merge fresh stock numbers onto existing catalog items
+        const byKey = {};
+        auphanCatalogCache.forEach(oldIt => {
+          if (!oldIt) return;
+          const k = String(oldIt.productId || oldIt.sku || oldIt.product || '').toLowerCase();
+          if (k) byKey[k] = oldIt;
+        });
+        res.items.forEach(newIt => {
+          if (!newIt) return;
+          const k = String(newIt.productId || newIt.sku || newIt.product || '').toLowerCase();
+          if (k) byKey[k] = Object.assign({}, byKey[k] || {}, newIt);
+        });
+        window.auphanCatalogCache = Object.values(byKey);
+      }
+      if (typeof highlightKitchenOrderedButtons === 'function') highlightKitchenOrderedButtons();
+    }
+  });
+}
+
+function getKitchenPosCatalogPool_() {
+  const pool = [];
+  if (typeof auphanCatalogCache !== 'undefined' && Array.isArray(auphanCatalogCache)) {
+    auphanCatalogCache.forEach(it => { if (it) pool.push(it); });
+  }
+  if (typeof sscCatalogCache !== 'undefined' && Array.isArray(sscCatalogCache)) {
+    sscCatalogCache.forEach(it => { if (it) pool.push(it); });
+  }
+  return pool;
+}
+
+function normalizeKitchenStockMatchText_(txt) {
+  let s = String(txt || '').toLowerCase();
+  // Remove bracketed supplier/schedule tags like [Persia Foods - Mon-Fri]
+  s = s.replace(/\[[^\]]*\]/g, ' ');
+  // Remove common pack/size qualifiers so "Tomato Paste" or "Banana Leaves" matches clearly
+  s = s.replace(/\b(kg|kgs|lb|lbs|oz|gr|g|ml|l|pack|packs|case|cases|bag|bags|box|boxes|bunch|bunches|tub|tubs|can|cans|min\s*\d+|each|ct|units?)\b/g, ' ');
+  s = s.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+function findPosStockMatchForKitchenItem_(itemName) {
+  const pool = getKitchenPosCatalogPool_();
+  if (!pool.length) return null;
+  const rawLow = String(itemName || '').trim().toLowerCase();
+  const cleanQuery = normalizeKitchenStockMatchText_(itemName);
+  if (!cleanQuery && !rawLow) return null;
+
+  const qWords = cleanQuery.split(' ').filter(w => w.length >= 3);
+  let bestMatch = null;
+  let bestScore = 0;
+
+  pool.forEach(it => {
+    const pName = String(it.product || it.name || it.product_name || it.title || '').trim();
+    if (!pName) return;
+    const stockVal = Number(it.stock !== undefined ? it.stock : (it.qty !== undefined ? it.qty : NaN));
+    if (!isFinite(stockVal) || stockVal <= 0) return;
+
+    const pLow = pName.toLowerCase();
+    const pClean = normalizeKitchenStockMatchText_(pName);
+    let score = 0;
+
+    if (cleanQuery && pClean === cleanQuery) {
+      score = 100;
+    } else if (cleanQuery && (pClean.indexOf(cleanQuery) !== -1 || cleanQuery.indexOf(pClean) !== -1)) {
+      score = 80;
+    } else if (qWords.length > 0) {
+      const pWords = pClean.split(' ').filter(w => w.length >= 2);
+      const matched = qWords.filter(qw => pWords.some(pw => pw === qw || pw.indexOf(qw) === 0 || qw.indexOf(pw) === 0));
+      if (matched.length === qWords.length) {
+        score = 70;
+      } else if (matched.length > 0) {
+        score = (matched.length / qWords.length) * 55;
+      }
+    }
+
+    if (score >= 55 && score > bestScore) {
+      bestScore = score;
+      bestMatch = {
+        product: pName,
+        sku: String(it.sku || it.barcode || '').trim(),
+        stock: Math.round(stockVal * 100) / 100,
+        unit: String(it.unit || it.stockUnit || '').trim()
+      };
+    }
+  });
+
+  return bestMatch;
+}
+
+function formatKitchenInStockWarningLine_(itemName, addedQty, unitLabel, posMatch) {
+  const safeName = (typeof tItem === 'function') ? tItem(itemName) : itemName;
+  const qtyTxt = addedQty ? `${addedQty} ${unitLabel || ''}`.trim() : (unitLabel || '');
+  const posUnitTxt = posMatch.unit ? ` ${posMatch.unit}` : '';
+  const skuTxt = posMatch.sku ? ` (SKU ${posMatch.sku})` : '';
+  return `<strong>${escapeCashOutHtml(safeName)}</strong>${qtyTxt ? ` (requesting <strong>${escapeCashOutHtml(qtyTxt)}</strong>)` : ''} shows <strong>${escapeCashOutHtml(String(posMatch.stock))}${escapeCashOutHtml(posUnitTxt)} in stock</strong> in POS as <em>${escapeCashOutHtml(posMatch.product)}</em>${escapeCashOutHtml(skuTxt)}.`;
+}
+
+function promptKitchenInStockOverrideModal(flaggedList, onConfirmProceed) {
+  const list = Array.isArray(flaggedList) ? flaggedList : [];
+  if (!list.length) {
+    if (typeof onConfirmProceed === 'function') onConfirmProceed();
+    return;
+  }
+  const editorEl = document.getElementById('modal-editor-container');
+  const rowsHtml = list.map(entry =>
+    `<div style="padding:9px 11px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.48); border-radius:9px; font-size:12.5px; color:var(--text-main); line-height:1.45;">
+      ⚠ ${entry.html}
+    </div>`
+  ).join('');
+
+  if (editorEl) {
+    editorEl.innerHTML = `
+      <div style="font-size:12.5px; color:var(--text-secondary); margin-bottom:10px; line-height:1.45;">
+        POS shows stock is already available for the item(s) below. Please walk over and check physical stock first before ordering more:
+      </div>
+      <div style="display:flex; flex-direction:column; gap:7px; max-height:260px; overflow-y:auto;">
+        ${rowsHtml}
+      </div>
+    `;
+  }
+
+  showModal({
+    title: 'Already In Stock in POS — Check First',
+    text: '',
+    type: 'custom-editor',
+    wide: true,
+    showCancel: true,
+    confirmLabel: 'Checked Stock — Override & Order ✓',
+    onConfirm: function() {
+      if (typeof onConfirmProceed === 'function') onConfirmProceed();
+    }
+  });
+}
+
+(function installKitchenPosStockGuardV205() {
+  // 1. Keep POS catalog fresh when opening Daily Count / Kitchen Order / Review
+  if (typeof switchView === 'function' && !switchView._v205KposHooked) {
+    const _origSW = switchView;
+    switchView = function(viewName) {
+      const res = _origSW.apply(this, arguments);
+      if (viewName === 'order' || viewName === 'review' || viewName === 'count') {
+        ensureKitchenPosStockCacheLoaded(false);
+      }
+      return res;
+    };
+    switchView._v205KposHooked = true;
+  }
+
+  // 2. Flag already-in-stock buttons visually in Kitchen Order (#view-order)
+  if (typeof highlightKitchenOrderedButtons === 'function' && !highlightKitchenOrderedButtons._v205KposHooked) {
+    const _origHL = highlightKitchenOrderedButtons;
+    highlightKitchenOrderedButtons = function() {
+      const res = _origHL.apply(this, arguments);
+      try {
+        document.querySelectorAll('#view-order .icon-btn[data-hub-item]').forEach(btn => {
+          const hName = btn.getAttribute('data-hub-item') || '';
+          const match = findPosStockMatchForKitchenItem_(hName);
+          let badge = btn.querySelector('.kpos-instock-pill');
+          if (match && match.stock > 0) {
+            if (!badge) {
+              badge = document.createElement('span');
+              badge.className = 'kpos-instock-pill';
+              badge.style.cssText = 'position:absolute; bottom:3px; left:3px; right:3px; font-size:9px; font-weight:900; text-align:center; padding:1px 4px; border-radius:6px; background:rgba(245,158,11,0.22); color:var(--amber-zone); border:1px solid rgba(245,158,11,0.55); pointer-events:none; line-height:1.2;';
+              btn.appendChild(badge);
+            }
+            badge.textContent = 'POS: ' + match.stock + ' in stock';
+          } else if (badge) {
+            badge.remove();
+          }
+        });
+      } catch (e) {}
+      return res;
+    };
+    highlightKitchenOrderedButtons._v205KposHooked = true;
+  }
+
+  // 3. Guard addSingleExtraWithAnim when adding manual kitchen items (e.g. Tomato Paste, Banana Leaves)
+  if (typeof addSingleExtraWithAnim === 'function' && !addSingleExtraWithAnim._v205KposHooked) {
+    const _origAddSingle = addSingleExtraWithAnim;
+    addSingleExtraWithAnim = function(itemName, unitType, btnElement, forceSeparate, skipPosGuard) {
+      if (!skipPosGuard) {
+        ensureKitchenPosStockCacheLoaded(false);
+        const posMatch = findPosStockMatchForKitchenItem_(itemName);
+        if (posMatch && posMatch.stock > 0) {
+          const lineHtml = formatKitchenInStockWarningLine_(itemName, 1, unitType, posMatch);
+          promptKitchenInStockOverrideModal([{ html: lineHtml }], function() {
+            addSingleExtraWithAnim(itemName, unitType, btnElement, Boolean(forceSeparate), true);
+          });
+          return;
+        }
+      }
+      return _origAddSingle.call(this, itemName, unitType, btnElement, Boolean(forceSeparate));
+    };
+    addSingleExtraWithAnim._v205KposHooked = true;
+  }
+
+  // 4. Guard promptCustomExtra when typing a custom item name
+  if (typeof promptCustomExtra === 'function' && !promptCustomExtra._v205KposHooked) {
+    const _origCustomExtra = promptCustomExtra;
+    promptCustomExtra = function() {
+      ensureKitchenPosStockCacheLoaded(false);
+      showModal({
+        title: 'Add Extra Pantry / Veggie Item',
+        text: 'Enter item name (e.g. Tomato Paste, Banana Leaves, Queso Fresco):',
+        type: 'input',
+        onConfirm: (rawVal) => {
+          const cleanName = String(rawVal || '').trim();
+          if (!cleanName) return;
+          const posMatch = findPosStockMatchForKitchenItem_(cleanName);
+          const commitAdd = () => {
+            if (typeof activeManualVeggies === 'object' && activeManualVeggies) {
+              activeManualVeggies[cleanName] = { qty: 1, unit: 'Units' };
+              if (typeof renderVeggieList === 'function') renderVeggieList();
+            }
+          };
+          if (posMatch && posMatch.stock > 0) {
+            const lineHtml = formatKitchenInStockWarningLine_(cleanName, 1, 'Units', posMatch);
+            promptKitchenInStockOverrideModal([{ html: lineHtml }], commitAdd);
+          } else {
+            commitAdd();
+          }
+        }
+      });
+    };
+    promptCustomExtra._v205KposHooked = true;
+  }
+
+  // 5. Guard submitFinalOrder (final safety check before submitting any Kitchen Order with items already in POS)
+  if (typeof submitFinalOrder === 'function' && !submitFinalOrder._v205KposHooked) {
+    const _origSubmitFinal = submitFinalOrder;
+    let _bypassFinalGuardOnce = false;
+    submitFinalOrder = function() {
+      if (_bypassFinalGuardOnce) {
+        _bypassFinalGuardOnce = false;
+        return _origSubmitFinal.apply(this, arguments);
+      }
+      const combined = (typeof getCombinedOrder === 'function') ? getCombinedOrder() : {};
+      const flagged = [];
+      Object.keys(combined || {}).forEach(itemKey => {
+        const entry = combined[itemKey] || {};
+        const posMatch = findPosStockMatchForKitchenItem_(itemKey);
+        if (posMatch && posMatch.stock > 0) {
+          flagged.push({
+            html: formatKitchenInStockWarningLine_(itemKey, entry.qty, entry.unit, posMatch)
+          });
+        }
+      });
+      if (flagged.length > 0) {
+        promptKitchenInStockOverrideModal(flagged, function() {
+          _bypassFinalGuardOnce = true;
+          submitFinalOrder();
+        });
+        return;
+      }
+      return _origSubmitFinal.apply(this, arguments);
+    };
+    submitFinalOrder._v205KposHooked = true;
   }
 })();
