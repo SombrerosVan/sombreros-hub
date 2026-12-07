@@ -4103,11 +4103,17 @@ margin-bottom: 8px;
   border-color: var(--amber-zone) !important;
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45);
 }
-#grocery-inline-native-video {
+#grocery-inline-native-video,
+#ssc-cam-video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: none;
+}
+#ssc-html5-reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
 }
 #grocery-inline-html5-reader {
   width: 100%;
