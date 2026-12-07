@@ -18034,6 +18034,7 @@ function callAppsScriptApi(actionName, payload, callback) {
       else if (actionName === 'getStoreStockCountHistory') runner.getStoreStockCountHistoryServer();
       else if (actionName === 'syncEmployeesFromAuphan') runner.syncEmployeesFromAuphan(body);
       else if (actionName === 'getProductPriceHistory') runner.getProductPriceHistoryServer(body);
+      else if (actionName === 'getSupplierCostSpikes') runner.getSupplierCostSpikesServer(body);
       else done({ ok: false, error: 'Unsupported Apps Script action: ' + actionName });
     } catch (e) {
       done({ ok: false, error: String(e) });
@@ -21296,18 +21297,18 @@ function promptKitchenInStockOverrideModal(flaggedList, onConfirmProceed) {
   }
 })();
 // =========================================================================
-// v209: PRODUCT SUPPLIER COST vs. OUR RETAIL PRICE TIME GRAPH & SPIKE ALERTS
-// Renders inside Admin Command Center (below Store Margin Pulse) so Admin
-// can pick any product (e.g., Tomatillos, Poblano Peppers, Chiles, Grocery),
-// choose timeframe (30D / 90D / 6M / 1Y / ALL) & grouping (Day / Month / Year),
-// and inspect supplier cost jumps alongside our current/historical retail price.
+// v214: PRICING & MARGIN INTELLIGENCE PAGE (#view-margin-intel) +
+//       FIXED SUPPLIER COST HISTORY GRAPH + PERSISTENT DASHBOARD CARD MINIMIZER
 // =========================================================================
+const SOMBREROS_ADMIN_COLLAPSE_KEY = 'sombreros_admin_card_collapse_v1';
+const SOMBREROS_MARGIN_THRESH_KEY = 'sombreros_margin_thresholds_v1';
+
 let _pphChartInstance = null;
 let _pphRangeKey = '1y';       // '30d' | '90d' | '6m' | '1y' | 'all'
 let _pphGroupBy = 'day';       // 'day' | 'month' | 'year'
-let _pphSelectedItem = null;   // { productId, sku, product, supplier, retailPrice, avgCost, stock }
+let _pphSelectedItem = null;
 let _pphSearchQuery = '';
-let _pphServerCache = {};      // cacheKey -> response
+let _pphServerCache = {};
 let _pphLoading = false;
 let _pphScannerOpen = false;
 let _pphCamStream = null;
@@ -21316,23 +21317,49 @@ let _pphCamActive = false;
 let _pphCamRunToken = 0;
 let _pphCamTimer = null;
 
-function ensureProductPriceHistoryCardInjected() {
-  const anchorSlot = document.getElementById('admin-pnl-pulse-home-slot');
-  const panelsWrap = document.getElementById('admin-overview-panels');
-  if (!panelsWrap) return null;
-  let card = document.getElementById('admin-product-price-graph-card');
-  if (!card) {
-    card = document.createElement('div');
-    card.id = 'admin-product-price-graph-card';
-    card.className = 'levels-widget';
-    card.style.cssText = 'max-width:100%; margin-top:0; margin-bottom:14px; border-left:4px solid var(--amber-zone); padding:13px 15px;';
-    if (anchorSlot && anchorSlot.parentNode) {
-      anchorSlot.parentNode.insertBefore(card, anchorSlot.nextSibling);
-    } else {
-      panelsWrap.insertBefore(card, panelsWrap.firstChild);
+let _miActiveTab = 'alerts';   // 'alerts' | 'spikes' | 'graph'
+let _miAlertFilter = 'critical'; // 'critical' | 'low' | 'missing' | 'all_flagged'
+let _miAlertSearch = '';
+let _miSpikesCache = null;
+let _miSpikesLoading = false;
+
+function getMarginThresholdsConfig() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_MARGIN_THRESH_KEY, '');
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        criticalPct: Math.max(0, Math.min(80, Number(p.criticalPct !== undefined ? p.criticalPct : 15))),
+        lowPct: Math.max(5, Math.min(90, Number(p.lowPct !== undefined ? p.lowPct : 30))),
+        targetPct: Math.max(15, Math.min(90, Number(p.targetPct !== undefined ? p.targetPct : 40))),
+        spikePct: Math.max(5, Math.min(200, Number(p.spikePct !== undefined ? p.spikePct : 15)))
+      };
     }
+  } catch (e) {}
+  return { criticalPct: 15, lowPct: 30, targetPct: 40, spikePct: 15 };
+}
+
+function updateMarginThresholdSetting(key, rawVal) {
+  const cfg = getMarginThresholdsConfig();
+  const num = Number(rawVal);
+  if (!isFinite(num)) return;
+  cfg[key] = num;
+  if (cfg.lowPct <= cfg.criticalPct) cfg.lowPct = cfg.criticalPct + 5;
+  safeStorageSet(SOMBREROS_MARGIN_THRESH_KEY, JSON.stringify(cfg));
+  if (key === 'spikePct') _miSpikesCache = null;
+  renderMarginIntelView();
+  if (typeof renderAdminMarginSummaryCard === 'function') renderAdminMarginSummaryCard();
+}
+
+function openMarginIntelView(initialTab) {
+  if (!isAdminUser(currentLoggedInUser)) {
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: 'Admin Access Required', message: 'Pricing & Margins is available for Admin accounts.', variant: 'amber', durationMs: 2600 });
+    }
+    return;
   }
-  return card;
+  if (initialTab) _miActiveTab = initialTab;
+  if (typeof switchView === 'function') switchView('margin-intel');
 }
 
 function getPriceGraphProductPool_() {
@@ -21340,7 +21367,9 @@ function getPriceGraphProductPool_() {
   const addItem = (raw) => {
     if (!raw || typeof raw !== 'object') return;
     const name = String(raw.product || raw.name || '').trim();
-    if (!name) return;
+    if (!name || /^a-to be deleted/i.test(name)) return;
+    const cat = String(raw.parentCategory || raw.category || '').trim();
+    if (/^a-to be deleted/i.test(cat)) return;
     const pid = String(raw.productId || raw.id || '').trim();
     const sku = String(raw.sku || raw.barcode || '').trim();
     const key = pid ? ('id:' + pid) : (sku ? ('sku:' + sku.toLowerCase()) : ('nm:' + name.toLowerCase()));
@@ -21353,9 +21382,10 @@ function getPriceGraphProductPool_() {
         key,
         productId: pid,
         sku,
+        barcode: String(raw.barcode || '').trim(),
         product: name,
         supplier: String(raw.supplier || '').trim(),
-        category: String(raw.parentCategory || raw.category || '').trim(),
+        category: cat,
         retailPrice: retailPrice > 0 ? retailPrice : 0,
         avgCost: avgCost > 0 ? avgCost : 0,
         stock
@@ -21363,6 +21393,7 @@ function getPriceGraphProductPool_() {
     } else {
       if (!prev.productId && pid) prev.productId = pid;
       if (!prev.sku && sku) prev.sku = sku;
+      if (!prev.barcode && raw.barcode) prev.barcode = String(raw.barcode).trim();
       if (!prev.supplier && raw.supplier) prev.supplier = String(raw.supplier).trim();
       if (retailPrice > 0) prev.retailPrice = retailPrice;
       if (avgCost > 0) prev.avgCost = avgCost;
@@ -21382,46 +21413,61 @@ function getPriceGraphProductPool_() {
   return Array.from(map.values()).sort((a, b) => a.product.localeCompare(b.product));
 }
 
-function getPriceHistoryRangeDays_(rKey) {
-  if (rKey === '30d') return 30;
-  if (rKey === '90d') return 90;
-  if (rKey === '6m') return 183;
-  if (rKey === '1y') return 365;
-  return 730; // 'all' (2 years of Auphan receiving + local log)
+function computeCatalogMarginAlerts_() {
+  const cfg = getMarginThresholdsConfig();
+  const pool = getPriceGraphProductPool_();
+  const critical = [];
+  const low = [];
+  const missing = [];
+  let pricedCount = 0;
+  let marginSum = 0;
+
+  pool.forEach(it => {
+    const cost = Number(it.avgCost || 0);
+    const sell = Number(it.retailPrice || 0);
+    if (cost > 0 && sell > 0) {
+      pricedCount++;
+      const profit = Math.round((sell - cost) * 100) / 100;
+      const marginPct = Math.round(((sell - cost) / sell) * 1000) / 10;
+      marginSum += marginPct;
+      const suggestedRetail = cfg.targetPct < 95
+        ? Math.ceil((cost / (1 - (cfg.targetPct / 100))) * 20) / 20
+        : Math.round(cost * 2 * 100) / 100;
+      const rec = Object.assign({}, it, { profit, marginPct, suggestedRetail });
+      if (marginPct <= cfg.criticalPct) {
+        critical.push(rec);
+      } else if (marginPct <= cfg.lowPct) {
+        low.push(rec);
+      }
+    } else if ((cost > 0 && sell <= 0) || (sell > 0 && cost <= 0)) {
+      missing.push(Object.assign({}, it, {
+        missingReason: sell <= 0 ? 'No Retail Price' : 'No Unit Cost'
+      }));
+    }
+  });
+
+  critical.sort((a, b) => a.marginPct - b.marginPct);
+  low.sort((a, b) => a.marginPct - b.marginPct);
+  const avgMarginPct = pricedCount > 0 ? Math.round((marginSum / pricedCount) * 10) / 10 : 0;
+
+  return {
+    cfg,
+    totalPool: pool.length,
+    pricedCount,
+    avgMarginPct,
+    critical,
+    low,
+    missing,
+    allFlagged: critical.concat(low)
+  };
 }
 
-function setProductPriceRange(rKey) {
-  _pphRangeKey = rKey || '1y';
-  if (_pphRangeKey === '30d' || _pphRangeKey === '90d') {
-    _pphGroupBy = 'day';
-  }
-  if (_pphSelectedItem) {
-    loadAndRenderSelectedProductPriceHistory(false);
-  } else {
-    renderAdminProductPriceHistoryCard();
-  }
-}
-
-function setProductPriceGroupBy(gKey) {
-  _pphGroupBy = gKey || 'day';
-  if (_pphSelectedItem) {
-    loadAndRenderSelectedProductPriceHistory(false);
-  } else {
-    renderAdminProductPriceHistoryCard();
-  }
-}
-
-function onProductPriceSearchInput(val) {
-  _pphSearchQuery = String(val || '');
-  renderProductPriceSearchDropdown();
-}
-
-const BARE_FRESH_PRODUCE_KEYWORDS_V212 = [
-  'tomatillo', 'tomatillos',
-  'poblano', 'poblanos', 'poblano pepper', 'poblano peppers',
-  'jalapeno', 'jalapenos', 'jalapeno pepper', 'jalapeno peppers',
-  'serrano', 'serranos', 'serrano pepper', 'serrano peppers',
-  'habanero', 'habaneros',
+const BARE_FRESH_PRODUCE_KEYWORDS_V214 = [
+  'tomatillo', 'tomatillos', 'tomatillo kg',
+  'poblano', 'poblanos', 'poblano kg', 'poblano pepper', 'poblano peppers',
+  'jalapeno', 'jalapenos', 'jalapeno kg', 'jalapeno pepper', 'jalapeno peppers',
+  'serrano', 'serranos', 'serrano kg', 'serrano pepper', 'serrano peppers',
+  'habanero', 'habaneros', 'habanero kg',
   'avocado', 'avocados', 'aguacate',
   'lime', 'limes', 'limon',
   'cilantro', 'epazote',
@@ -21430,13 +21476,13 @@ const BARE_FRESH_PRODUCE_KEYWORDS_V212 = [
   'garlic', 'peeled garlic'
 ];
 
-function isBareFreshProduceQueryV212_(rawQuery) {
+function isBareFreshProduceQueryV214_(rawQuery) {
   const clean = String(rawQuery || '').trim().toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return false;
   if (/\b(salsa|verde cruda|roja picosa|verde classica|sauce|chip|chips|jar|tub|paste|dried|seco|powder|can|canned)\b/.test(clean)) {
     return false;
   }
-  return BARE_FRESH_PRODUCE_KEYWORDS_V212.includes(clean);
+  return BARE_FRESH_PRODUCE_KEYWORDS_V214.includes(clean);
 }
 
 function scorePriceGraphProductMatch_(item, rawQuery) {
@@ -21447,23 +21493,56 @@ function scorePriceGraphProductMatch_(item, rawQuery) {
   const q = String(rawQuery || '').trim().toLowerCase();
   if (!q) return 0;
 
-  if (s && s === q) return 200;
+  if (s && s === q) return 220;
   const qBase = q.replace(/\b(peppers?|fresh|kg|kilos?)\b/g, ' ').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
   const hay = [p, s, String(item.supplier || '').toLowerCase(), c].join(' ');
   if (hay.indexOf(q) === -1 && (!qBase || hay.indexOf(qBase) === -1)) return -1;
 
   let score = 50;
-  if (p === q || (qBase && p === qBase)) score += 45;
-  else if (p.indexOf(q) === 0 || (qBase && p.indexOf(qBase) === 0)) score += 25;
+  const bareProduce = isBareFreshProduceQueryV214_(q);
+  // Distinguish bulk fresh-by-weight ("Tomatillo Kg", "Poblano Pepper Kg") from packaged/canned weights ("La costena Whole Tomatillo 2.8 kg")
+  const hasPackagedWeight = /\d+(?:\.\d+)?\s*(kg|kilo|kilos|g|gr|oz|ml|l|lb|lbs)\b/.test(p);
+  const isFreshByKg = /\b(kg|kilo|kilos)\b/.test(p) && !hasPackagedWeight;
 
-  const bareProduce = isBareFreshProduceQueryV212_(q);
+  if (p === q) score += 60;
+  else if (qBase && (p === qBase + ' kg' || p === qBase + ' pepper kg')) score += 120;
+  else if (p.indexOf(q) === 0 || (qBase && p.indexOf(qBase) === 0)) score += 30;
+
   if (bareProduce) {
-    if (/\b(kg|kilo|kilos|lb|lbs|produce|veggie|vegetables|fresh)\b/.test(p + ' ' + c)) score += 60;
-    if (/\b(salsa|verde cruda|roja picosa|verde classica|sauce|chip|chips|jar|tub|paste|dried|seco|can|canned|tamal|mole)\b/.test(p + ' ' + c)) {
-      score -= 80;
+    if (isFreshByKg) score += 95;
+    else if (/\b(produce|veggie|vegetables|fresh)\b/.test(p + ' ' + c) && !hasPackagedWeight) score += 45;
+    if (hasPackagedWeight) score -= 75;
+    if (/\b(la costena|herdez|san marcos|clemente|del monte|goya|whole|sliced|diced|crushed|salsa|verde cruda|roja picosa|verde classica|sauce|chip|chips|jar|tub|paste|dried|seco|can|canned|tamal|mole)\b/.test(p + ' ' + c)) {
+      score -= 120;
     }
   }
   return score;
+}
+
+function getPriceHistoryRangeDays_(rKey) {
+  if (rKey === '30d') return 30;
+  if (rKey === '90d') return 90;
+  if (rKey === '6m') return 183;
+  if (rKey === '1y') return 365;
+  return 730;
+}
+
+function setProductPriceRange(rKey) {
+  _pphRangeKey = rKey || '1y';
+  if (_pphRangeKey === '30d' || _pphRangeKey === '90d') _pphGroupBy = 'day';
+  if (_pphSelectedItem) loadAndRenderSelectedProductPriceHistory(false);
+  else renderMarginIntelView();
+}
+
+function setProductPriceGroupBy(gKey) {
+  _pphGroupBy = gKey || 'day';
+  if (_pphSelectedItem) loadAndRenderSelectedProductPriceHistory(false);
+  else renderMarginIntelView();
+}
+
+function onProductPriceSearchInput(val) {
+  _pphSearchQuery = String(val || '');
+  renderProductPriceSearchDropdown();
 }
 
 function renderProductPriceSearchDropdown() {
@@ -21486,7 +21565,7 @@ function renderProductPriceSearchDropdown() {
 
   drop.style.display = 'flex';
   if (!matches.length) {
-    drop.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); padding:7px 9px;">No catalog match for "${escapeCashOutHtml(q)}". Press Enter to query Auphan receiving invoices directly for "${escapeCashOutHtml(q)}".</div>`;
+    drop.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); padding:7px 9px;">No catalog match for "${escapeCashOutHtml(q)}". Press Enter to query Auphan receiving invoices directly.</div>`;
     return;
   }
   drop.innerHTML = matches.map(it => {
@@ -21508,8 +21587,7 @@ function handleProductPriceSearchEnter() {
   const q = String(_pphSearchQuery || '').trim();
   if (!q) return;
   const pool = getPriceGraphProductPool_();
-  const bareProduce = isBareFreshProduceQueryV212_(q);
-
+  const bareProduce = isBareFreshProduceQueryV214_(q);
   const scored = [];
   pool.forEach(it => {
     const sc = scorePriceGraphProductMatch_(it, q);
@@ -21534,6 +21612,7 @@ function handleProductPriceSearchEnter() {
     stock: null,
     preferFreshProduce: bareProduce
   };
+  _miActiveTab = 'graph';
   const drop = document.getElementById('pph-search-results');
   if (drop) { drop.style.display = 'none'; drop.innerHTML = ''; }
   loadAndRenderSelectedProductPriceHistory(true);
@@ -21544,11 +21623,10 @@ function selectProductForPriceGraph(itemKey) {
   const found = pool.find(it => it.key === itemKey);
   if (!found) return;
   _pphSelectedItem = Object.assign({}, found, {
-    preferFreshProduce: isBareFreshProduceQueryV212_(found.product) || /\b(kg|kilo|produce)\b/i.test(found.product + ' ' + (found.category || ''))
+    preferFreshProduce: isBareFreshProduceQueryV214_(found.product) || /\b(kg|kilo|produce)\b/i.test(found.product + ' ' + (found.category || ''))
   });
   _pphSearchQuery = found.product;
-  const inp = document.getElementById('pph-search-input');
-  if (inp) inp.value = found.product;
+  _miActiveTab = 'graph';
   const drop = document.getElementById('pph-search-results');
   if (drop) { drop.style.display = 'none'; drop.innerHTML = ''; }
   loadAndRenderSelectedProductPriceHistory(false);
@@ -21566,10 +21644,35 @@ function selectQuickProductPresetForGraph(keyword) {
     selectProductForPriceGraph(scored[0].it.key);
   } else {
     _pphSearchQuery = keyword;
-    const inp = document.getElementById('pph-search-input');
-    if (inp) inp.value = keyword;
     handleProductPriceSearchEnter();
   }
+}
+
+function jumpToProductGraphFromSpike(prodName, prodId, sku) {
+  const pool = getPriceGraphProductPool_();
+  const hit = pool.find(it =>
+    (prodId && it.productId === prodId) ||
+    (sku && it.sku && it.sku.toLowerCase() === String(sku).toLowerCase()) ||
+    (prodName && it.product.toLowerCase() === String(prodName).toLowerCase())
+  );
+  if (hit) {
+    selectProductForPriceGraph(hit.key);
+    return;
+  }
+  _pphSelectedItem = {
+    key: prodId ? ('id:' + prodId) : ('nm:' + String(prodName || '').toLowerCase()),
+    productId: String(prodId || ''),
+    sku: String(sku || ''),
+    product: String(prodName || ''),
+    supplier: '',
+    category: '',
+    retailPrice: 0,
+    avgCost: 0,
+    stock: null
+  };
+  _pphSearchQuery = _pphSelectedItem.product;
+  _miActiveTab = 'graph';
+  loadAndRenderSelectedProductPriceHistory(false);
 }
 
 function setPriceHistoryCamStatus(msg, variant) {
@@ -21582,14 +21685,8 @@ function setPriceHistoryCamStatus(msg, variant) {
 function stopPriceHistoryBarcodeScan() {
   _pphCamRunToken++;
   _pphCamActive = false;
-  if (_pphCamTimer) {
-    try { clearTimeout(_pphCamTimer); } catch (e) {}
-    _pphCamTimer = null;
-  }
-  if (_pphCamStream) {
-    try { _pphCamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
-    _pphCamStream = null;
-  }
+  if (_pphCamTimer) { try { clearTimeout(_pphCamTimer); } catch (e) {} _pphCamTimer = null; }
+  if (_pphCamStream) { try { _pphCamStream.getTracks().forEach(t => t.stop()); } catch (e) {} _pphCamStream = null; }
   if (_pphCamHtml5) {
     const inst = _pphCamHtml5;
     _pphCamHtml5 = null;
@@ -21603,20 +21700,9 @@ function stopPriceHistoryBarcodeScan() {
 
 function togglePriceHistoryScanner() {
   _pphScannerOpen = !_pphScannerOpen;
-  if (!_pphScannerOpen) {
-    stopPriceHistoryBarcodeScan();
-  }
-  renderAdminProductPriceHistoryCard();
-  if (_pphSelectedItem) {
-    const daysBack = getPriceHistoryRangeDays_(_pphRangeKey);
-    const cKey = (_pphSelectedItem.key || _pphSelectedItem.product) + '::' + daysBack;
-    if (_pphServerCache[cKey]) {
-      renderProductPriceChartFromData(_pphServerCache[cKey]);
-    }
-  }
-  if (_pphScannerOpen) {
-    setTimeout(() => startPriceHistoryBarcodeScan(), 90);
-  }
+  if (!_pphScannerOpen) stopPriceHistoryBarcodeScan();
+  renderMarginIntelView();
+  if (_pphScannerOpen) setTimeout(() => startPriceHistoryBarcodeScan(), 90);
 }
 
 function onPriceHistoryBarcodeScanned(rawCode) {
@@ -21641,7 +21727,8 @@ function onPriceHistoryBarcodeScanned(rawCode) {
   }
 
   _pphSearchQuery = clean;
-  renderAdminProductPriceHistoryCard();
+  _miActiveTab = 'graph';
+  renderMarginIntelView();
   callAppsScriptApi('lookupAuphanBarcode', { code: clean }, function(res) {
     if (res && res.ok && res.item) {
       const it = res.item;
@@ -21691,15 +21778,10 @@ async function handlePriceHistoryQuickSnap(evt) {
         const h5 = new Html5Qrcode(tmpId, { verbose: false });
         const decoded = await h5.scanFile(file, false);
         h5.clear();
-        if (decoded) {
-          onPriceHistoryBarcodeScanned(decoded);
-          return;
-        }
-      } finally {
-        div.remove();
-      }
+        if (decoded) { onPriceHistoryBarcodeScanned(decoded); return; }
+      } finally { div.remove(); }
     }
-    setPriceHistoryCamStatus('⚠ No barcode detected in photo — try again or type product name.', 'warn');
+    setPriceHistoryCamStatus('⚠ No barcode detected in photo — try again or search above.', 'warn');
   } catch (e) {
     setPriceHistoryCamStatus('⚠ Could not read photo — try again.', 'warn');
   }
@@ -21761,9 +21843,7 @@ async function startPriceHistoryBarcodeScan() {
       };
       _pphCamTimer = setTimeout(tick, 120);
       return;
-    } catch (err) {
-      stopPriceHistoryBarcodeScan();
-    }
+    } catch (err) { stopPriceHistoryBarcodeScan(); }
   }
 
   if (typeof Html5Qrcode !== 'undefined' && h5El) {
@@ -21816,8 +21896,8 @@ function collectLocalPricePointsForItem_(item) {
           dateKey: dk,
           supplierCost: Math.round(uc * 100) / 100,
           retailPrice: item.retailPrice > 0 ? item.retailPrice : null,
-          supplier: String(r.supplier || item.supplier || '').trim(),
-          qty: Number(r.qty || 0),
+          supplier: String(r.supplier || item.supplier || 'Cash Purchases').trim(),
+          qty: Number(r.qty || 1),
           source: 'Auphan Receiving'
         });
       }
@@ -21837,13 +21917,7 @@ function bucketPriceHistoryPoints_(rawPoints, groupBy, fallbackRetailPrice) {
     const dk = String(pt.dateKey);
     const bKey = groupBy === 'year' ? dk.slice(0, 4) : (groupBy === 'month' ? dk.slice(0, 7) : dk.slice(0, 10));
     if (!buckets.has(bKey)) {
-      buckets.set(bKey, {
-        label: bKey,
-        costs: [],
-        retails: [],
-        suppliers: new Set(),
-        totalQty: 0
-      });
+      buckets.set(bKey, { label: bKey, costs: [], retails: [], suppliers: new Set(), totalQty: 0 });
     }
     const b = buckets.get(bKey);
     if (Number(pt.supplierCost) > 0) b.costs.push(Number(pt.supplierCost));
@@ -21854,21 +21928,21 @@ function bucketPriceHistoryPoints_(rawPoints, groupBy, fallbackRetailPrice) {
 
   const out = [];
   buckets.forEach((b) => {
-    // Use latest cost in the bucket (or average if multiple) so spikes stand out clearly
     const latestCost = b.costs.length ? b.costs[b.costs.length - 1] : null;
     const latestRetail = b.retails.length ? b.retails[b.retails.length - 1] : (fallbackRetailPrice > 0 ? fallbackRetailPrice : null);
     out.push({
       label: b.label,
       supplierCost: latestCost !== null ? Math.round(latestCost * 100) / 100 : null,
       retailPrice: latestRetail !== null ? Math.round(latestRetail * 100) / 100 : null,
-      supplier: Array.from(b.suppliers).join(', ')
+      supplier: Array.from(b.suppliers).join(', '),
+      qty: Math.round(b.totalQty * 100) / 100
     });
   });
   return out;
 }
 
 function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
-  renderAdminProductPriceHistoryCard();
+  renderMarginIntelView();
   if (!_pphSelectedItem) return;
   const daysBack = getPriceHistoryRangeDays_(_pphRangeKey);
   const cKey = (_pphSelectedItem.key || _pphSelectedItem.product) + '::' + daysBack;
@@ -21879,13 +21953,13 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
   }
 
   _pphLoading = true;
-  renderAdminProductPriceHistoryCard();
+  renderMarginIntelView();
 
   callAppsScriptApi('getProductPriceHistory', {
     productId: _pphSelectedItem.productId || '',
     sku: _pphSelectedItem.sku || '',
     product: _pphSelectedItem.product || '',
-    preferFreshProduce: Boolean(_pphSelectedItem.preferFreshProduce || isBareFreshProduceQueryV212_(_pphSelectedItem.product || '')),
+    preferFreshProduce: Boolean(_pphSelectedItem.preferFreshProduce || isBareFreshProduceQueryV214_(_pphSelectedItem.product || '')),
     daysBack: daysBack,
     forceRefresh: Boolean(forceRefresh)
   }, function(res) {
@@ -21900,16 +21974,16 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
         const ptCnt = Array.isArray(res.points) ? res.points.length : 0;
         _pphSelectedItem.historyBadge = ptCnt > 0 ? (ptCnt + ' invoice' + (ptCnt === 1 ? '' : 's')) : '';
       }
-      renderAdminProductPriceHistoryCard();
+      renderMarginIntelView();
       renderProductPriceChartFromData(res);
     } else {
-      renderAdminProductPriceHistoryCard();
+      renderMarginIntelView();
       const localPts = collectLocalPricePointsForItem_(_pphSelectedItem);
       renderProductPriceChartFromData({
         ok: true,
         points: localPts,
         currentRetailPrice: _pphSelectedItem ? _pphSelectedItem.retailPrice : 0,
-        note: (res && res.error) ? res.error : ''
+        debugNote: (res && res.error) ? res.error : ''
       });
     }
   });
@@ -21919,6 +21993,7 @@ function renderProductPriceChartFromData(res) {
   const summaryEl = document.getElementById('pph-kpi-summary');
   const canvas = document.getElementById('pph-history-canvas');
   const emptyEl = document.getElementById('pph-empty-msg');
+  const tableEl = document.getElementById('pph-invoice-table');
   if (!canvas || !summaryEl) return;
 
   const item = _pphSelectedItem;
@@ -21926,7 +22001,6 @@ function renderProductPriceChartFromData(res) {
   const localPts = collectLocalPricePointsForItem_(item);
   const serverPts = (res && Array.isArray(res.points)) ? res.points : [];
 
-  // Merge server receiving points + local receiving points by dateKey + supplierCost
   const seen = new Set();
   const merged = [];
   serverPts.concat(localPts).forEach(p => {
@@ -21937,8 +22011,9 @@ function renderProductPriceChartFromData(res) {
     merged.push(p);
   });
 
+  const usedFallbackOnly = merged.length === 0;
   const fallbackAvgCost = Number((res && res.currentAvgCost) || (item && item.avgCost) || 0);
-  if (!merged.length && fallbackAvgCost > 0) {
+  if (usedFallbackOnly && fallbackAvgCost > 0) {
     merged.push({
       dateKey: getLocalDateKey(),
       supplierCost: Math.round(fallbackAvgCost * 100) / 100,
@@ -21953,33 +22028,39 @@ function renderProductPriceChartFromData(res) {
   const validCosts = series.filter(s => s.supplierCost !== null && s.supplierCost > 0);
 
   if (!validCosts.length) {
-    if (_pphChartInstance) {
-      try { _pphChartInstance.destroy(); } catch (e) {}
-      _pphChartInstance = null;
-    }
+    if (_pphChartInstance) { try { _pphChartInstance.destroy(); } catch (e) {} _pphChartInstance = null; }
     canvas.style.display = 'none';
+    if (tableEl) tableEl.innerHTML = '';
     if (emptyEl) {
       emptyEl.style.display = 'block';
       const diagNote = (res && res.debugNote) ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">(${escapeCashOutHtml(res.debugNote)})</div>` : '';
       emptyEl.innerHTML = `No receiving unit costs found for <strong>${escapeCashOutHtml(item ? item.product : '')}</strong> in this window.` +
-        (curRetail > 0 ? ` Current retail price in POS: <strong>$${curRetail.toFixed(2)}</strong>.` : '') +
-        ` Try switching timeframe to <strong>1Y</strong> or <strong>All</strong>.` + diagNote;
+        (curRetail > 0 ? ` Current retail price in POS: <strong>$${curRetail.toFixed(2)}</strong>.` : '') + diagNote;
     }
     summaryEl.innerHTML = '';
     return;
   }
 
-  if (emptyEl) emptyEl.style.display = 'none';
+  if (emptyEl) {
+    if (usedFallbackOnly) {
+      emptyEl.style.display = 'block';
+      emptyEl.innerHTML = `Showing current POS cost snapshot (no dated receiving unit prices found in this window — try <strong>All</strong> or run <code>testPriceHistoryForProduct</code> in Apps Script).`;
+    } else {
+      emptyEl.style.display = 'none';
+    }
+  }
   canvas.style.display = 'block';
 
   const firstCost = validCosts[0].supplierCost;
   const latestCost = validCosts[validCosts.length - 1].supplierCost;
-  const deltaAmt = Math.round((latestCost - firstCost) * 100) / 100;
   const deltaPct = firstCost > 0 ? Math.round(((latestCost - firstCost) / firstCost) * 1000) / 10 : 0;
-  const isSpike = deltaPct >= 15;
+  const cfg = getMarginThresholdsConfig();
+  const isSpike = deltaPct >= cfg.spikePct;
   const marginPct = (curRetail > 0 && latestCost > 0)
     ? Math.round(((curRetail - latestCost) / curRetail) * 1000) / 10
     : null;
+  const marginCol = marginPct === null ? 'var(--text-muted)'
+    : (marginPct <= cfg.criticalPct ? 'var(--brand-red)' : (marginPct <= cfg.lowPct ? 'var(--amber-zone)' : 'var(--green-zone)'));
 
   summaryEl.innerHTML = `
     <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:7px 10px;">
@@ -21996,15 +22077,32 @@ function renderProductPriceChartFromData(res) {
     </div>
     <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:7px 10px;">
       <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Gross Margin</div>
-      <div style="font-size:14px; font-weight:900; color:${marginPct === null ? 'var(--text-muted)' : (marginPct < 35 ? 'var(--brand-red)' : 'var(--green-zone)')}; margin-top:2px;">${marginPct !== null ? (marginPct.toFixed(1) + '%') : '—'}</div>
+      <div style="font-size:14px; font-weight:900; color:${marginCol}; margin-top:2px;">${marginPct !== null ? (marginPct.toFixed(1) + '%') : '—'}</div>
     </div>
   `;
 
-  if (typeof Chart === 'undefined') return;
-  if (_pphChartInstance) {
-    try { _pphChartInstance.destroy(); } catch (e) {}
-    _pphChartInstance = null;
+  if (tableEl) {
+    const rev = merged.slice().sort((a, b) => String(b.dateKey).localeCompare(String(a.dateKey)));
+    tableEl.innerHTML = rev.length > 0 ? `
+      <div style="margin-top:12px;">
+        <div style="font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:6px; text-transform:uppercase;">Receiving Invoice Cost Log (${rev.length})</div>
+        <div style="display:flex; flex-direction:column; gap:5px; max-height:200px; overflow-y:auto;">
+          ${rev.slice(0, 30).map(pt => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; font-size:11.5px;">
+              <div>
+                <strong style="color:var(--text-main); font-family:monospace;">${escapeCashOutHtml(pt.dateKey)}</strong>
+                <span style="color:var(--text-muted); margin-left:6px;">${escapeCashOutHtml(pt.supplier || 'Cash Purchases')}</span>
+                ${pt.qty ? `<span style="color:var(--text-muted); margin-left:5px;">· Qty ${pt.qty}</span>` : ''}
+              </div>
+              <strong style="color:var(--amber-zone);">$${Number(pt.supplierCost || 0).toFixed(2)}</strong>
+            </div>
+          `).join('')}
+        </div>
+      </div>` : '';
   }
+
+  if (typeof Chart === 'undefined') return;
+  if (_pphChartInstance) { try { _pphChartInstance.destroy(); } catch (e) {} _pphChartInstance = null; }
 
   const labels = series.map(s => s.label);
   const costData = series.map(s => s.supplierCost);
@@ -22018,14 +22116,13 @@ function renderProductPriceChartFromData(res) {
       borderColor: '#F59E0B',
       backgroundColor: 'rgba(245, 158, 11, 0.16)',
       borderWidth: 2.5,
-      pointRadius: 4,
+      pointRadius: 4.5,
       pointHoverRadius: 6,
       tension: 0.25,
       spanGaps: true,
       fill: true
     }
   ];
-
   if (hasRetailSeries) {
     datasets.push({
       label: 'Our Retail Price ($)',
@@ -22051,9 +22148,7 @@ function renderProductPriceChartFromData(res) {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: {
-          labels: { color: '#CBD5E1', font: { size: 11, weight: '700' } }
-        },
+        legend: { labels: { color: '#CBD5E1', font: { size: 11, weight: '700' } } },
         tooltip: {
           callbacks: {
             label: function(context) {
@@ -22067,17 +22162,10 @@ function renderProductPriceChartFromData(res) {
         }
       },
       scales: {
-        x: {
-          ticks: { color: '#94A3B8', font: { size: 10.5 } },
-          grid: { color: 'rgba(148, 163, 184, 0.12)' }
-        },
+        x: { ticks: { color: '#94A3B8', font: { size: 10.5 } }, grid: { color: 'rgba(148, 163, 184, 0.12)' } },
         y: {
           beginAtZero: false,
-          ticks: {
-            color: '#94A3B8',
-            font: { size: 10.5 },
-            callback: function(val) { return '$' + Number(val).toFixed(2); }
-          },
+          ticks: { color: '#94A3B8', font: { size: 10.5 }, callback: (val) => '$' + Number(val).toFixed(2) },
           grid: { color: 'rgba(148, 163, 184, 0.12)' }
         }
       }
@@ -22085,115 +22173,406 @@ function renderProductPriceChartFromData(res) {
   });
 }
 
-function renderAdminProductPriceHistoryCard() {
-  const card = ensureProductPriceHistoryCardInjected();
-  if (!card) return;
-  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') {
-    card.style.display = 'none';
+function loadSupplierCostSpikesNow(forceRefresh) {
+  if (_miSpikesLoading) return;
+  if (!forceRefresh && _miSpikesCache) {
+    renderMarginIntelView();
     return;
   }
-  card.style.display = 'block';
+  const cfg = getMarginThresholdsConfig();
+  _miSpikesLoading = true;
+  renderMarginIntelView();
+  callAppsScriptApi('getSupplierCostSpikes', {
+    daysBack: 365,
+    minSpikePct: cfg.spikePct,
+    forceRefresh: Boolean(forceRefresh)
+  }, function(res) {
+    _miSpikesLoading = false;
+    _miSpikesCache = (res && res.ok) ? res : { ok: false, spikes: [], error: (res && res.error) || 'Could not load cost spikes.' };
+    renderMarginIntelView();
+  });
+}
 
-  // Ensure catalog is loaded so product picker has all ~2,753 items
+function setMarginIntelTab(tabKey) {
+  _miActiveTab = tabKey || 'alerts';
+  if (_miActiveTab !== 'graph') stopPriceHistoryBarcodeScan();
+  if (_miActiveTab === 'spikes' && !_miSpikesCache) {
+    loadSupplierCostSpikesNow(false);
+    return;
+  }
+  renderMarginIntelView();
+  if (_miActiveTab === 'graph' && _pphSelectedItem) {
+    const daysBack = getPriceHistoryRangeDays_(_pphRangeKey);
+    const cKey = (_pphSelectedItem.key || _pphSelectedItem.product) + '::' + daysBack;
+    if (_pphServerCache[cKey]) renderProductPriceChartFromData(_pphServerCache[cKey]);
+    else loadAndRenderSelectedProductPriceHistory(false);
+  }
+}
+
+function renderMarginIntelView() {
+  const ws = document.getElementById('margin-intel-workspace');
+  if (!ws) return;
+  if (!isAdminUser(currentLoggedInUser)) {
+    ws.innerHTML = '<div class="history-card" style="padding:16px; color:var(--text-muted);">Admin login required for Pricing &amp; Margin Intelligence.</div>';
+    return;
+  }
+
   if (typeof ensureKitchenPosStockCacheLoaded === 'function' && getPriceGraphProductPool_().length === 0) {
     ensureKitchenPosStockCacheLoaded(false);
   }
 
-  const rangeBtns = [
-    { id: '30d', lbl: '30D' },
-    { id: '90d', lbl: '90D' },
-    { id: '6m', lbl: '6M' },
-    { id: '1y', lbl: '1Y' },
-    { id: 'all', lbl: 'All' }
-  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_pphRangeKey === b.id ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="setProductPriceRange('${b.id}')">${b.lbl}</button>`).join('');
+  const stats = computeCatalogMarginAlerts_();
+  const cfg = stats.cfg;
 
-  const groupBtns = [
-    { id: 'day', lbl: 'Day' },
-    { id: 'month', lbl: 'Month' },
-    { id: 'year', lbl: 'Year' }
-  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_pphGroupBy === b.id ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="setProductPriceGroupBy('${b.id}')">${b.lbl}</button>`).join('');
-
-  const quickChips = ['Tomatillo', 'Poblano', 'Avocado', 'Lime', 'Jalapeno'].map(kw =>
-    `<button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="selectQuickProductPresetForGraph('${kw}')">${kw}</button>`
-  ).join('');
-
-  const selTitle = _pphSelectedItem
-    ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-        <div>
-          <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(_pphSelectedItem.product)}</strong>
-          ${_pphSelectedItem.sku ? `<span style="font-size:11px; color:var(--text-muted); font-family:monospace; margin-left:6px;">${escapeCashOutHtml(_pphSelectedItem.sku)}</span>` : ''}
-          ${_pphSelectedItem.supplier ? `<span style="font-size:11px; color:var(--brand-teal); margin-left:6px;">· ${escapeCashOutHtml(_pphSelectedItem.supplier)}</span>` : ''}
-          ${_pphSelectedItem.historyBadge ? `<span style="font-size:10.5px; color:var(--amber-zone); font-weight:800; margin-left:6px;">(${escapeCashOutHtml(_pphSelectedItem.historyBadge)})</span>` : ''}
-        </div>
-        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="loadAndRenderSelectedProductPriceHistory(true)">↻ Refresh</button>
-      </div>`
-    : '';
-
-  card.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+  const headerHtml = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
       <div>
-        <div style="font-size:10.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">📈 Supplier Cost vs. Retail Price History</div>
-        <div style="font-size:11.5px; color:var(--text-muted); margin-top:1px;">Select any product to track supplier cost increases alongside our retail price over Day, Month, or Year.</div>
+        <div class="section-title" style="margin:0;">Pricing &amp; Margin Intelligence</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Spot products losing money, track supplier cost hikes over time, and protect store margins.</div>
       </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <div style="display:flex; gap:3px;">${rangeBtns}</div>
-        <div style="display:flex; gap:3px; border-left:1px solid var(--card-border); padding-left:6px;">${groupBtns}</div>
+      <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;" onclick="if(typeof loadStoreStockCatalogNow==='function') loadStoreStockCatalogNow(true); _miSpikesCache=null; renderMarginIntelView();">↻ Sync POS Prices</button>
+    </div>
+
+    <!-- Top Margin KPI Strip -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:12px;">
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-red); border-radius:10px; padding:9px 11px;">
+        <div style="font-size:10px; font-weight:800; color:var(--brand-red); text-transform:uppercase;">🔴 Critical (≤${cfg.criticalPct}%)</div>
+        <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.critical.length}</div>
+      </div>
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid var(--amber-zone); border-radius:10px; padding:9px 11px;">
+        <div style="font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase;">🟡 Low Margin (≤${cfg.lowPct}%)</div>
+        <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.low.length}</div>
+      </div>
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-teal); border-radius:10px; padding:9px 11px;">
+        <div style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">Avg Store Margin</div>
+        <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.pricedCount > 0 ? (stats.avgMarginPct + '%') : '—'}</div>
+      </div>
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid #38BDF8; border-radius:10px; padding:9px 11px;">
+        <div style="font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase;">Priced Products</div>
+        <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.pricedCount}</div>
       </div>
     </div>
 
-    <div style="position:relative; margin-bottom:8px;">
-      <div style="display:flex; gap:6px; align-items:center;">
-        <input type="text" id="pph-search-input" class="notes-box" style="flex:1; min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" value="${escapeCashOutHtml(_pphSearchQuery)}" placeholder="🔍 Search product or SKU (e.g. Tomatillo, Poblano, Valentina)..." oninput="onProductPriceSearchInput(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); handleProductPriceSearchEnter(); }">
-        <button type="button" id="pph-scan-toggle-btn" class="co-subtle-toggle-btn ${_pphScannerOpen ? 'active-chip' : ''}" style="flex:none; padding:7px 10px; font-size:11.5px; font-weight:800; white-space:nowrap;" onclick="togglePriceHistoryScanner()">${_pphScannerOpen ? '✕ Hide Cam' : '📷 Scan'}</button>
+    <!-- Configurable Warning Threshold Bar -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px; padding:10px 12px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:11px;">
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:var(--brand-red); text-transform:uppercase; margin-bottom:3px;">Critical Red ≤ %</label>
+        <input type="number" min="0" max="75" value="${cfg.criticalPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('criticalPct', this.value)">
       </div>
-      <div id="pph-search-results" style="display:none; margin-top:6px; max-height:200px; overflow-y:auto; flex-direction:column; gap:5px;"></div>
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase; margin-bottom:3px;">Low Amber ≤ %</label>
+        <input type="number" min="5" max="85" value="${cfg.lowPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('lowPct', this.value)">
+      </div>
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase; margin-bottom:3px;">Target Margin %</label>
+        <input type="number" min="15" max="85" value="${cfg.targetPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('targetPct', this.value)">
+      </div>
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase; margin-bottom:3px;">Cost Spike ≥ %</label>
+        <input type="number" min="5" max="200" value="${cfg.spikePct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('spikePct', this.value)">
+      </div>
     </div>
 
-    ${_pphScannerOpen ? `
-      <div style="margin-bottom:10px; padding:9px; background:var(--bg-dark); border:1.5px solid var(--brand-teal); border-radius:11px;">
-        <div class="grocery-inline-vf-shell" style="max-height:185px; margin-bottom:6px;">
-          <video id="pph-cam-video" playsinline muted autoplay style="width:100%; height:100%; object-fit:cover; display:none;"></video>
-          <div id="pph-html5-reader" style="width:100%; height:100%; display:none;"></div>
-          <div class="grocery-inline-reticle" id="pph-reticle">
-            <div class="grocery-inline-reticle-box"><div class="grocery-inline-laser"></div></div>
+    <!-- 3-Tab Switcher -->
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'alerts' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('alerts')">⚠ Margin Alerts (${stats.allFlagged.length})</button>
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'spikes' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('spikes')">🔥 Cost Spikes${_miSpikesCache && Array.isArray(_miSpikesCache.spikes) ? (' (' + _miSpikesCache.spikes.length + ')') : ''}</button>
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'graph' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('graph')">📈 Price History Graph</button>
+    </div>
+  `;
+
+  let bodyHtml = '';
+
+  if (_miActiveTab === 'alerts') {
+    const q = String(_miAlertSearch || '').trim().toLowerCase();
+    let list = _miAlertFilter === 'critical' ? stats.critical
+      : (_miAlertFilter === 'low' ? stats.low
+      : (_miAlertFilter === 'missing' ? stats.missing : stats.allFlagged));
+    if (q) {
+      list = list.filter(it => [it.product, it.sku, it.supplier, it.category].filter(Boolean).join(' ').toLowerCase().indexOf(q) !== -1);
+    }
+
+    const filterBtns = [
+      { id: 'critical', lbl: `🔴 Losing / Critical (${stats.critical.length})` },
+      { id: 'low', lbl: `🟡 Low Margin (${stats.low.length})` },
+      { id: 'all_flagged', lbl: `All Flagged (${stats.allFlagged.length})` },
+      { id: 'missing', lbl: `⚪ Missing Cost/Price (${stats.missing.length})` }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miAlertFilter === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;" onclick="_miAlertFilter='${b.id}'; renderMarginIntelView();">${b.lbl}</button>`).join('');
+
+    const rowsHtml = list.length === 0
+      ? `<div style="padding:14px; text-align:center; font-size:12px; color:var(--text-muted);">${stats.totalPool === 0 ? 'Syncing POS catalog…' : 'No products in this filter.'}</div>`
+      : list.slice(0, 80).map(it => {
+          const safeKey = escapeCashOutHtml(it.key).replace(/'/g, "\\'");
+          if (_miAlertFilter === 'missing') {
+            return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div style="min-width:0; flex:1;">
+                <div style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(it.missingReason)} · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}</div>
+              </div>
+              <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="selectProductForPriceGraph('${safeKey}')">📈 Graph</button>
+            </div>`;
+          }
+          const isCrit = it.marginPct <= cfg.criticalPct;
+          const badgeCol = isCrit ? 'var(--brand-red)' : 'var(--amber-zone)';
+          return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${badgeCol}; border-radius:10px; display:flex; flex-direction:column; gap:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div style="font-size:13px; font-weight:800; color:var(--text-main); flex:1; min-width:0;">${escapeCashOutHtml(it.product)}</div>
+              <span style="font-size:11px; font-weight:900; color:${badgeCol}; background:${isCrit ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)'}; padding:2px 8px; border-radius:999px; white-space:nowrap;">${it.marginPct.toFixed(1)}% margin</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11.5px; color:var(--text-muted);">
+              <div>Cost <strong style="color:var(--amber-zone);">$${it.avgCost.toFixed(2)}</strong> · Sell <strong style="color:var(--brand-teal);">$${it.retailPrice.toFixed(2)}</strong> · Profit <strong style="color:${it.profit <= 0 ? 'var(--brand-red)' : 'var(--text-main)'};">$${it.profit.toFixed(2)}</strong> · Suggest (${cfg.targetPct}%): <strong style="color:var(--green-zone);">$${it.suggestedRetail.toFixed(2)}</strong></div>
+              <button type="button" class="co-subtle-toggle-btn" style="padding:3px 9px; font-size:10.5px;" onclick="selectProductForPriceGraph('${safeKey}')">📈 Graph</button>
+            </div>
+          </div>`;
+        }).join('');
+
+    bodyHtml = `
+      <div class="history-card" style="padding:13px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">${filterBtns}</div>
+        <input type="text" class="notes-box" style="min-height:34px; margin-bottom:10px; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Filter flagged products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; renderMarginIntelView();">
+        <div style="display:flex; flex-direction:column; gap:7px;">${rowsHtml}</div>
+      </div>`;
+  } else if (_miActiveTab === 'spikes') {
+    const spikes = (_miSpikesCache && Array.isArray(_miSpikesCache.spikes)) ? _miSpikesCache.spikes : [];
+    bodyHtml = `
+      <div class="history-card" style="padding:13px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <div style="font-size:13px; font-weight:800; color:var(--text-main);">Supplier Cost Spikes (≥ ${cfg.spikePct}% Increase)</div>
+            <div style="font-size:11px; color:var(--text-muted);">Compares earliest vs. latest receiving invoice unit costs over the past 12 months.</div>
           </div>
-          <div class="grocery-inline-cam-bar" style="justify-content:flex-end;">
-            <button type="button" class="grocery-inline-cam-chip" onclick="const si=document.getElementById('pph-snap-input'); if(si) si.click();">📸 Snap</button>
-          </div>
-          <input type="file" id="pph-snap-input" accept="image/*" capture="environment" style="display:none;" onchange="handlePriceHistoryQuickSnap(event)">
+          <button type="button" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px;" onclick="loadSupplierCostSpikesNow(true)">↻ Rescan Invoices</button>
         </div>
-        <div id="pph-cam-status" class="grocery-inline-status">🎥 Starting barcode camera…</div>
+        ${_miSpikesLoading ? `<div style="font-size:12px; color:var(--brand-teal); padding:10px 0;">⏳ Scanning 12 months of Auphan receiving invoices…</div>` : (
+          spikes.length === 0
+            ? `<div style="padding:12px; font-size:12px; color:var(--text-muted);">${(_miSpikesCache && _miSpikesCache.error) ? escapeCashOutHtml(_miSpikesCache.error) : 'No supplier cost spikes ≥ ' + cfg.spikePct + '% found in the scanned receiving invoices.'}</div>`
+            : `<div style="display:flex; flex-direction:column; gap:7px;">${spikes.slice(0, 60).map(sp => {
+                const escN = escapeCashOutHtml(sp.product).replace(/'/g, "\\'");
+                const escId = escapeCashOutHtml(sp.productId || '').replace(/'/g, "\\'");
+                const escSku = escapeCashOutHtml(sp.sku || '').replace(/'/g, "\\'");
+                return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-red); border-radius:10px; display:flex; flex-direction:column; gap:4px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <strong style="font-size:13px; color:var(--text-main);">${escapeCashOutHtml(sp.product)}</strong>
+                    <span style="font-size:11px; font-weight:900; color:var(--brand-red); background:rgba(239,68,68,0.14); padding:2px 8px; border-radius:999px;">+${sp.jumpPct}%</span>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11.5px; color:var(--text-muted);">
+                    <div>$${Number(sp.firstCost).toFixed(2)} (${escapeCashOutHtml(sp.firstDate)}) ➔ <strong style="color:var(--amber-zone);">$${Number(sp.latestCost).toFixed(2)}</strong> (${escapeCashOutHtml(sp.latestDate)}) · ${sp.invoiceCount} invoices</div>
+                    <button type="button" class="co-subtle-toggle-btn" style="padding:3px 9px; font-size:10.5px;" onclick="jumpToProductGraphFromSpike('${escN}','${escId}','${escSku}')">📈 Graph</button>
+                  </div>
+                </div>`;
+              }).join('')}</div>`
+        )}
+      </div>`;
+  } else {
+    const rangeBtns = [
+      { id: '30d', lbl: '30D' }, { id: '90d', lbl: '90D' }, { id: '6m', lbl: '6M' }, { id: '1y', lbl: '1Y' }, { id: 'all', lbl: 'All' }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_pphRangeKey === b.id ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="setProductPriceRange('${b.id}')">${b.lbl}</button>`).join('');
+
+    const groupBtns = [
+      { id: 'day', lbl: 'Day' }, { id: 'month', lbl: 'Month' }, { id: 'year', lbl: 'Year' }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_pphGroupBy === b.id ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="setProductPriceGroupBy('${b.id}')">${b.lbl}</button>`).join('');
+
+    const quickChips = ['Tomatillo Kg', 'Poblano', 'Avocado', 'Lime', 'Jalapeno'].map(kw =>
+      `<button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="selectQuickProductPresetForGraph('${kw}')">${kw}</button>`
+    ).join('');
+
+    const selTitle = _pphSelectedItem
+      ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <div>
+            <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(_pphSelectedItem.product)}</strong>
+            ${_pphSelectedItem.sku ? `<span style="font-size:11px; color:var(--text-muted); font-family:monospace; margin-left:6px;">${escapeCashOutHtml(_pphSelectedItem.sku)}</span>` : ''}
+            ${_pphSelectedItem.supplier ? `<span style="font-size:11px; color:var(--brand-teal); margin-left:6px;">· ${escapeCashOutHtml(_pphSelectedItem.supplier)}</span>` : ''}
+            ${_pphSelectedItem.historyBadge ? `<span style="font-size:10.5px; color:var(--amber-zone); font-weight:800; margin-left:6px;">(${escapeCashOutHtml(_pphSelectedItem.historyBadge)})</span>` : ''}
+          </div>
+          <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="loadAndRenderSelectedProductPriceHistory(true)">↻ Refresh</button>
+        </div>`
+      : '';
+
+    bodyHtml = `
+      <div class="history-card" style="padding:13px; border-left:4px solid var(--amber-zone);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div style="font-size:12px; font-weight:900; color:var(--amber-zone); text-transform:uppercase;">📈 Supplier Cost vs. Retail Price Over Time</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <div style="display:flex; gap:3px;">${rangeBtns}</div>
+            <div style="display:flex; gap:3px; border-left:1px solid var(--card-border); padding-left:6px;">${groupBtns}</div>
+          </div>
+        </div>
+
+        <div style="position:relative; margin-bottom:8px;">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="text" id="pph-search-input" class="notes-box" style="flex:1; min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" value="${escapeCashOutHtml(_pphSearchQuery)}" placeholder="🔍 Search product or SKU (e.g. Tomatillo Kg, Poblano, Valentina)..." oninput="onProductPriceSearchInput(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); handleProductPriceSearchEnter(); }">
+            <button type="button" id="pph-scan-toggle-btn" class="co-subtle-toggle-btn ${_pphScannerOpen ? 'active-chip' : ''}" style="flex:none; padding:7px 10px; font-size:11.5px; font-weight:800; white-space:nowrap;" onclick="togglePriceHistoryScanner()">${_pphScannerOpen ? '✕ Hide Cam' : '📷 Scan'}</button>
+          </div>
+          <div id="pph-search-results" style="display:none; margin-top:6px; max-height:200px; overflow-y:auto; flex-direction:column; gap:5px;"></div>
+        </div>
+
+        ${_pphScannerOpen ? `
+          <div style="margin-bottom:10px; padding:9px; background:var(--bg-dark); border:1.5px solid var(--brand-teal); border-radius:11px;">
+            <div class="grocery-inline-vf-shell" style="max-height:185px; margin-bottom:6px;">
+              <video id="pph-cam-video" playsinline muted autoplay style="width:100%; height:100%; object-fit:cover; display:none;"></video>
+              <div id="pph-html5-reader" style="width:100%; height:100%; display:none;"></div>
+              <div class="grocery-inline-reticle" id="pph-reticle">
+                <div class="grocery-inline-reticle-box"><div class="grocery-inline-laser"></div></div>
+              </div>
+              <div class="grocery-inline-cam-bar" style="justify-content:flex-end;">
+                <button type="button" class="grocery-inline-cam-chip" onclick="const si=document.getElementById('pph-snap-input'); if(si) si.click();">📸 Snap</button>
+              </div>
+              <input type="file" id="pph-snap-input" accept="image/*" capture="environment" style="display:none;" onchange="handlePriceHistoryQuickSnap(event)">
+            </div>
+            <div id="pph-cam-status" class="grocery-inline-status">🎥 Starting barcode camera…</div>
+          </div>
+        ` : ''}
+
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:10px;">
+          <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">Quick check:</span>
+          ${quickChips}
+        </div>
+
+        ${selTitle}
+        ${_pphLoading ? `<div style="font-size:12px; color:var(--brand-teal); padding:8px 0;">⏳ Pulling Auphan receiving invoice history…</div>` : ''}
+        <div id="pph-kpi-summary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:7px; margin-bottom:10px;"></div>
+        <div id="pph-empty-msg" style="font-size:12px; color:var(--text-muted); padding:10px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:9px;">
+          ${_pphSelectedItem ? '' : 'Search, tap <strong>📷 Scan</strong>, or pick a quick-check item above (such as <strong>Tomatillo Kg</strong>) to plot supplier cost vs. our retail price over time.'}
+        </div>
+        <div style="position:relative; height:240px; width:100%;">
+          <canvas id="pph-history-canvas" style="display:none;"></canvas>
+        </div>
+        <div id="pph-invoice-table"></div>
+      </div>`;
+  }
+
+  ws.innerHTML = headerHtml + bodyHtml;
+}
+
+// =========================================================================
+// PERSISTENT ADMIN DASHBOARD CARD MINIMIZER (Remembers Collapsed State!)
+// + Slim Pricing & Margin Alerts Quick-Link Card on Admin Dashboard
+// =========================================================================
+function getAdminCollapsedCardsMap_() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_ADMIN_COLLAPSE_KEY, '');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && typeof p === 'object') return p;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function setAdminCardCollapsedState_(cardId, isCollapsed) {
+  const map = getAdminCollapsedCardsMap_();
+  map[cardId] = Boolean(isCollapsed);
+  safeStorageSet(SOMBREROS_ADMIN_COLLAPSE_KEY, JSON.stringify(map));
+}
+
+function applyAdminCardCollapseVisual_(cardEl, cardId) {
+  if (!cardEl || !cardId) return;
+  const collapsed = Boolean(getAdminCollapsedCardsMap_()[cardId]);
+  const children = Array.from(cardEl.children);
+  if (children.length < 2) return;
+  const headerEl = children[0];
+  let btn = headerEl.querySelector('.adm-card-min-btn');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'adm-card-min-btn co-subtle-toggle-btn';
+    btn.style.cssText = 'padding:3px 8px; font-size:11px; font-weight:900; line-height:1.2; margin-left:6px; flex:none;';
+    btn.onclick = function(ev) {
+      ev.stopPropagation();
+      const next = !Boolean(getAdminCollapsedCardsMap_()[cardId]);
+      setAdminCardCollapsedState_(cardId, next);
+      applyAdminCardCollapseVisual_(cardEl, cardId);
+    };
+    headerEl.appendChild(btn);
+  }
+  btn.textContent = collapsed ? '▸ Expand' : '▾';
+  btn.title = collapsed ? 'Expand card' : 'Minimize card';
+  for (let i = 1; i < children.length; i++) {
+    children[i].style.display = collapsed ? 'none' : '';
+  }
+}
+
+function renderAdminMarginSummaryCard() {
+  const panelsWrap = document.getElementById('admin-overview-panels');
+  if (!panelsWrap) return;
+  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') return;
+
+  // Remove legacy v209 inline graph card if present
+  const oldGraphCard = document.getElementById('admin-product-price-graph-card');
+  if (oldGraphCard) oldGraphCard.remove();
+
+  let card = document.getElementById('admin-margin-alerts-link-card');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'admin-margin-alerts-link-card';
+    card.className = 'levels-widget';
+    card.style.cssText = 'max-width:100%; margin-top:0; margin-bottom:14px; border-left:4px solid var(--amber-zone); padding:11px 14px;';
+    const anchor = document.getElementById('admin-pnl-pulse-home-slot');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor.nextSibling);
+    else panelsWrap.insertBefore(card, panelsWrap.firstChild);
+  }
+
+  const stats = computeCatalogMarginAlerts_();
+  card.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div>
+        <div style="font-size:10.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">📈 Pricing &amp; Margin Watch</div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+          <strong style="color:var(--brand-red);">${stats.critical.length} critical (≤${stats.cfg.criticalPct}%)</strong> ·
+          <strong style="color:var(--amber-zone);">${stats.low.length} low margin</strong> ·
+          Avg Margin: <strong style="color:var(--brand-teal);">${stats.pricedCount > 0 ? (stats.avgMarginPct + '%') : '—'}</strong>
+        </div>
       </div>
-    ` : ''}
-
-    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:10px;">
-      <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">Quick check:</span>
-      ${quickChips}
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openMarginIntelView('alerts')">Open Pricing &amp; Margins ➔</button>
+      </div>
     </div>
-
-    ${selTitle}
-    ${_pphLoading ? `<div style="font-size:12px; color:var(--brand-teal); padding:8px 0;">⏳ Pulling Auphan receiving invoice history…</div>` : ''}
-    <div id="pph-kpi-summary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:7px; margin-bottom:10px;"></div>
-    <div id="pph-empty-msg" style="font-size:12px; color:var(--text-muted); padding:10px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:9px;">
-      ${_pphSelectedItem ? '' : 'Search or tap a quick-check item above (such as <strong>Tomatillo</strong> or <strong>Poblano</strong>) to plot supplier unit cost vs. our retail price.'}
-    </div>
-    <div style="position:relative; height:220px; width:100%;">
-      <canvas id="pph-history-canvas" style="display:none;"></canvas>
+    <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="openMarginIntelView('spikes')">🔥 Cost Spikes</button>
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="openMarginIntelView('graph')">📈 Price History Graph</button>
     </div>
   `;
 }
 
-(function hookProductPriceHistoryCardV209() {
-  if (typeof renderAdminCommandCenter === 'function' && !renderAdminCommandCenter._v209PriceGraphWrapped) {
-    const _origCC209 = renderAdminCommandCenter;
+function attachCollapsibleToAllAdminDashboardCards() {
+  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') return;
+  const wrap = document.getElementById('admin-overview-panels');
+  if (!wrap) return;
+
+  // Map every dashboard card inside #admin-overview-panels to a stable persistent ID
+  const candidates = [];
+  const pnlCard = document.querySelector('#admin-pnl-pulse-home-slot > .levels-widget');
+  if (pnlCard) candidates.push({ id: 'adm_pnl_pulse', el: pnlCard });
+
+  const marginCard = document.getElementById('admin-margin-alerts-link-card');
+  if (marginCard) candidates.push({ id: 'adm_margin_watch', el: marginCard });
+
+  const aiCard = wrap.querySelector('.ask-gemini-card') || document.querySelector('#view-home .ask-gemini-card');
+  if (aiCard) candidates.push({ id: 'adm_ask_ai', el: aiCard });
+
+  wrap.querySelectorAll('.levels-widget').forEach((el, idx) => {
+    if (el === pnlCard || el === marginCard) return;
+    let cid = '';
+    if (el.querySelector('#admin-incoming-orders-feed')) cid = 'adm_incoming_orders';
+    else if (el.querySelector('#admin-checklists-status-grid')) cid = 'adm_checklists_status';
+    else if (el.querySelector('#admin-low-supplies-list')) cid = 'adm_low_supplies';
+    else if (el.querySelector('#admin-requests-and-feedback-summary')) cid = 'adm_requests_feedback';
+    else cid = 'adm_card_' + idx;
+    candidates.push({ id: cid, el });
+  });
+
+  candidates.forEach(c => applyAdminCardCollapseVisual_(c.el, c.id));
+}
+
+(function hookMarginIntelAndDashboardCollapseV214() {
+  if (typeof renderAdminCommandCenter === 'function' && !renderAdminCommandCenter._v214Wrapped) {
+    const _origCC214 = renderAdminCommandCenter;
     renderAdminCommandCenter = function() {
-      const r = _origCC209.apply(this, arguments);
-      renderAdminProductPriceHistoryCard();
-      if (_pphSelectedItem) {
-        loadAndRenderSelectedProductPriceHistory(false);
-      }
+      const r = _origCC214.apply(this, arguments);
+      renderAdminMarginSummaryCard();
+      setTimeout(attachCollapsibleToAllAdminDashboardCards, 60);
       return r;
     };
-    renderAdminCommandCenter._v209PriceGraphWrapped = true;
+    renderAdminCommandCenter._v214Wrapped = true;
   }
 })();

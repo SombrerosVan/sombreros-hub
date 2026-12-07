@@ -1981,7 +1981,7 @@ if (typeof isTempStockCountUser === 'function' && isTempStockCountUser() && view
   viewName = 'store-stock-count';
 }
 if (viewName !== 'home' && typeof stopInlineGroceryCamera === 'function') stopInlineGroceryCamera();
-if (viewName !== 'home' && typeof stopPriceHistoryBarcodeScan === 'function') stopPriceHistoryBarcodeScan();
+if (viewName !== 'margin-intel' && typeof stopPriceHistoryBarcodeScan === 'function') stopPriceHistoryBarcodeScan();
 if (viewName !== 'store-stock-count' && typeof stopStoreStockCameraScanner === 'function') stopStoreStockCameraScanner();
 document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
 document.querySelectorAll('.menu-item').forEach(n => n.classList.remove('active'));
@@ -2034,6 +2034,7 @@ const viewTitleMap = {
 'catering': { crumb: 'Operations', titleEn: 'Catering & Client Quotes', titleEs: 'Catering y Cotizaciones' },
 'history': { crumb: 'Operations', titleEn: 'Order & Count History', titleEs: 'Historial de Pedidos y Conteos' },
 'store-stock-count': { crumb: 'Admin Hub', titleEn: 'Full-Store Stock Count', titleEs: 'Conteo General de Tienda' },
+'margin-intel': { crumb: 'Admin Hub', titleEn: 'Pricing & Margin Intelligence', titleEs: 'Precios y Márgenes' },
 'audit-vault': { crumb: 'Database Vault', titleEn: 'Permanent Input Log & Backups', titleEs: 'Registro Permanente y Respaldos' },
 'settings': { crumb: 'Operations', titleEn: 'App & Roster Settings', titleEs: 'Configuración de la App' },
 'splash': { crumb: 'Operations', titleEn: 'Order Submitted', titleEs: 'Pedido Enviado' }
@@ -2076,6 +2077,8 @@ renderAuditVaultView();
 } else if (viewName === 'store-stock-count') {
 if (typeof refreshStoreStockCountUi === 'function') refreshStoreStockCountUi();
 if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
+} else if (viewName === 'margin-intel') {
+if (typeof renderMarginIntelView === 'function') renderMarginIntelView();
 } else if (viewName === 'settings') {
 renderSettingsView();
 } else if (viewName === 'foh-veggies') {
