@@ -18020,6 +18020,116 @@ setTimeout(bootSombrerosApp, 0);
 // ============================================================================
 // FULL-STORE STOCK COUNT UI CONTROLLER (Admin-Gated + First-Count Jump Friendly)
 // ============================================================================
+function isCurrentUserAdminForStockCount_() {
+  if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) return true;
+  if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) return true;
+  const user = String(currentLoggedInUser || '').trim().toLowerCase();
+  return user === 'patricia' || user === 'benedict' || user === 'admin';
+}
+
+function isPermanentAdminForStockCount_() {
+  if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) return false;
+  if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) return true;
+  const user = String(currentLoggedInUser || '').trim().toLowerCase();
+  return user === 'patricia' || user === 'benedict';
+}
+
+function getStoreStockCountBackendConfig() {
+  const cfg = (typeof auphanConfig === 'object' && auphanConfig) ? auphanConfig : {};
+  return {
+    allowStockCountWrite: cfg.allowStockCountWrite !== false,
+    stockCountDryRun: Boolean(cfg.stockCountDryRun),
+    stockCountMaxSingleQty: Math.max(10, Number(cfg.stockCountMaxSingleQty || 250)),
+    stockCountMaxJumpFactor: Math.max(2, Number(cfg.stockCountMaxJumpFactor || 10))
+  };
+}
+
+function renderStoreStockCountSettingsUI() {
+  const c = getStoreStockCountBackendConfig();
+  const wEl = document.getElementById('settings-ssc-allow-write');
+  const dEl = document.getElementById('settings-ssc-dry-run');
+  const mEl = document.getElementById('settings-ssc-max-single');
+  const jEl = document.getElementById('settings-ssc-max-jump');
+  if (wEl) wEl.checked = c.allowStockCountWrite;
+  if (dEl) dEl.checked = c.stockCountDryRun;
+  if (mEl) mEl.value = c.stockCountMaxSingleQty;
+  if (jEl) jEl.value = c.stockCountMaxJumpFactor;
+}
+
+function updateStoreStockCountSetting(key, val) {
+  if (!isPermanentAdminForStockCount_()) {
+    renderStoreStockCountSettingsUI();
+    return;
+  }
+  if (typeof auphanConfig !== 'object' || !auphanConfig) window.auphanConfig = {};
+  auphanConfig[key] = val;
+  if (typeof saveSombrerosState === 'function') saveSombrerosState();
+  renderStoreStockCountSettingsUI();
+  updateStoreStockModePill();
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: '✓ Stock Count Setting Saved', message: 'Updated & synced to cloud.', variant: 'procedure', durationMs: 2000 });
+  }
+}
+
+function updateStoreStockModePill() {
+  const pill = document.getElementById('ssc-mode-pill');
+  if (!pill) return;
+  const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
+  const c = getStoreStockCountBackendConfig();
+  if (!isTemp && c.stockCountDryRun) {
+    pill.style.display = 'inline-flex';
+    pill.textContent = 'Dry Run Mode (Settings)';
+  } else if (!isTemp && !c.allowStockCountWrite) {
+    pill.style.display = 'inline-flex';
+    pill.textContent = 'Saves Locked (Settings)';
+  } else {
+    pill.style.display = 'none';
+  }
+}
+
+function openStoreStockCountView() {
+  if (!isCurrentUserAdminForStockCount_()) {
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: 'Admin / Temp Count PIN Required', message: 'Permanent Admin (Patricia/Benedict) or a 24-Hour Temp Stock Count PIN is required.', variant: 'amber', durationMs: 3200 });
+    } else {
+      alert('Admin or 24-Hour Temp Stock Count PIN required for Store Stock Count.');
+    }
+    if (typeof openPinLoginOverlay === 'function') openPinLoginOverlay();
+    return;
+  }
+  if (typeof loadStoreStockDraftFromLocal === 'function') loadStoreStockDraftFromLocal();
+  if (typeof switchView === 'function') switchView('store-stock-count');
+  refreshStoreStockCountUi();
+  if (!sscCatalogCache.length && typeof loadStoreStockCatalogNow === 'function') {
+    loadStoreStockCatalogNow(false);
+  }
+  if (typeof refreshStoreStockCountHistoryFromCloud === 'function') {
+    refreshStoreStockCountHistoryFromCloud();
+  }
+}
+
+function refreshStoreStockCountUi() {
+  if (typeof loadStoreStockDraftFromLocal === 'function') loadStoreStockDraftFromLocal();
+  const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
+  const isPermAdm = isPermanentAdminForStockCount_();
+  const rolePill = document.getElementById('ssc-role-pill');
+  if (rolePill) {
+    rolePill.textContent = isTemp ? 'Temp Stock Counter (24h)' : (isPermAdm ? 'Admin' : 'Staff');
+  }
+  updateStoreStockModePill();
+  if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
+  if (typeof updateStoreStockCatalogPill === 'function') updateStoreStockCatalogPill();
+  if (typeof renderStoreStockCountTable === 'function') renderStoreStockCountTable();
+  if (typeof renderStoreStockCountHistory === 'function') renderStoreStockCountHistory();
+  const viewEl = document.getElementById('view-store-stock-count');
+  if (viewEl && viewEl.classList.contains('active') && !_sscCamActive && typeof startStoreStockCameraScanner === 'function') {
+    setTimeout(() => {
+      const stillActive = document.getElementById('view-store-stock-count')?.classList.contains('active');
+      if (stillActive && !_sscCamActive) startStoreStockCameraScanner();
+    }, 120);
+  }
+}
+
 const SOMBREROS_SSC_DRAFT_KEY = 'sombreros_ssc_draft_v200';
 let sscDraftItems = [];
 let sscCatalogCache = [];
