@@ -18020,6 +18020,40 @@ setTimeout(bootSombrerosApp, 0);
 // ============================================================================
 // FULL-STORE STOCK COUNT UI CONTROLLER (Admin-Gated + First-Count Jump Friendly)
 // ============================================================================
+function callAppsScriptApi(actionName, payload, callback) {
+  const done = (res) => { if (typeof callback === 'function') callback(res || { ok: false, error: 'Empty response' }); };
+  const body = Object.assign({}, payload || {});
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      const runner = google.script.run
+        .withSuccessHandler(done)
+        .withFailureHandler(err => done({ ok: false, error: String(err) }));
+      if (actionName === 'getAuphanCatalog') runner.getAuphanCatalogForLinking(Boolean(body.forceRefresh));
+      else if (actionName === 'lookupAuphanBarcode') runner.lookupAuphanProductByBarcode(String(body.code || body.sku || ''));
+      else if (actionName === 'pushStoreStockCount') runner.pushStoreStockCount(Object.assign({}, body, { staff: currentLoggedInUser || 'Staff' }));
+      else if (actionName === 'getStoreStockCountHistory') runner.getStoreStockCountHistoryServer();
+      else if (actionName === 'syncEmployeesFromAuphan') runner.syncEmployeesFromAuphan(body);
+      else done({ ok: false, error: 'Unsupported Apps Script action: ' + actionName });
+    } catch (e) {
+      done({ ok: false, error: String(e) });
+    }
+    return;
+  }
+  const baseUrl = String(cloudWebAppUrl || window.SOMBREROS_WEBAPP_URL || '').trim();
+  if (!baseUrl) {
+    done({ ok: false, error: 'Cloud Web App URL is not configured on this device.' });
+    return;
+  }
+  fetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: actionName }, body))
+  })
+    .then(r => r.json())
+    .then(done)
+    .catch(err => done({ ok: false, error: String(err) }));
+}
+
 function isCurrentUserAdminForStockCount_() {
   if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) return true;
   if (typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser)) return true;
@@ -18087,6 +18121,32 @@ function updateStoreStockModePill() {
   }
 }
 
+function saveStoreStockDraftToLocal() {
+  try {
+    const notes = String(document.getElementById('ssc-batch-notes')?.value || '');
+    safeStorageSet(SOMBREROS_SSC_DRAFT_KEY, JSON.stringify({
+      updatedAt: Date.now(),
+      notes: notes,
+      items: sscDraftItems
+    }));
+  } catch (e) {}
+}
+
+function loadStoreStockDraftFromLocal() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_SSC_DRAFT_KEY, '');
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.items) && !sscDraftItems.length) {
+      sscDraftItems = parsed.items;
+    }
+    const notesEl = document.getElementById('ssc-batch-notes');
+    if (notesEl && !notesEl.value && parsed && parsed.notes) {
+      notesEl.value = parsed.notes;
+    }
+  } catch (e) {}
+}
+
 function openStoreStockCountView() {
   if (!isCurrentUserAdminForStockCount_()) {
     if (typeof showTopToast === 'function') {
@@ -18097,19 +18157,17 @@ function openStoreStockCountView() {
     if (typeof openPinLoginOverlay === 'function') openPinLoginOverlay();
     return;
   }
-  if (typeof loadStoreStockDraftFromLocal === 'function') loadStoreStockDraftFromLocal();
+  loadStoreStockDraftFromLocal();
   if (typeof switchView === 'function') switchView('store-stock-count');
   refreshStoreStockCountUi();
-  if (!sscCatalogCache.length && typeof loadStoreStockCatalogNow === 'function') {
+  if (!sscCatalogCache.length) {
     loadStoreStockCatalogNow(false);
   }
-  if (typeof refreshStoreStockCountHistoryFromCloud === 'function') {
-    refreshStoreStockCountHistoryFromCloud();
-  }
+  refreshStoreStockCountHistoryFromCloud();
 }
 
 function refreshStoreStockCountUi() {
-  if (typeof loadStoreStockDraftFromLocal === 'function') loadStoreStockDraftFromLocal();
+  loadStoreStockDraftFromLocal();
   const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
   const isPermAdm = isPermanentAdminForStockCount_();
   const rolePill = document.getElementById('ssc-role-pill');
@@ -18118,15 +18176,233 @@ function refreshStoreStockCountUi() {
   }
   updateStoreStockModePill();
   if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
-  if (typeof updateStoreStockCatalogPill === 'function') updateStoreStockCatalogPill();
-  if (typeof renderStoreStockCountTable === 'function') renderStoreStockCountTable();
-  if (typeof renderStoreStockCountHistory === 'function') renderStoreStockCountHistory();
+  updateStoreStockCatalogPill();
+  renderStoreStockCountTable();
+  renderStoreStockCountHistory();
   const viewEl = document.getElementById('view-store-stock-count');
-  if (viewEl && viewEl.classList.contains('active') && !_sscCamActive && typeof startStoreStockCameraScanner === 'function') {
+  if (viewEl && viewEl.classList.contains('active') && !_sscCamActive) {
     setTimeout(() => {
       const stillActive = document.getElementById('view-store-stock-count')?.classList.contains('active');
       if (stillActive && !_sscCamActive) startStoreStockCameraScanner();
     }, 120);
+  }
+}
+
+function updateStoreStockCatalogPill() {
+  const pill = document.getElementById('ssc-catalog-count-pill');
+  if (!pill) return;
+  const pool = getStoreStockMergedCatalogPool();
+  if (pool.length > 0) {
+    pill.textContent = '✓ ' + pool.length + ' POS products synced';
+    pill.style.color = 'var(--text-muted)';
+  } else {
+    pill.textContent = 'POS catalog syncing…';
+    pill.style.color = 'var(--text-muted)';
+  }
+}
+
+function getStoreStockMergedCatalogPool() {
+  if (Array.isArray(sscCatalogCache) && sscCatalogCache.length > 0) return sscCatalogCache;
+  if (typeof auphanCatalogCache !== 'undefined' && Array.isArray(auphanCatalogCache) && auphanCatalogCache.length > 0) {
+    return auphanCatalogCache;
+  }
+  return [];
+}
+
+function populateStoreStockCategoryDropdown(items) {
+  const sel = document.getElementById('ssc-catalog-cat-filter');
+  if (!sel) return;
+  const prev = sel.value || 'ALL';
+  const cats = new Set();
+  (items || []).forEach(it => {
+    const c = String(it.parentCategory || it.category || it.menuPath || '').trim();
+    if (c) cats.add(c);
+  });
+  const sorted = Array.from(cats).sort((a, b) => a.localeCompare(b));
+  sel.innerHTML = '<option value="ALL">All Categories</option>' +
+    sorted.map(c => '<option value="' + escapeCashOutHtml(c) + '">' + escapeCashOutHtml(c) + '</option>').join('');
+  if (prev && sorted.includes(prev)) sel.value = prev;
+}
+
+function loadStoreStockCatalogNow(forceRefresh) {
+  const pill = document.getElementById('ssc-catalog-count-pill');
+  if (!forceRefresh && typeof auphanCatalogCache !== 'undefined' && Array.isArray(auphanCatalogCache) && auphanCatalogCache.length > 0 && !sscCatalogCache.length) {
+    sscCatalogCache = auphanCatalogCache.slice();
+    populateStoreStockCategoryDropdown(sscCatalogCache);
+    updateStoreStockCatalogPill();
+    renderStoreStockCatalogSearchResults();
+    return;
+  }
+  if (pill) pill.textContent = forceRefresh ? 'Refreshing POS stock…' : 'Syncing POS products…';
+  callAppsScriptApi('getAuphanCatalog', { forceRefresh: Boolean(forceRefresh) }, function(res) {
+    if (res && res.ok && Array.isArray(res.items)) {
+      sscCatalogCache = res.items;
+      if (typeof auphanCatalogCache !== 'undefined') auphanCatalogCache = res.items;
+      populateStoreStockCategoryDropdown(sscCatalogCache);
+      updateStoreStockCatalogPill();
+      renderStoreStockCatalogSearchResults();
+    } else if (pill) {
+      pill.textContent = 'POS offline (manual entry ready)';
+    }
+  });
+}
+
+function handleStoreStockSearchEnter() {
+  const qEl = document.getElementById('ssc-catalog-search');
+  const q = String((qEl && qEl.value) || '').trim();
+  if (!q) return;
+  const pool = getStoreStockMergedCatalogPool();
+  const hit = matchCatalogCodeLocally(pool, q, q);
+  if (hit) {
+    applyMatchedItemToStoreStockForm(hit, 'Matched');
+    if (qEl) qEl.value = '';
+    const box = document.getElementById('ssc-catalog-results');
+    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+    return;
+  }
+  lookupStoreStockItemBySku(q);
+}
+
+function renderStoreStockCatalogSearchResults() {
+  const qEl = document.getElementById('ssc-catalog-search');
+  const catEl = document.getElementById('ssc-catalog-cat-filter');
+  const box = document.getElementById('ssc-catalog-results');
+  if (!box) return;
+  const q = String((qEl && qEl.value) || '').trim().toLowerCase();
+  const cat = String((catEl && catEl.value) || 'ALL');
+  const pool = getStoreStockMergedCatalogPool();
+  if (!pool.length || (!q && cat === 'ALL')) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const matches = pool.filter(it => {
+    if (!it) return false;
+    if (cat !== 'ALL') {
+      const c = String(it.parentCategory || it.category || it.menuPath || '').trim();
+      if (c !== cat) return false;
+    }
+    if (!q) return true;
+    const hay = [it.product, it.sku, it.barcode, it.allCodes, it.category, it.parentCategory].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }).slice(0, 25);
+
+  box.style.display = 'flex';
+  if (!matches.length) {
+    box.innerHTML = '<div style="font-size:11.5px; color:var(--text-muted); padding:6px;">No POS match for "' + escapeCashOutHtml(q) + '". Press Enter to check live POS or type it directly below.</div>';
+    return;
+  }
+  box.innerHTML = matches.map(it => {
+    const code = it.barcode || it.sku || '';
+    const stockTxt = (it.stock !== undefined && it.stock !== null && it.stock !== '') ? ('POS: ' + it.stock) : 'POS: —';
+    const catTxt = it.parentCategory || it.category || '';
+    return `<button type="button" onclick="selectStoreStockCatalogItem(${pool.indexOf(it)})" style="text-align:left; width:100%; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:8px; padding:8px 10px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; color:var(--text-main);">
+      <div style="min-width:0; flex:1;">
+        <div style="font-size:12.5px; font-weight:800; line-height:1.25;">${escapeCashOutHtml(it.product || code)}</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">${escapeCashOutHtml(code || 'No SKU')}${catTxt ? ' · ' + escapeCashOutHtml(catTxt) : ''}</div>
+      </div>
+      <span style="font-size:11px; font-weight:800; color:var(--brand-teal); white-space:nowrap;">${escapeCashOutHtml(stockTxt)}</span>
+    </button>`;
+  }).join('');
+}
+
+function selectStoreStockCatalogItem(poolIdx) {
+  const pool = getStoreStockMergedCatalogPool();
+  const it = pool[poolIdx];
+  if (!it) return;
+  applyMatchedItemToStoreStockForm(it, 'Selected');
+  const qEl = document.getElementById('ssc-catalog-search');
+  if (qEl) qEl.value = '';
+  const box = document.getElementById('ssc-catalog-results');
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+}
+
+function applyMatchedItemToStoreStockForm(it, sourceNote) {
+  if (!it) return;
+  const skuEl = document.getElementById('ssc-sku-input');
+  const prodEl = document.getElementById('ssc-prod-input');
+  const prevEl = document.getElementById('ssc-prev-input');
+  const pidEl = document.getElementById('ssc-prodid-input');
+  const catEl = document.getElementById('ssc-cat-input');
+  const qtyEl = document.getElementById('ssc-qty-input');
+  const banner = document.getElementById('ssc-status-banner');
+
+  const code = it.barcode || it.sku || '';
+  if (skuEl) skuEl.value = code;
+  if (prodEl) prodEl.value = it.product || code;
+  if (prevEl) prevEl.value = (it.stock !== undefined && it.stock !== null && it.stock !== '') ? it.stock : '';
+  if (pidEl) pidEl.value = it.productId || it.id || '';
+  if (catEl) catEl.value = it.parentCategory || it.category || '';
+  if (banner) {
+    banner.textContent = '✓ ' + (sourceNote || 'Matched') + ': ' + (it.product || code) + ' — enter count & tap ✓';
+  }
+  if (qtyEl) { qtyEl.focus(); qtyEl.select(); }
+}
+
+function matchCatalogCodeLocally(list, rawCode, rawName) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const qCode = String(rawCode || '').trim().toLowerCase();
+  const qDigits = qCode.replace(/[^0-9]/g, '').replace(/^0+/, '');
+  const qName = String(rawName || '').trim().toLowerCase();
+  if (qCode) {
+    const exact = list.find(it => {
+      if (!it) return false;
+      const fields = [it.sku, it.barcode, it.allCodes].filter(Boolean).join(',').toLowerCase();
+      if (String(it.sku || '').trim().toLowerCase() === qCode) return true;
+      if (String(it.barcode || '').trim().toLowerCase() === qCode) return true;
+      if (qDigits && fields.replace(/[^0-9,]/g, '').split(',').some(tok => tok.replace(/^0+/, '') === qDigits)) return true;
+      return false;
+    });
+    if (exact) return exact;
+  }
+  if (qName) {
+    const mName = list.find(it => it && String(it.product || '').trim().toLowerCase().indexOf(qName) !== -1);
+    if (mName) return mName;
+  }
+  return null;
+}
+
+function lookupStoreStockItemBySku(overrideCode) {
+  const skuEl = document.getElementById('ssc-sku-input');
+  const prodEl = document.getElementById('ssc-prod-input');
+  const prevEl = document.getElementById('ssc-prev-input');
+  const pidEl = document.getElementById('ssc-prodid-input');
+  const catEl = document.getElementById('ssc-cat-input');
+  const qtyEl = document.getElementById('ssc-qty-input');
+  const banner = document.getElementById('ssc-status-banner');
+  if (overrideCode && skuEl) skuEl.value = String(overrideCode).trim();
+  const querySku = String((skuEl && skuEl.value) || '').trim();
+  const queryName = String((prodEl && prodEl.value) || '').trim();
+
+  if (!querySku && !queryName) return;
+
+  const pool = getStoreStockMergedCatalogPool();
+  const localMatch = matchCatalogCodeLocally(pool, querySku, queryName);
+  if (localMatch) {
+    applyMatchedItemToStoreStockForm(localMatch, 'Matched');
+    return;
+  }
+
+  if (querySku) {
+    // Clear stale product fields immediately so the scanned barcode number is visibly loaded
+    if (prodEl) prodEl.value = '';
+    if (prevEl) prevEl.value = '';
+    if (pidEl) pidEl.value = '';
+    if (catEl) catEl.value = '';
+    if (banner) banner.textContent = 'Checking POS for barcode ' + querySku + '…';
+
+    callAppsScriptApi('lookupAuphanBarcode', { code: querySku }, function(res) {
+      if (res && res.ok && res.item) {
+        if (!sscCatalogCache.some(c => c && String(c.productId || '') === String(res.item.productId || '') && c.product === res.item.product)) {
+          sscCatalogCache.push(res.item);
+          updateStoreStockCatalogPill();
+        }
+        applyMatchedItemToStoreStockForm(res.item, 'POS Match');
+      } else {
+        if (banner) banner.textContent = 'Barcode ' + querySku + ' not in POS yet — enter Product Name & Count, then tap ✓.';
+        if (prodEl) prodEl.focus();
+      }
+    });
   }
 }
 
@@ -18143,6 +18419,9 @@ let _sscCamRunToken = 0;
 let _sscCamRaf = null;
 let _sscCamRearDevices = [];
 let _sscCamRearIdx = 0;
+let _sscCamOpticalSteps = [1]; // Hardware zoom steps (e.g. [1, 2]) OR rear lenses
+let _sscCamZoomStepIdx = 0;
+let _sscCamHwMaxZoom = 1;
 let _sscLastScanCode = '';
 let _sscLastScanAt = 0;
 
@@ -18161,7 +18440,7 @@ function toggleStoreStockCamPause() {
   _sscCamPaused = !_sscCamPaused;
   const btn = document.getElementById('ssc-cam-pause-btn');
   if (btn) btn.textContent = _sscCamPaused ? '▶ Resume' : '⏸ Pause';
-  setStoreStockCamStatus(_sscCamPaused ? '⏸ Scanner paused' : '✓ Live camera ready — hold barcode inside box', '');
+  setStoreStockCamStatus(_sscCamPaused ? '⏸ Scanner paused' : '✓ Live camera ready — tap preview to focus', '');
 }
 
 async function toggleStoreStockCamTorch() {
@@ -18176,37 +18455,61 @@ async function toggleStoreStockCamTorch() {
   } catch (e) {}
 }
 
-function getFriendlyOpticalLensLabel(dev, idx, total) {
+function getFriendlyOpticalLensLabel(dev, idx) {
   const raw = String((dev && dev.label) || '').toLowerCase();
-  if (/tele|zoom|2x|3x|5x/.test(raw)) return '🔭 Telephoto';
-  if (/ultra|wide\s*0\.5|0\.5x|macro/.test(raw) && !/wide\s*angle/.test(raw)) return '🔬 Macro / Wide';
-  if (/camera2\s*0|main|primary|back\s*0/.test(raw) || idx === 0) return '📷 Main Lens';
-  return '📷 Lens ' + (idx + 1) + '/' + total;
+  if (/tele|zoom|2x|3x|5x/.test(raw)) return '2x Tele';
+  if (/ultra|wide\s*0\.5|0\.5x|macro/.test(raw) && !/wide\s*angle/.test(raw)) return '0.6x Macro';
+  if (/camera2\s*0|main|primary|back\s*0/.test(raw) || idx === 0) return '1x Main';
+  return 'Lens ' + (idx + 1);
 }
 
-function updateStoreStockLensButtonUI() {
-  const btn = document.getElementById('ssc-cam-lens-btn');
+function updateStoreStockZoomButtonUI() {
+  const btn = document.getElementById('ssc-cam-zoom-btn');
   if (!btn) return;
-  if (!_sscCamRearDevices || _sscCamRearDevices.length < 2) {
-    btn.style.display = 'none';
+  // Mode A: Multiple physical rear lenses enumerated (Android / iOS multi-lens)
+  if (_sscCamRearDevices && _sscCamRearDevices.length > 1) {
+    btn.style.display = 'inline-block';
+    const curDev = _sscCamRearDevices[_sscCamRearIdx];
+    btn.textContent = '🔭 ' + getFriendlyOpticalLensLabel(curDev, _sscCamRearIdx);
     return;
   }
-  btn.style.display = 'inline-block';
-  const curDev = _sscCamRearDevices[_sscCamRearIdx];
-  const lbl = getFriendlyOpticalLensLabel(curDev, _sscCamRearIdx, _sscCamRearDevices.length);
-  btn.textContent = lbl + ' (' + (_sscCamRearIdx + 1) + '/' + _sscCamRearDevices.length + ')';
+  // Mode B: Single multi-camera logical stream with hardware optical zoom capability (track.getCapabilities().zoom)
+  if (_sscCamOpticalSteps && _sscCamOpticalSteps.length > 1) {
+    btn.style.display = 'inline-block';
+    const curZ = _sscCamOpticalSteps[_sscCamZoomStepIdx] || 1;
+    btn.textContent = '🔭 ' + curZ.toFixed(1).replace('.0', '') + 'x';
+    return;
+  }
+  // Hide if neither optical lens switching nor hardware zoom is exposed by this device/browser
+  btn.style.display = 'none';
 }
 
-async function cycleStoreStockOpticalLens() {
-  if (!_sscCamRearDevices || _sscCamRearDevices.length < 2) {
-    setStoreStockCamStatus('Only 1 rear optical lens exposed by this browser — tap anywhere on the preview to focus.', '');
+async function cycleStoreStockOpticalZoom() {
+  // 1. Prefer switching physical optical rear lenses when exposed
+  if (_sscCamRearDevices && _sscCamRearDevices.length > 1) {
+    _sscCamRearIdx = (_sscCamRearIdx + 1) % _sscCamRearDevices.length;
+    const nextDev = _sscCamRearDevices[_sscCamRearIdx];
+    updateStoreStockZoomButtonUI();
+    setStoreStockCamStatus('Switching to ' + getFriendlyOpticalLensLabel(nextDev, _sscCamRearIdx) + '…', '');
+    await startStoreStockCameraScanner(nextDev && nextDev.deviceId ? nextDev.deviceId : '');
     return;
   }
-  _sscCamRearIdx = (_sscCamRearIdx + 1) % _sscCamRearDevices.length;
-  const nextDev = _sscCamRearDevices[_sscCamRearIdx];
-  updateStoreStockLensButtonUI();
-  setStoreStockCamStatus('Switching optical lens (' + (_sscCamRearIdx + 1) + '/' + _sscCamRearDevices.length + ')…', '');
-  await startStoreStockCameraScanner(nextDev && nextDev.deviceId ? nextDev.deviceId : '');
+
+  // 2. Otherwise step hardware camera zoom (which Android Camera2 routes to the telephoto/optical zoom on multi-lens phones)
+  if (_sscCamOpticalSteps && _sscCamOpticalSteps.length > 1 && _sscCamStream) {
+    _sscCamZoomStepIdx = (_sscCamZoomStepIdx + 1) % _sscCamOpticalSteps.length;
+    const targetZ = _sscCamOpticalSteps[_sscCamZoomStepIdx] || 1;
+    const track = _sscCamStream.getVideoTracks()[0];
+    if (track && typeof track.applyConstraints === 'function') {
+      try {
+        await track.applyConstraints({ advanced: [{ zoom: targetZ }] });
+      } catch (e1) {
+        try { await track.applyConstraints({ zoom: targetZ }); } catch (e2) {}
+      }
+    }
+    updateStoreStockZoomButtonUI();
+    setStoreStockCamStatus('🔭 Optical zoom ' + targetZ.toFixed(1).replace('.0', '') + 'x — tap barcode on screen to focus', '');
+  }
 }
 
 async function handleStoreStockTapToFocus(evt) {
@@ -18214,7 +18517,7 @@ async function handleStoreStockTapToFocus(evt) {
   const ring = document.getElementById('ssc-focus-ring');
   if (!shell) return;
 
-  // Show visual focus ring exactly where the user tapped
+  // Draw focus ring right where the user tapped on the viewfinder
   if (evt && typeof evt.clientX === 'number' && ring) {
     const rect = shell.getBoundingClientRect();
     const relX = Math.max(24, Math.min(rect.width - 24, evt.clientX - rect.left));
@@ -18233,7 +18536,6 @@ async function handleStoreStockTapToFocus(evt) {
   const track = _sscCamStream.getVideoTracks()[0];
   if (!track || typeof track.applyConstraints !== 'function') return;
 
-  // Calculate normalized [0..1] point-of-interest coordinates where user tapped
   let poi = null;
   if (evt && typeof evt.clientX === 'number') {
     const rect = shell.getBoundingClientRect();
@@ -18357,7 +18659,6 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
   }
   setStoreStockCamStatus('🎥 Starting live barcode camera…', '');
 
-  // 1. Primary path: Native / WASM BarcodeDetector (identical to Grocery Restock Scanner)
   const detWrap = (typeof getInlineBarcodeDetectorV193 === 'function') ? await getInlineBarcodeDetectorV193() : null;
   if (runToken !== _sscCamRunToken) return;
 
@@ -18403,6 +18704,10 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
       if (reticle) reticle.style.display = 'flex';
 
       const track = stream.getVideoTracks()[0];
+      _sscCamOpticalSteps = [1];
+      _sscCamZoomStepIdx = 0;
+      _sscCamHwMaxZoom = 1;
+
       if (track && typeof track.getCapabilities === 'function') {
         try {
           const caps = track.getCapabilities();
@@ -18410,10 +18715,18 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
           if (caps.focusMode && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
             track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
           }
+          if (caps.zoom && Number(caps.zoom.max) > 1.1) {
+            _sscCamHwMaxZoom = Number(caps.zoom.max);
+            const steps = [1];
+            if (_sscCamHwMaxZoom >= 2) steps.push(2);
+            else steps.push(Math.round(_sscCamHwMaxZoom * 10) / 10);
+            if (_sscCamHwMaxZoom >= 3) steps.push(3);
+            _sscCamOpticalSteps = steps;
+          }
         } catch (e) {}
       }
 
-      // Enumerate all physical rear optical lenses (Main / Macro / Telephoto)
+      // Enumerate physical rear optical lenses (Main / Macro / Telephoto)
       if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
         navigator.mediaDevices.enumerateDevices().then((devices) => {
           if (runToken !== _sscCamRunToken) return;
@@ -18429,8 +18742,12 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
             const idx = rears.findIndex(d => d.deviceId === activeDevId);
             if (idx >= 0) _sscCamRearIdx = idx;
           }
-          updateStoreStockLensButtonUI();
-        }).catch(() => {});
+          updateStoreStockZoomButtonUI();
+        }).catch(() => {
+          updateStoreStockZoomButtonUI();
+        });
+      } else {
+        updateStoreStockZoomButtonUI();
       }
 
       setStoreStockCamStatus('✓ Live camera ready — hold barcode inside box or tap to focus', '');
@@ -18457,7 +18774,7 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
     }
   }
 
-  // 2. Fallback path: Html5Qrcode (if BarcodeDetector & CDN WASM are both unavailable)
+  // Fallback path: Html5Qrcode
   if (typeof Html5Qrcode !== 'undefined' && h5El) {
     try {
       video.style.display = 'none';
