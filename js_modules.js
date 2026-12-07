@@ -21892,11 +21892,13 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
     _pphLoading = false;
     if (res && res.ok) {
       _pphServerCache[cKey] = res;
-      if (res.currentRetailPrice > 0 && _pphSelectedItem) {
-        _pphSelectedItem.retailPrice = Number(res.currentRetailPrice);
-      }
-      if (res.currentAvgCost > 0 && _pphSelectedItem && !_pphSelectedItem.avgCost) {
-        _pphSelectedItem.avgCost = Number(res.currentAvgCost);
+      if (_pphSelectedItem) {
+        if (res.matchedProductName) _pphSelectedItem.product = String(res.matchedProductName);
+        if (res.matchedSku && !_pphSelectedItem.sku) _pphSelectedItem.sku = String(res.matchedSku);
+        if (res.currentRetailPrice > 0) _pphSelectedItem.retailPrice = Number(res.currentRetailPrice);
+        if (res.currentAvgCost > 0 && !_pphSelectedItem.avgCost) _pphSelectedItem.avgCost = Number(res.currentAvgCost);
+        const ptCnt = Array.isArray(res.points) ? res.points.length : 0;
+        _pphSelectedItem.historyBadge = ptCnt > 0 ? (ptCnt + ' invoice' + (ptCnt === 1 ? '' : 's')) : '';
       }
       renderAdminProductPriceHistoryCard();
       renderProductPriceChartFromData(res);
@@ -22121,6 +22123,7 @@ function renderAdminProductPriceHistoryCard() {
           <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(_pphSelectedItem.product)}</strong>
           ${_pphSelectedItem.sku ? `<span style="font-size:11px; color:var(--text-muted); font-family:monospace; margin-left:6px;">${escapeCashOutHtml(_pphSelectedItem.sku)}</span>` : ''}
           ${_pphSelectedItem.supplier ? `<span style="font-size:11px; color:var(--brand-teal); margin-left:6px;">· ${escapeCashOutHtml(_pphSelectedItem.supplier)}</span>` : ''}
+          ${_pphSelectedItem.historyBadge ? `<span style="font-size:10.5px; color:var(--amber-zone); font-weight:800; margin-left:6px;">(${escapeCashOutHtml(_pphSelectedItem.historyBadge)})</span>` : ''}
         </div>
         <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="loadAndRenderSelectedProductPriceHistory(true)">↻ Refresh</button>
       </div>`
