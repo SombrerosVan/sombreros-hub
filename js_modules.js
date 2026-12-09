@@ -22376,6 +22376,13 @@ function triggerManualCostSpikeAlertCheck() {
   });
 }
 
+function jumpToMarginAlertsFilter(filterKey) {
+  _miActiveTab = 'alerts';
+  _miAlertFilter = filterKey || 'all_flagged';
+  if (typeof stopPriceHistoryBarcodeScan === 'function') stopPriceHistoryBarcodeScan();
+  renderMarginIntelView();
+}
+
 function setMarginIntelTab(tabKey) {
   _miActiveTab = tabKey || 'alerts';
   if (_miActiveTab !== 'graph') stopPriceHistoryBarcodeScan();
@@ -22430,24 +22437,36 @@ function renderMarginIntelView() {
 
     ${progressBannerHtml}
 
-    <!-- Top Margin KPI Strip -->
+    <!-- Top Margin KPI Strip (Clickable quick-nav back to Margin Alerts) -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:12px;">
-      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-red); border-radius:10px; padding:9px 11px;">
-        <div style="font-size:10px; font-weight:800; color:var(--brand-red); text-transform:uppercase;">🔴 Critical (≤${cfg.criticalPct}%)</div>
+      <button type="button" onclick="jumpToMarginAlertsFilter('critical')" title="View Critical / Losing margin products" style="text-align:left; cursor:pointer; background:var(--card-bg); border:1px solid ${_miActiveTab === 'alerts' && _miAlertFilter === 'critical' ? 'var(--brand-red)' : 'var(--card-border)'}; border-left:3.5px solid var(--brand-red); border-radius:10px; padding:9px 11px; transition:border-color 0.15s ease;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          <span style="font-size:10px; font-weight:800; color:var(--brand-red); text-transform:uppercase;">🔴 Critical (≤${cfg.criticalPct}%)</span>
+          <span style="font-size:10px; color:var(--text-muted);">➔</span>
+        </div>
         <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.critical.length}</div>
-      </div>
-      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid var(--amber-zone); border-radius:10px; padding:9px 11px;">
-        <div style="font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase;">🟡 Low Margin (≤${cfg.lowPct}%)</div>
+      </button>
+      <button type="button" onclick="jumpToMarginAlertsFilter('low')" title="View Low Margin products" style="text-align:left; cursor:pointer; background:var(--card-bg); border:1px solid ${_miActiveTab === 'alerts' && _miAlertFilter === 'low' ? 'var(--amber-zone)' : 'var(--card-border)'}; border-left:3.5px solid var(--amber-zone); border-radius:10px; padding:9px 11px; transition:border-color 0.15s ease;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          <span style="font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase;">🟡 Low Margin (≤${cfg.lowPct}%)</span>
+          <span style="font-size:10px; color:var(--text-muted);">➔</span>
+        </div>
         <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.low.length}</div>
-      </div>
-      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-teal); border-radius:10px; padding:9px 11px;">
-        <div style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">Avg Store Margin</div>
+      </button>
+      <button type="button" onclick="jumpToMarginAlertsFilter('all_flagged')" title="Back to all flagged Margin Alerts" style="text-align:left; cursor:pointer; background:var(--card-bg); border:1px solid ${_miActiveTab === 'alerts' && _miAlertFilter === 'all_flagged' ? 'var(--brand-teal)' : 'var(--card-border)'}; border-left:3.5px solid var(--brand-teal); border-radius:10px; padding:9px 11px; transition:border-color 0.15s ease;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          <span style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">Avg Store Margin</span>
+          <span style="font-size:10px; color:var(--text-muted);">➔</span>
+        </div>
         <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.pricedCount > 0 ? (stats.avgMarginPct + '%') : '—'}</div>
-      </div>
-      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:3.5px solid #38BDF8; border-radius:10px; padding:9px 11px;">
-        <div style="font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase;">Priced Products</div>
-        <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.pricedCount}</div>
-      </div>
+      </button>
+      <button type="button" onclick="jumpToMarginAlertsFilter('${stats.missing.length > 0 ? 'missing' : 'all_flagged'}')" title="${stats.missing.length > 0 ? 'View products missing a cost or retail price' : 'View all flagged Margin Alerts'}" style="text-align:left; cursor:pointer; background:var(--card-bg); border:1px solid ${_miActiveTab === 'alerts' && _miAlertFilter === 'missing' ? '#38BDF8' : 'var(--card-border)'}; border-left:3.5px solid #38BDF8; border-radius:10px; padding:9px 11px; transition:border-color 0.15s ease;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          <span style="font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase;">Priced Products</span>
+          <span style="font-size:10px; color:var(--text-muted);">➔</span>
+        </div>
+        <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.pricedCount}${stats.missing.length > 0 ? ` <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">(${stats.missing.length} missing)</span>` : ''}</div>
+      </button>
     </div>
 
     <!-- Configurable Warning Threshold Bar -->
@@ -22716,8 +22735,8 @@ function renderMarginIntelView() {
                            <div style="font-size:15px; font-weight:900; color:${avgCol};">${sup.avgPct > 0 ? '+' : ''}${sup.avgPct}%</div>
                          </div>
                          <div style="background:var(--bg-layer-2); border-radius:8px; padding:6px 8px;">
-                           <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Price Direction</div>
-                           <div style="font-size:12px; font-weight:800; color:var(--text-main); margin-top:2px;"><span style="color:var(--brand-red);">▲ ${sup.increasedCount}</span> · <span style="color:var(--text-muted);">= ${sup.unchangedCount}</span> · <span style="color:var(--green-zone);">▼ ${sup.decreasedCount}</span></div>
+                           <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Price Direction (Items)</div>
+                           <div style="font-size:11.5px; font-weight:800; color:var(--text-main); margin-top:2px;" title="${sup.increasedCount} products went up (>+1%), ${sup.unchangedCount} stayed flat (±1%), ${sup.decreasedCount} went down (<-1%)"><span style="color:var(--brand-red);">▲ ${sup.increasedCount} up</span> · <span style="color:var(--text-muted);">= ${sup.unchangedCount} flat</span> · <span style="color:var(--green-zone);">▼ ${sup.decreasedCount} down</span></div>
                          </div>
                          <div style="background:var(--bg-layer-2); border-radius:8px; padding:6px 8px;">
                            <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Est. Cost Impact</div>
@@ -22737,6 +22756,9 @@ function renderMarginIntelView() {
           <div>
             <div style="font-size:13px; font-weight:800; color:var(--text-main);">Overall Supplier Inflation Scorecard</div>
             <div style="font-size:11px; color:var(--text-muted);">See which suppliers are raising prices the most overall (Median &amp; Average % across all repeat items).</div>
+            <div style="font-size:10.5px; color:var(--text-secondary); margin-top:4px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:7px; padding:4px 8px; display:inline-block;">
+              <strong>Price Direction Key:</strong> <span style="color:var(--brand-red); font-weight:800;">▲ up</span> = items that increased (&gt; +1%) · <span style="color:var(--text-muted); font-weight:800;">= flat</span> = stayed the same (within ±1%) · <span style="color:var(--green-zone); font-weight:800;">▼ down</span> = items that dropped (&lt; −1%)
+            </div>
           </div>
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             <div style="display:flex; gap:3px;">${scDurBtns}</div>
