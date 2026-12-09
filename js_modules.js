@@ -21379,18 +21379,34 @@ function getPriceGraphProductPool_() {
   return Array.from(map.values()).sort((a, b) => a.product.localeCompare(b.product));
 }
 
+var _miIncludeNoForSale = false;
+
+function isNoForSaleMarginItem_(it) {
+  if (!it || typeof it !== 'object') return false;
+  const hay = (String(it.category || '') + ' ' + String(it.product || '')).toLowerCase();
+  return /(no[\s\-_]*for[\s\-_]*sale|not[\s\-_]*for[\s\-_]*sale|no[\s\-_]*para[\s\-_]*venta|no[\s\-_]*se[\s\-_]*vende)/i.test(hay);
+}
+
 function computeCatalogMarginAlerts_() {
   const cfg = getMarginThresholdsConfig();
   const pool = getPriceGraphProductPool_();
   const critical = [];
   const low = [];
   const missing = [];
+  const noForSale = [];
   let pricedCount = 0;
   let marginSum = 0;
 
   pool.forEach(it => {
     const cost = Number(it.avgCost || 0);
     const sell = Number(it.retailPrice || 0);
+    const isNfs = isNoForSaleMarginItem_(it);
+    if (isNfs) {
+      const nfsProfit = (cost > 0 && sell > 0) ? Math.round((sell - cost) * 100) / 100 : null;
+      const nfsMargin = (cost > 0 && sell > 0) ? Math.round(((sell - cost) / sell) * 1000) / 10 : null;
+      noForSale.push(Object.assign({}, it, { isNoForSale: true, profit: nfsProfit, marginPct: nfsMargin }));
+      if (!_miIncludeNoForSale) return;
+    }
     if (cost > 0 && sell > 0) {
       pricedCount++;
       const profit = Math.round((sell - cost) * 100) / 100;
@@ -21399,7 +21415,7 @@ function computeCatalogMarginAlerts_() {
       const suggestedRetail = cfg.targetPct < 95
         ? Math.ceil((cost / (1 - (cfg.targetPct / 100))) * 20) / 20
         : Math.round(cost * 2 * 100) / 100;
-      const rec = Object.assign({}, it, { profit, marginPct, suggestedRetail });
+      const rec = Object.assign({}, it, { profit, marginPct, suggestedRetail, isNoForSale: isNfs });
       if (marginPct <= cfg.criticalPct) {
         critical.push(rec);
       } else if (marginPct <= cfg.lowPct) {
@@ -21407,13 +21423,15 @@ function computeCatalogMarginAlerts_() {
       }
     } else if ((cost > 0 && sell <= 0) || (sell > 0 && cost <= 0)) {
       missing.push(Object.assign({}, it, {
-        missingReason: sell <= 0 ? 'No Retail Price' : 'No Unit Cost'
+        missingReason: sell <= 0 ? 'No Retail Price' : 'No Unit Cost',
+        isNoForSale: isNfs
       }));
     }
   });
 
   critical.sort((a, b) => a.marginPct - b.marginPct);
   low.sort((a, b) => a.marginPct - b.marginPct);
+  noForSale.sort((a, b) => a.product.localeCompare(b.product));
   const avgMarginPct = pricedCount > 0 ? Math.round((marginSum / pricedCount) * 10) / 10 : 0;
 
   return {
@@ -21424,6 +21442,7 @@ function computeCatalogMarginAlerts_() {
     critical,
     low,
     missing,
+    noForSale,
     allFlagged: critical.concat(low)
   };
 }
@@ -22390,6 +22409,10 @@ function setMarginIntelTab(tabKey) {
     loadSupplierCostSpikesNow(false);
     return;
   }
+  if (_miActiveTab === 'scorecard' && (!_miScorecardCache || _miScorecardCache.daysBack !== _miScorecardDaysBack || _miScorecardCache.minInvoices !== _miScorecardMinInvoices)) {
+    loadSupplierOverallInflationNow(false);
+    return;
+  }
   renderMarginIntelView();
   if (_miActiveTab === 'graph' && _pphSelectedItem) {
     const daysBack = getPriceHistoryRangeDays_(_pphRangeKey);
@@ -22504,7 +22527,8 @@ function renderMarginIntelView() {
     const q = String(_miAlertSearch || '').trim().toLowerCase();
     let list = _miAlertFilter === 'critical' ? stats.critical
       : (_miAlertFilter === 'low' ? stats.low
-      : (_miAlertFilter === 'missing' ? stats.missing : stats.allFlagged));
+      : (_miAlertFilter === 'missing' ? stats.missing
+      : (_miAlertFilter === 'no_for_sale' ? stats.noForSale : stats.allFlagged)));
     if (q) {
       list = list.filter(it => [it.product, it.sku, it.supplier, it.category].filter(Boolean).join(' ').toLowerCase().indexOf(q) !== -1);
     }
@@ -22513,8 +22537,9 @@ function renderMarginIntelView() {
       { id: 'critical', lbl: `🔴 Losing / Critical (${stats.critical.length})` },
       { id: 'low', lbl: `🟡 Low Margin (${stats.low.length})` },
       { id: 'all_flagged', lbl: `All Flagged (${stats.allFlagged.length})` },
-      { id: 'missing', lbl: `⚪ Missing Cost/Price (${stats.missing.length})` }
-    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miAlertFilter === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;" onclick="_miAlertFilter='${b.id}'; renderMarginIntelView();">${b.lbl}</button>`).join('');
+      { id: 'missing', lbl: `⚪ Missing Cost/Price (${stats.missing.length})` },
+      { id: 'no_for_sale', lbl: `🚫 No For Sale (${stats.noForSale.length})` }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miAlertFilter === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;${b.id === 'no_for_sale' && _miAlertFilter !== 'no_for_sale' ? ' opacity:0.82;' : ''}" onclick="_miAlertFilter='${b.id}'; renderMarginIntelView();">${b.lbl}</button>`).join('');
 
     const rowsHtml = list.length === 0
       ? `<div style="padding:14px; text-align:center; font-size:12px; color:var(--text-muted);">${stats.totalPool === 0 ? 'Syncing POS catalog…' : 'No products in this filter.'}</div>`
@@ -22525,6 +22550,18 @@ function renderMarginIntelView() {
               <div style="min-width:0; flex:1;">
                 <div style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(it.missingReason)} · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}</div>
+              </div>
+              <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="selectProductForPriceGraph('${safeKey}')">📈 Graph</button>
+            </div>`;
+          }
+          if (_miAlertFilter === 'no_for_sale') {
+            return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid #94A3B8; border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</span>
+                  <span style="font-size:10px; font-weight:800; color:#94A3B8; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:1px 7px; border-radius:999px;">${escapeCashOutHtml(it.category || 'No For Sale')}</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Excluded from store margins · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}${it.marginPct !== null && it.marginPct !== undefined ? (' · ' + it.marginPct.toFixed(1) + '%') : ''}</div>
               </div>
               <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="selectProductForPriceGraph('${safeKey}')">📈 Graph</button>
             </div>`;
@@ -22546,7 +22583,13 @@ function renderMarginIntelView() {
     bodyHtml = `
       <div class="history-card" style="padding:13px;">
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">${filterBtns}</div>
-        <input type="text" class="notes-box" style="min-height:34px; margin-bottom:10px; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Filter flagged products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; renderMarginIntelView();">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <input type="text" class="notes-box" style="flex:1; min-width:190px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Filter flagged products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; renderMarginIntelView();">
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--text-secondary); cursor:pointer; white-space:nowrap;" title="By default, items marked 'No For Sale' are excluded from Avg Store Margin and Margin Alerts.">
+            <input type="checkbox" ${_miIncludeNoForSale ? 'checked' : ''} onchange="_miIncludeNoForSale=this.checked; renderMarginIntelView(); if(typeof renderAdminMarginSummaryCard==='function') renderAdminMarginSummaryCard();" style="width:14px; height:14px; accent-color:var(--brand-teal);">
+            <span>Include "No For Sale" in math (${stats.noForSale.length})</span>
+          </label>
+        </div>
         <div style="display:flex; flex-direction:column; gap:7px;">${rowsHtml}</div>
       </div>`;
   } else if (_miActiveTab === 'spikes') {
@@ -22662,11 +22705,11 @@ function renderMarginIntelView() {
   } else if (_miActiveTab === 'scorecard') {
     const scDurBtns = [
       { d: 90, lbl: '90D' }, { d: 180, lbl: '6M' }, { d: 365, lbl: '1Y' }, { d: 730, lbl: '2Y' }
-    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardDaysBack === b.d ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="_miScorecardDaysBack=${b.d}; renderMarginIntelView();">${b.lbl}</button>`).join('');
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardDaysBack === b.d ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="_miScorecardDaysBack=${b.d}; _miScorecardCache=null; loadSupplierOverallInflationNow(false);">${b.lbl}</button>`).join('');
 
     const scFreqBtns = [
       { n: 2, lbl: '2+ orders' }, { n: 4, lbl: '4+ orders' }, { n: 8, lbl: '8+ orders' }
-    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardMinInvoices === b.n ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="_miScorecardMinInvoices=${b.n}; renderMarginIntelView();">${b.lbl}</button>`).join('');
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardMinInvoices === b.n ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="_miScorecardMinInvoices=${b.n}; _miScorecardCache=null; loadSupplierOverallInflationNow(false);">${b.lbl}</button>`).join('');
 
     const scSortBtns = [
       { id: 'median', lbl: 'Median %' }, { id: 'avg', lbl: 'Average %' }, { id: 'spend', lbl: 'Total Spend' }, { id: 'hikes', lbl: '# Items Up' }
@@ -22683,23 +22726,14 @@ function renderMarginIntelView() {
     const scDurLabel = _miScorecardDaysBack === 90 ? '90 days' : (_miScorecardDaysBack === 180 ? '6 months' : (_miScorecardDaysBack === 730 ? '2 years' : '12 months'));
     const needsRun = !_miScorecardCache || _miScorecardCache.daysBack !== _miScorecardDaysBack || _miScorecardCache.minInvoices !== _miScorecardMinInvoices;
 
-    const scBodyInner = _miScorecardLoading
+    const scBodyInner = (_miScorecardLoading || needsRun)
       ? `<div style="margin:10px 0; padding:12px 14px; background:var(--bg-dark); border:1px solid var(--brand-teal); border-radius:10px;">
            <div id="mi-scorecard-bar-text" style="font-size:11.5px; font-weight:800; color:var(--brand-teal); margin-bottom:6px;">Step 1/2: Scanning supplier invoices across store · 10%</div>
            <div style="width:100%; height:7px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
              <div id="mi-scorecard-bar-fill" style="width:10%; height:100%; background:linear-gradient(90deg, var(--brand-teal), #38BDF8); border-radius:999px; transition:width 0.25s ease;"></div>
            </div>
          </div>`
-      : (needsRun
-          ? `<div style="padding:16px; background:var(--bg-dark); border:1.5px dashed rgba(245,158,11,0.5); border-radius:11px; text-align:center;">
-               <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:5px;">📊 Calculate Overall Supplier Price Increases (${scDurLabel})</div>
-               <div style="font-size:11.5px; color:var(--text-muted); max-width:520px; margin:0 auto 12px auto; line-height:1.45;">
-                 Scans all repeat items (${_miScorecardMinInvoices}+ invoices) per supplier to compute each vendor's <strong>Median %</strong> and <strong>Average %</strong> price change plus total spend.<br>
-                 <span style="color:var(--amber-zone); font-weight:700;">Heads up:</span> First scan takes ~10–15 seconds (subsequent views are cached).
-               </div>
-               <button type="button" class="btn btn-primary" style="flex:none; padding:9px 18px; font-size:12px; border-radius:10px;" onclick="loadSupplierOverallInflationNow(false)">▶ Run Supplier Scorecard</button>
-             </div>`
-          : (scList.length === 0
+      : ((scList.length === 0
               ? `<div style="padding:14px; text-align:center; font-size:12px; color:var(--text-muted);">${(_miScorecardCache && _miScorecardCache.error) ? escapeCashOutHtml(_miScorecardCache.error) : 'No suppliers had repeat items matching these filters.'}</div>`
               : `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:9px;">
                    <span style="font-size:11px; color:var(--text-muted);">Showing ${scList.length} supplier(s) over ${scDurLabel} (${_miScorecardMinInvoices}+ invoices/item)</span>
@@ -22763,7 +22797,7 @@ function renderMarginIntelView() {
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             <div style="display:flex; gap:3px;">${scDurBtns}</div>
             <div style="display:flex; gap:3px; border-left:1px solid var(--card-border); padding-left:5px;">${scFreqBtns}</div>
-            ${!needsRun ? `<button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="loadSupplierOverallInflationNow(true)">↻ Recalculate</button>` : ''}
+            <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="loadSupplierOverallInflationNow(true)">↻ Refresh</button>
           </div>
         </div>
         ${scBodyInner}
