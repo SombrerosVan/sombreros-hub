@@ -3150,12 +3150,13 @@ ${boxes}
 </div>
 <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
 <span style="font-size:10px; font-weight:700; color:var(--text-muted);">Coin Rolls ($):</span>
-<input type="number" step="0.01" min="0" inputmode="decimal" id="${prefixId}-d-rolls" value="${escapeCashOutHtml(rollsVal)}" class="co-denom-input" style="width:74px; padding:4px 6px; font-size:12.5px; color:var(--brand-teal);" placeholder="0.00" oninput="${onChangeFnName}('${argKey}', 'rolls', this.value, '')">
-<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 50, '')">+$50</button>
-<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 25, '')">+$25</button>
-<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 10, '')">+$10</button>
-<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 5, '')">+$5</button>
-<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 2, '')">+$2</button>
+<input type="text" readonly id="${prefixId}-d-rolls" value="${escapeCashOutHtml(rollsVal)}" class="co-denom-input" style="width:68px; padding:4px 6px; font-size:12.5px; color:var(--brand-teal); cursor:default;" placeholder="0.00">
+<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 50, '')">+$50 ($2)</button>
+<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 25, '')">+$25 ($1)</button>
+<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 10, '')">+$10 (25¢)</button>
+<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 5, '')">+$5 (10¢)</button>
+<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', '__addroll__', 2, '')">+$2 (5¢)</button>
+<button type="button" class="co-roll-chip" onclick="${onChangeFnName}('${argKey}', 'rolls', '', '')" style="color:var(--text-muted);">CLR</button>
 </div>`;
 }
 
@@ -23287,12 +23288,32 @@ function loadStoreAnalyticsDataNow(forceRefresh) {
 }
 
 // ---- DEDICATED PRODUCT ANALYTICS TAB (Smooth Autocomplete + Charts) ----
+function isStrictTacoDishName_(name) {
+  const s = String(name || '').toLowerCase();
+  if (!s) return false;
+  if (/\b(quesabirria|quesadilla|seasoning|kit|shell|shells|sauce|mix|dip|chip|chips|tortilla)\b/i.test(s)) return false;
+  return /\b(taco|tacos)\b/i.test(s);
+}
+
+function groupTopFillingsForPie_(rawList, maxSlices) {
+  const arr = (Array.isArray(rawList) ? rawList : [])
+    .filter(f => f && Number(f.qty || 0) > 0)
+    .slice()
+    .sort((a, b) => Number(b.qty || 0) - Number(a.qty || 0));
+  const lim = Math.max(4, Number(maxSlices || 7));
+  if (arr.length <= lim) return arr;
+  const top = arr.slice(0, lim - 1);
+  const restQty = arr.slice(lim - 1).reduce((s, f) => s + Number(f.qty || 0), 0);
+  if (restQty > 0) top.push({ name: 'Other Fillings', qty: restQty });
+  return top;
+}
+
 function openProductAnalyticsFor(prodName, isTacoFlag) {
   if (!prodName) return;
   _saMainTab = 'product';
   _saProdSelectedName = String(prodName).trim();
   _saProdSearchQuery = _saProdSelectedName;
-  _saProdSelectedIsTaco = Boolean(isTacoFlag) || /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(_saProdSelectedName);
+  _saProdSelectedIsTaco = isStrictTacoDishName_(_saProdSelectedName);
   loadSelectedProductAnalyticsNow(false);
 }
 
@@ -23303,7 +23324,7 @@ function openProductQuickViewModal(prodName, isTacoDishFlag) {
   if (!prodName) return;
   const pKey = (_saPeriod === 'today') ? 'day' : _saPeriod;
   const dKey = getStoreAnalyticsTargetDate_();
-  const isTaco = Boolean(isTacoDishFlag) || /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(String(prodName || ''));
+  const isTaco = isStrictTacoDishName_(prodName);
   const parentData = _saCache[getStoreAnalyticsCacheKey_(_saPeriod || 'today', dKey)] || {};
   const detKey = String(prodName).toLowerCase() + '::' + pKey + '::' + dKey;
   const editorEl = document.getElementById('modal-editor-container');
@@ -23332,15 +23353,16 @@ function openProductQuickViewModal(prodName, isTacoDishFlag) {
       </div>`;
     }).join('');
 
-    const protFillings = (Array.isArray(res.proteinFillings) && res.proteinFillings.length > 0)
+    const rawProtFillings = (Array.isArray(res.proteinFillings) && res.proteinFillings.length > 0)
       ? res.proteinFillings
       : (Array.isArray(parentData.tacoFillingsSummary) ? parentData.tacoFillingsSummary.filter(f => f.kind === 'protein') : []);
+    const protFillings = groupTopFillingsForPie_(rawProtFillings, 7);
 
     let tacoQuickHtml = '';
     if (isTaco && protFillings.length > 0) {
       const totalProt = protFillings.reduce((s, f) => s + Number(f.qty || 0), 0);
       const pieColors = ['#FF5A5F', '#20E3B2', '#F59E0B', '#38BDF8', '#A855F7', '#10B981', '#EC4899'];
-      const legHtml = protFillings.slice(0, 6).map((f, i) => {
+      const legHtml = protFillings.map((f, i) => {
         const pct = totalProt > 0 ? Math.round((Number(f.qty || 0) / totalProt) * 1000) / 10 : 0;
         return `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:11.5px; padding:3px 6px; background:var(--bg-layer-2); border-radius:6px;">
           <span style="display:inline-flex; align-items:center; gap:6px;"><span style="width:9px; height:9px; border-radius:2px; background:${pieColors[i % pieColors.length]};"></span><strong style="color:var(--text-main);">${escapeCashOutHtml(f.name)}</strong></span>
@@ -23349,9 +23371,10 @@ function openProductQuickViewModal(prodName, isTacoDishFlag) {
       }).join('');
       tacoQuickHtml = `
         <div style="margin-top:8px; padding:10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--amber-zone); border-radius:10px;">
-          <div style="font-size:11px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; margin-bottom:6px;">🌮 Taco Fillings (${totalProt})</div>
+          <div style="font-size:11px; font-weight:900; color:var(--amber-zone); text-transform:uppercase;">🌮 Taco Fillings — All Taco Orders Combined (${totalProt})</div>
+          <div style="font-size:10px; color:var(--text-muted); margin:2px 0 7px 0;">Auphan logs filling modifiers across all taco items combined (Tacos x1, x3, x3 Plate, Tuesday x4).</div>
           <div style="display:grid; grid-template-columns:130px 1fr; gap:10px; align-items:center;">
-            <div style="position:relative; height:125px; width:100%;"><canvas id="sa-quick-pie-canvas"></canvas></div>
+            <div style="position:relative; height:130px; width:100%;"><canvas id="sa-quick-pie-canvas"></canvas></div>
             <div style="display:flex; flex-direction:column; gap:4px;">${legHtml}</div>
           </div>
         </div>`;
@@ -23481,7 +23504,7 @@ function getAllSearchableAnalyticsProducts_() {
     const k = clean.toLowerCase();
     const prev = map.get(k);
     if (!prev) {
-      map.set(k, Object.assign({ product: clean, qty: 0, sales: 0, isTacoDish: /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(clean) }, extra || {}));
+      map.set(k, Object.assign({ product: clean, qty: 0, sales: 0, isTacoDish: isStrictTacoDishName_(clean) }, extra || {}));
     } else if (extra) {
       if (extra.qty > prev.qty) prev.qty = extra.qty;
       if (extra.sales > prev.sales) prev.sales = extra.sales;
@@ -23933,15 +23956,16 @@ function renderStoreAnalyticsView() {
         </div>`;
       }).join('');
 
-      protFillingsForChart = (Array.isArray(detRes.proteinFillings) && detRes.proteinFillings.length > 0)
+      const _rawFullProt = (Array.isArray(detRes.proteinFillings) && detRes.proteinFillings.length > 0)
         ? detRes.proteinFillings
         : ((data && data.ok && Array.isArray(data.tacoFillingsSummary)) ? data.tacoFillingsSummary.filter(f => f.kind === 'protein') : []);
+      protFillingsForChart = groupTopFillingsForPie_(_rawFullProt, 8);
       const salsaFillings = (Array.isArray(detRes.salsaFillings) && detRes.salsaFillings.length > 0)
         ? detRes.salsaFillings
         : ((data && data.ok && Array.isArray(data.tacoFillingsSummary)) ? data.tacoFillingsSummary.filter(f => f.kind === 'salsa') : []);
 
       let tacoPieHtml = '';
-      if (detRes.isTacoDish) {
+      if (isStrictTacoDishName_(detRes.product)) {
         const totalProtQty = protFillingsForChart.reduce((s, f) => s + Number(f.qty || 0), 0);
         if (protFillingsForChart.length > 0 && totalProtQty > 0) {
           const pieColors = ['#FF5A5F', '#20E3B2', '#F59E0B', '#38BDF8', '#A855F7', '#10B981', '#EC4899', '#F97316'];
@@ -23961,7 +23985,8 @@ function renderStoreAnalyticsView() {
             : '';
           tacoPieHtml = `
             <div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid var(--amber-zone);">
-              <div style="font-size:12.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; margin-bottom:9px;">🌮 Taco Fillings Breakdown (${totalProtQty} fillings selected)</div>
+              <div style="font-size:12.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase;">🌮 Taco Fillings — All Taco Orders Combined (${totalProtQty} fillings)</div>
+              <div style="font-size:10.5px; color:var(--text-muted); margin:2px 0 9px 0;">Auphan logs taco fillings across all taco items combined (Tacos x1, x3, x3 Plate, Tuesday x4).</div>
               <div style="display:grid; grid-template-columns:minmax(160px, 210px) 1fr; gap:14px; align-items:center;">
                 <div style="position:relative; height:190px; width:100%;"><canvas id="sa-prod-pie-canvas"></canvas></div>
                 <div style="display:flex; flex-direction:column; gap:5px;">${legendRows}</div>
@@ -24160,7 +24185,7 @@ function renderStoreAnalyticsView() {
   const topProdHtml = topList.length > 0
     ? topList.slice(0, 15).map((tp, idx) => {
         const escP = escapeCashOutHtml(tp.product).replace(/'/g, "\\'");
-        const tacoTag = tp.isTacoDish ? `<span style="font-size:9.5px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); padding:1px 6px; border-radius:999px; margin-left:5px;">🌮 Fillings</span>` : '';
+        const tacoTag = isStrictTacoDishName_(tp.product) ? `<span style="font-size:9.5px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); padding:1px 6px; border-radius:999px; margin-left:5px;">🌮 Fillings</span>` : '';
         return `<button type="button" onclick="openProductQuickViewModal('${escP}', ${tp.isTacoDish ? 'true' : 'false'})" style="width:100%; text-align:left; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; font-size:12px; transition:border-color 0.15s ease;">
           <div style="min-width:0; flex:1; display:flex; align-items:center; flex-wrap:wrap;">
             <span style="color:var(--text-muted); font-weight:800; margin-right:6px;">#${idx + 1}</span>

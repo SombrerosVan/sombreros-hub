@@ -7360,57 +7360,80 @@ const CANADIAN_COIN_ROLL_SPECS = [
   { id: '005', label: '5¢ Nickels',   shortLbl: '5¢',  rollDollars: 2,  coinsPerRoll: 40 }
 ];
 
-function renderCoinRollsDraftChips() {
-  const wrap = document.getElementById('co-rolls-breakdown-chips');
-  if (!wrap) return;
-  const chips = [];
+function syncCoinRollsHiddenTotalAndDisplay_() {
+  let totalDollars = 0;
+  let totalRolls = 0;
   CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
-    const q = parseInt(cashOutCoinRollCountsDraft[sp.id], 10) || 0;
-    if (q > 0) {
-      const sub = q * sp.rollDollars;
-      chips.push(`<button type="button" onclick="removeOneCoinRollDraft('${sp.id}')" title="Tap to remove 1 roll" style="display:inline-flex; align-items:center; gap:4px; background:rgba(32,227,178,0.12); border:1px solid rgba(32,227,178,0.45); color:var(--brand-teal); border-radius:999px; padding:3px 9px; font-size:10.5px; font-weight:800; cursor:pointer;">${q}× ${sp.label} ($${sub}) <span style="opacity:0.75;">✕</span></button>`);
-    }
+    const q = Math.max(0, parseInt(cashOutCoinRollCountsDraft[sp.id], 10) || 0);
+    totalRolls += q;
+    totalDollars += q * sp.rollDollars;
   });
-  wrap.style.display = chips.length > 0 ? 'flex' : 'none';
-  wrap.innerHTML = chips.join('');
+  totalDollars = Math.round(totalDollars * 100) / 100;
+  const inp = document.getElementById('co-rolls-total-input');
+  if (inp) inp.value = totalDollars > 0 ? totalDollars.toFixed(2) : '';
+  const disp = document.getElementById('co-rolls-total-display');
+  if (disp) disp.innerText = '$' + totalDollars.toFixed(2);
+  const cntEl = document.getElementById('co-sub-rolls-count');
+  if (cntEl) cntEl.innerText = totalRolls + (totalRolls === 1 ? ' roll' : ' rolls');
+  const clrBtn = document.getElementById('co-rolls-clear-btn');
+  if (clrBtn) clrBtn.style.display = totalRolls > 0 ? 'inline-flex' : 'none';
+  return totalDollars;
 }
 
-function removeOneCoinRollDraft(denomId) {
+function renderCoinRollsDraftChips() {
+  syncCoinRollsHiddenTotalAndDisplay_();
+  const grid = document.getElementById('co-rolls-tapper-grid');
+  if (!grid) return;
+
+  grid.innerHTML = CANADIAN_COIN_ROLL_SPECS.map(sp => {
+    const q = Math.max(0, parseInt(cashOutCoinRollCountsDraft[sp.id], 10) || 0);
+    const sub = q * sp.rollDollars;
+    const isActive = q > 0;
+    return `<div style="display:flex; flex-direction:column; gap:5px; padding:7px 8px; background:${isActive ? 'rgba(32,227,178,0.10)' : 'var(--card-bg)'}; border:1.5px solid ${isActive ? 'var(--brand-teal)' : 'var(--card-border)'}; border-radius:9px;">
+      <button type="button" onclick="adjustCoinRollCount('${sp.id}', 1)" style="background:none; border:none; padding:0; text-align:left; cursor:pointer; width:100%;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          <strong style="font-size:12px; color:${isActive ? 'var(--brand-teal)' : 'var(--text-main)'};">${sp.label}</strong>
+          <span style="font-size:10px; font-weight:700; color:var(--text-muted);">$${sp.rollDollars}/ea</span>
+        </div>
+      </button>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:5px;">
+        <button type="button" onclick="adjustCoinRollCount('${sp.id}', -1)" ${q <= 0 ? 'disabled' : ''} style="width:26px; height:26px; border-radius:7px; border:1px solid var(--card-border); background:var(--bg-layer-2); color:var(--text-main); font-size:14px; font-weight:900; cursor:${q > 0 ? 'pointer' : 'default'}; opacity:${q > 0 ? '1' : '0.35'};">−</button>
+        <div style="text-align:center; min-width:0; flex:1;">
+          <div style="font-size:13px; font-weight:900; color:${isActive ? 'var(--brand-teal)' : 'var(--text-muted)'};">${q} ${q === 1 ? 'roll' : 'rolls'}</div>
+          <div style="font-size:10.5px; font-weight:800; color:${isActive ? 'var(--text-main)' : 'var(--text-muted)'};">$${sub.toFixed(0)}</div>
+        </div>
+        <button type="button" onclick="adjustCoinRollCount('${sp.id}', 1)" style="width:26px; height:26px; border-radius:7px; border:1px solid var(--brand-teal); background:rgba(32,227,178,0.14); color:var(--brand-teal); font-size:14px; font-weight:900; cursor:pointer;">+</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function adjustCoinRollCount(denomId, delta) {
   const sp = CANADIAN_COIN_ROLL_SPECS.find(x => x.id === denomId);
   if (!sp) return;
-  const cur = parseInt(cashOutCoinRollCountsDraft[denomId], 10) || 0;
-  if (cur <= 0) return;
-  cashOutCoinRollCountsDraft[denomId] = cur - 1;
-  const total = CANADIAN_COIN_ROLL_SPECS.reduce((s, x) => s + ((parseInt(cashOutCoinRollCountsDraft[x.id], 10) || 0) * x.rollDollars), 0);
-  const inp = document.getElementById('co-rolls-total-input');
-  if (inp) inp.value = total > 0 ? total.toFixed(2) : '';
+  const cur = Math.max(0, parseInt(cashOutCoinRollCountsDraft[denomId], 10) || 0);
+  cashOutCoinRollCountsDraft[denomId] = Math.max(0, cur + Number(delta || 0));
   renderCoinRollsDraftChips();
   recalcCashOutForm();
 }
 
+function removeOneCoinRollDraft(denomId) {
+  adjustCoinRollCount(denomId, -1);
+}
+
 function onManualCoinRollsTotalInput() {
-  cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
+  // Manual dollar typing disabled — coin rolls are counted strictly by tapping denominations
   renderCoinRollsDraftChips();
   recalcCashOutForm();
 }
 
 function addCoinRollAmount(dollars) {
-  const inp = document.getElementById('co-rolls-total-input');
-  if (!inp) return;
   const spec = CANADIAN_COIN_ROLL_SPECS.find(x => x.rollDollars === Number(dollars));
-  if (spec) {
-    cashOutCoinRollCountsDraft[spec.id] = (parseInt(cashOutCoinRollCountsDraft[spec.id], 10) || 0) + 1;
-  }
-  const current = Math.max(0, Number(inp.value) || 0);
-  inp.value = (Math.round((current + dollars) * 100) / 100).toFixed(2);
-  renderCoinRollsDraftChips();
-  recalcCashOutForm();
+  if (spec) adjustCoinRollCount(spec.id, 1);
 }
 
 function clearCoinRolls() {
   cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
-  const inp = document.getElementById('co-rolls-total-input');
-  if (inp) inp.value = '';
   renderCoinRollsDraftChips();
   recalcCashOutForm();
 }
@@ -7505,6 +7528,8 @@ cardVariance
 };
 }
 function recalcCashOutForm() {
+  const _rg = document.getElementById('co-rolls-tapper-grid');
+  if (_rg && !_rg.innerHTML.trim()) renderCoinRollsDraftChips();
 const n = getCashOutFormNumbers();
 const dispGross = document.getElementById('co-disp-pos-grosscash');
 const dispCash = document.getElementById('co-disp-pos-cash');

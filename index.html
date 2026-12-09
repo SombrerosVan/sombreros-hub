@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=232">
-  <link rel="stylesheet" href="styles.css?v=232">
+  <link rel="manifest" href="manifest.json?v=233">
+  <link rel="stylesheet" href="styles.css?v=233">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +147,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v232</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v233</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -1111,23 +1111,23 @@ Type 2 digits (e.g. <strong>05</strong> or <strong>12</strong>) to auto-jump to 
 </div>
 <div class="co-denom-box">
 <div class="co-denom-label"><span>5¢</span><span class="co-denom-sub" id="co-sub-005">$0.00</span></div>
-<input type="number" min="0" inputmode="numeric" enterkeyhint="next" id="co-qty-005" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, 'co-rolls-total-input')" onkeydown="handleCashDenomKeydown(event, 'co-rolls-total-input')">
+<input type="number" min="0" inputmode="numeric" enterkeyhint="done" id="co-qty-005" class="co-denom-input" placeholder="0" onfocus="this.select()" oninput="handleCashDenomInput(this, '')" onkeydown="handleCashDenomKeydown(event, '')">
 </div>
-<div class="co-denom-box rolls-box">
-<div class="co-denom-label"><span style="color:var(--brand-teal);" id="co-lbl-rolls">Rolls ($)</span><span class="co-denom-sub" id="co-sub-rolls">$0.00</span></div>
-<input type="number" step="0.01" min="0" inputmode="decimal" enterkeyhint="done" id="co-rolls-total-input" class="co-denom-input" style="color:var(--brand-teal);" placeholder="0.00" onfocus="this.select()" oninput="onManualCoinRollsTotalInput()">
+<div class="co-denom-box rolls-box" style="justify-content:center;">
+<div class="co-denom-label"><span style="color:var(--brand-teal);" id="co-lbl-rolls">Coin Rolls</span><span class="co-denom-sub" id="co-sub-rolls-count" style="color:var(--text-muted);">0 rolls</span></div>
+<div id="co-rolls-total-display" style="font-size:16px; font-weight:900; color:var(--brand-teal); padding:4px 2px 1px 2px; letter-spacing:-0.01em;">$0.00</div>
+<input type="hidden" id="co-rolls-total-input" value="">
+<span id="co-sub-rolls" style="display:none;">$0.00</span>
 </div>
 </div>
-<div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:12px;">
-<span style="font-size:10.5px; font-weight:700; color:var(--text-muted); margin-right:2px;" id="co-lbl-quick-rolls">Add coin roll:</span>
-<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(50)">+$50 ($2)</button>
-<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(25)">+$25 ($1)</button>
-<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(10)">+$10 (25¢)</button>
-<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(5)">+$5 (10¢)</button>
-<button type="button" class="co-roll-chip" onclick="addCoinRollAmount(2)">+$2 (5¢)</button>
-<button type="button" class="co-roll-chip" onclick="clearCoinRolls()" style="color:var(--text-muted);">CLR</button>
+<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:9px 10px; margin-bottom:12px;">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+<span style="font-size:11px; font-weight:800; color:var(--text-secondary);" id="co-lbl-quick-rolls">🪙 Tap Coin Rolls in Drawer (counts by coin type for bank change):</span>
+<button type="button" id="co-rolls-clear-btn" class="co-roll-chip" onclick="clearCoinRolls()" style="display:none; color:var(--red-zone); border-color:rgba(239,68,68,0.4);">Clear Rolls</button>
 </div>
-<div id="co-rolls-breakdown-chips" style="display:none; flex-wrap:wrap; gap:5px; margin-top:-6px; margin-bottom:10px;"></div>
+<div id="co-rolls-tapper-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:6px;"></div>
+</div>
+<div id="co-rolls-breakdown-chips" style="display:none;"></div>
 <div id="co-live-match-box" style="background:var(--bg-dark); border:1.5px solid var(--card-border); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--text-muted);">
 Count the remaining bills, loose coins &amp; coin rolls — target is <strong style="color:var(--text-main);">$300.00</strong>.
 </div>
@@ -2259,8 +2259,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=232"></script>
-<script src="js_ops.js?v=232"></script>
-<script src="js_modules.js?v=232"></script>
+<script src="js_core.js?v=233"></script>
+<script src="js_ops.js?v=233"></script>
+<script src="js_modules.js?v=233"></script>
 </body>
 </html>
