@@ -21380,11 +21380,26 @@ function getPriceGraphProductPool_() {
 }
 
 var _miIncludeNoForSale = false;
+var _miHideInternalSupplies = true;
+var _miAlertSupplier = 'ALL';
+var _miAlertPage = 1;
+var _miAlertPageSize = 50;
 
 function isNoForSaleMarginItem_(it) {
   if (!it || typeof it !== 'object') return false;
   const hay = (String(it.category || '') + ' ' + String(it.product || '')).toLowerCase();
   return /\b(no[\s\-_]*for[\s\-_]*sale|not[\s\-_]*for[\s\-_]*sale|no[\s\-_]*para[\s\-_]*venta|no[\s\-_]*se[\s\-_]*vende)\b/i.test(hay);
+}
+
+function isInternalSupplyMarginItem_(it) {
+  if (!it || typeof it !== 'object') return false;
+  const sup = String(it.supplier || '').toLowerCase();
+  const cat = String(it.category || '').toLowerCase();
+  const prod = String(it.product || '').toLowerCase();
+  if (/\b(fe|f\.?\s*e\.?|effy|food\s*equip)\b/i.test(sup)) return true;
+  if (/\b(internal\s*suppl|bags?\s*&\s*wraps|cleaning\s*&\s*chem|cutlery|pos\s*&\s*paper|takeout\s*packag)\b/i.test(cat)) return true;
+  if (/\b(effy|clamshell|thermal\s*roll|receipt\s*roll|card\s*roll|nitrile\s*glove|garbage\s*bag|toilet\s*paper|hand\s*towel)\b/i.test(prod)) return true;
+  return false;
 }
 
 function computeCatalogMarginAlerts_() {
@@ -21394,7 +21409,9 @@ function computeCatalogMarginAlerts_() {
   const low = [];
   const missing = [];
   const noForSale = [];
+  const internalSupplies = [];
   const allProducts = [];
+  const supplierCountMap = {};
   let pricedCount = 0;
   let marginSum = 0;
 
@@ -21402,12 +21419,24 @@ function computeCatalogMarginAlerts_() {
     const cost = Number(it.avgCost || 0);
     const sell = Number(it.retailPrice || 0);
     const isNfs = isNoForSaleMarginItem_(it);
+    const isIntSup = isInternalSupplyMarginItem_(it);
+
     if (isNfs) {
       const nfsProfit = (cost > 0 && sell > 0) ? Math.round((sell - cost) * 100) / 100 : null;
       const nfsMargin = (cost > 0 && sell > 0) ? Math.round(((sell - cost) / sell) * 1000) / 10 : null;
       noForSale.push(Object.assign({}, it, { isNoForSale: true, profit: nfsProfit, marginPct: nfsMargin }));
       if (!_miIncludeNoForSale) return;
     }
+
+    if (isIntSup) {
+      const iProfit = (cost > 0 && sell > 0) ? Math.round((sell - cost) * 100) / 100 : null;
+      const iMargin = (cost > 0 && sell > 0) ? Math.round(((sell - cost) / sell) * 1000) / 10 : null;
+      internalSupplies.push(Object.assign({}, it, { isInternalSupply: true, profit: iProfit, marginPct: iMargin }));
+      if (_miHideInternalSupplies) return;
+    }
+
+    const supName = String(it.supplier || '').trim() || 'Unassigned';
+    supplierCountMap[supName] = (supplierCountMap[supName] || 0) + 1;
     if (cost > 0 && sell > 0) {
       pricedCount++;
       const profit = Math.round((sell - cost) * 100) / 100;
@@ -21445,7 +21474,11 @@ function computeCatalogMarginAlerts_() {
   critical.sort((a, b) => a.marginPct - b.marginPct);
   low.sort((a, b) => a.marginPct - b.marginPct);
   noForSale.sort((a, b) => a.product.localeCompare(b.product));
+  internalSupplies.sort((a, b) => a.product.localeCompare(b.product));
   allProducts.sort((a, b) => a.product.localeCompare(b.product));
+  const suppliers = Object.keys(supplierCountMap)
+    .map(name => ({ name, count: supplierCountMap[name] }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const avgMarginPct = pricedCount > 0 ? Math.round((marginSum / pricedCount) * 10) / 10 : 0;
 
   return {
@@ -21457,7 +21490,9 @@ function computeCatalogMarginAlerts_() {
     low,
     missing,
     noForSale,
+    internalSupplies,
     allProducts,
+    suppliers,
     allFlagged: critical.concat(low)
   };
 }
@@ -22544,10 +22579,23 @@ function renderMarginIntelView() {
       : (_miAlertFilter === 'low' ? stats.low
       : (_miAlertFilter === 'missing' ? stats.missing
       : (_miAlertFilter === 'no_for_sale' ? stats.noForSale
-      : (_miAlertFilter === 'all_products' ? stats.allProducts : stats.allFlagged))));
+      : (_miAlertFilter === 'internal_supplies' ? stats.internalSupplies
+      : (_miAlertFilter === 'all_products' ? stats.allProducts : stats.allFlagged)))));
+
+    if (_miAlertSupplier !== 'ALL' && _miAlertFilter !== 'internal_supplies') {
+      list = list.filter(it => (String(it.supplier || '').trim() || 'Unassigned') === _miAlertSupplier);
+    }
     if (q) {
       list = list.filter(it => [it.product, it.sku, it.supplier, it.category].filter(Boolean).join(' ').toLowerCase().indexOf(q) !== -1);
     }
+
+    const pageSize = Number(_miAlertPageSize || 50);
+    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+    if (_miAlertPage > totalPages) _miAlertPage = totalPages;
+    if (_miAlertPage < 1) _miAlertPage = 1;
+    const startIdx = (_miAlertPage - 1) * pageSize;
+    const endIdx = Math.min(list.length, startIdx + pageSize);
+    const pageSlice = list.slice(startIdx, endIdx);
 
     const filterBtns = [
       { id: 'all_products', lbl: `📦 All Products (${stats.allProducts.length})` },
@@ -22555,28 +22603,45 @@ function renderMarginIntelView() {
       { id: 'low', lbl: `🟡 Low Margin (${stats.low.length})` },
       { id: 'all_flagged', lbl: `All Flagged (${stats.allFlagged.length})` },
       { id: 'missing', lbl: `⚪ Missing Cost/Price (${stats.missing.length})` },
+      { id: 'internal_supplies', lbl: `📦 FE / Internal (${stats.internalSupplies.length})` },
       { id: 'no_for_sale', lbl: `🚫 Not For Sale (${stats.noForSale.length})` }
-    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miAlertFilter === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;${b.id === 'no_for_sale' && _miAlertFilter !== 'no_for_sale' ? ' opacity:0.82;' : ''}" onclick="_miAlertFilter='${b.id}'; renderMarginIntelView();">${b.lbl}</button>`).join('');
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miAlertFilter === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;${(b.id === 'no_for_sale' || b.id === 'internal_supplies') && _miAlertFilter !== b.id ? ' opacity:0.82;' : ''}" onclick="_miAlertFilter='${b.id}'; _miAlertPage=1; renderMarginIntelView();">${b.lbl}</button>`).join('');
 
-    const rowsHtml = list.length === 0
-      ? `<div style="padding:14px; text-align:center; font-size:12px; color:var(--text-muted);">${stats.totalPool === 0 ? 'Syncing POS catalog…' : 'No products in this filter.'}</div>`
-      : list.slice(0, 80).map(it => {
+    const supOpts = `<option value="ALL">All Suppliers (${stats.allProducts.length})</option>` +
+      (stats.suppliers || []).map(s => `<option value="${escapeCashOutHtml(s.name)}" ${_miAlertSupplier === s.name ? 'selected' : ''}>${escapeCashOutHtml(s.name)} (${s.count})</option>`).join('');
+
+    const buildPagerBar = (scrollTopOnClick) => {
+      if (list.length <= pageSize) return list.length > 0 ? `<div style="font-size:11px; color:var(--text-muted); margin:6px 0;">Showing ${list.length} product${list.length === 1 ? '' : 's'}</div>` : '';
+      const scrollJs = scrollTopOnClick ? "const v=document.getElementById('view-margin-intel'); if(v) v.scrollIntoView({behavior:'smooth', block:'start'});" : "";
+      return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; margin:7px 0;">
+        <span style="font-size:11.5px; color:var(--text-muted);">Showing <strong style="color:var(--text-main);">${startIdx + 1}–${endIdx}</strong> of <strong>${list.length}</strong> products · Page <strong>${_miAlertPage}</strong> of <strong>${totalPages}</strong></span>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="co-subtle-toggle-btn" style="padding:4px 10px; font-size:11px;" ${_miAlertPage <= 1 ? 'disabled' : ''} onclick="_miAlertPage=Math.max(1, _miAlertPage-1); renderMarginIntelView(); ${scrollJs}">← Prev</button>
+          <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:4px 10px; font-size:11px;" ${_miAlertPage >= totalPages ? 'disabled' : ''} onclick="_miAlertPage=Math.min(${totalPages}, _miAlertPage+1); renderMarginIntelView(); ${scrollJs}">Next →</button>
+        </div>
+      </div>`;
+    };
+
+    const rowsHtml = pageSlice.length === 0
+      ? `<div style="padding:14px; text-align:center; font-size:12px; color:var(--text-muted);">${stats.totalPool === 0 ? 'Syncing POS catalog…' : 'No products match these filters.'}</div>`
+      : pageSlice.map(it => {
           const safeKey = escapeCashOutHtml(it.key).replace(/'/g, "\\'");
           if (_miAlertFilter === 'missing') {
             return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div style="min-width:0; flex:1;">
-                <div style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</div>
+                <div style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}${it.supplier ? ` <span style="font-size:10.5px; font-weight:600; color:var(--text-muted);">· ${escapeCashOutHtml(it.supplier)}</span>` : ''}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(it.missingReason)} · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}</div>
               </div>
               <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="selectProductForPriceGraph('${safeKey}')">📈 Graph</button>
             </div>`;
           }
-          if (_miAlertFilter === 'no_for_sale') {
+          if (_miAlertFilter === 'no_for_sale' || _miAlertFilter === 'internal_supplies') {
+            const pillLbl = _miAlertFilter === 'internal_supplies' ? (it.supplier || it.category || 'FE / Internal') : (it.category || 'Not For Sale');
             return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid #94A3B8; border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div style="min-width:0; flex:1;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</span>
-                  <span style="font-size:10px; font-weight:800; color:#94A3B8; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:1px 7px; border-radius:999px;">${escapeCashOutHtml(it.category || 'Not For Sale')}</span>
+                  <span style="font-size:10px; font-weight:800; color:#94A3B8; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:1px 7px; border-radius:999px;">${escapeCashOutHtml(pillLbl)}</span>
                 </div>
                 <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Excluded from store margins · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}${it.marginPct !== null && it.marginPct !== undefined ? (' · ' + it.marginPct.toFixed(1) + '%') : ''}</div>
               </div>
@@ -22586,7 +22651,7 @@ function renderMarginIntelView() {
           if (it.marginPct === null || it.marginPct === undefined) {
             return `<div style="padding:9px 11px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid #64748B; border-radius:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div style="min-width:0; flex:1;">
-                <div style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</div>
+                <div style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}${it.supplier ? ` <span style="font-size:10.5px; font-weight:600; color:var(--text-muted);">· ${escapeCashOutHtml(it.supplier)}</span>` : ''}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(it.missingReason || 'Missing Cost/Price')} · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}</div>
               </div>
               <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="selectProductForPriceGraph('${safeKey}')">📈 Graph</button>
@@ -22611,14 +22676,25 @@ function renderMarginIntelView() {
     bodyHtml = `
       <div class="history-card" style="padding:13px;">
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">${filterBtns}</div>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-          <input type="text" class="notes-box" style="flex:1; min-width:190px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Filter flagged products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; renderMarginIntelView();">
-          <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--text-secondary); cursor:pointer; white-space:nowrap;" title="By default, items marked 'Not For Sale' are excluded from Avg Store Margin and Margin Alerts.">
-            <input type="checkbox" ${_miIncludeNoForSale ? 'checked' : ''} onchange="_miIncludeNoForSale=this.checked; renderMarginIntelView(); if(typeof renderAdminMarginSummaryCard==='function') renderAdminMarginSummaryCard();" style="width:14px; height:14px; accent-color:var(--brand-teal);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <input type="text" class="notes-box" style="flex:1.4; min-width:180px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Search products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; _miAlertPage=1; renderMarginIntelView();">
+          <select class="notes-box" style="width:auto; min-width:170px; min-height:34px; margin-bottom:0; padding:5px 9px; font-size:12px; font-weight:700;" onchange="_miAlertSupplier=this.value; _miAlertPage=1; renderMarginIntelView();">
+            ${supOpts}
+          </select>
+        </div>
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:8px; font-size:11px; font-weight:700; color:var(--text-secondary);">
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;" title="Hide FE / Effy / Internal Supplies (containers, paper bags, etc.) from retail store margins.">
+            <input type="checkbox" ${_miHideInternalSupplies ? 'checked' : ''} onchange="_miHideInternalSupplies=this.checked; _miAlertPage=1; renderMarginIntelView(); if(typeof renderAdminMarginSummaryCard==='function') renderAdminMarginSummaryCard();" style="width:14px; height:14px; accent-color:var(--brand-teal);">
+            <span>Hide FE / Internal Supplies (${stats.internalSupplies.length})</span>
+          </label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;" title="By default, items marked 'Not For Sale' are excluded from Avg Store Margin and Margin Alerts.">
+            <input type="checkbox" ${_miIncludeNoForSale ? 'checked' : ''} onchange="_miIncludeNoForSale=this.checked; _miAlertPage=1; renderMarginIntelView(); if(typeof renderAdminMarginSummaryCard==='function') renderAdminMarginSummaryCard();" style="width:14px; height:14px; accent-color:var(--brand-teal);">
             <span>Include "Not For Sale" in math (${stats.noForSale.length})</span>
           </label>
         </div>
+        ${buildPagerBar(false)}
         <div style="display:flex; flex-direction:column; gap:7px;">${rowsHtml}</div>
+        ${buildPagerBar(true)}
       </div>`;
   } else if (_miActiveTab === 'spikes') {
     const rawSpikes = (_miSpikesCache && Array.isArray(_miSpikesCache.spikes)) ? _miSpikesCache.spikes : [];
@@ -23231,21 +23307,59 @@ function renderStoreAnalyticsChart_(data) {
   });
 }
 
-function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
-  const pKey = _saPeriod || 'today';
-  const dKey = getStoreAnalyticsTargetDate_();
-  const parentData = _saCache[getStoreAnalyticsCacheKey_(pKey, dKey)] || {};
-  const startDate = parentData.curStart || dKey;
-  const endDate = parentData.curEnd || dKey;
+var _saTopProdSearch = '';
+var _saDetailState = { product: '', isTaco: false, period: 'day', targetDate: '' };
+
+function reloadProductSalesDetailModal_(nextPeriod, nextDate) {
+  if (nextPeriod) _saDetailState.period = nextPeriod;
+  if (nextDate) _saDetailState.targetDate = nextDate;
+  openProductSalesDetailsModal(_saDetailState.product, _saDetailState.isTaco, _saDetailState.period, _saDetailState.targetDate);
+}
+
+function nudgeProductDetailDate_(delta) {
+  const cur = _saDetailState.targetDate || getStoreAnalyticsTargetDate_();
+  const p = cur.split('-').map(Number);
+  const dt = new Date(p[0], p[1] - 1, p[2] + Number(delta || 0));
+  const todayK = (typeof getLocalDateKey === 'function') ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
+  const nextK = (typeof getLocalDateKey === 'function') ? getLocalDateKey(dt) : dt.toISOString().slice(0, 10);
+  if (nextK > todayK) return;
+  reloadProductSalesDetailModal_(_saDetailState.period, nextK);
+}
+
+function openProductSalesDetailsModal(prodName, isTacoDishFlag, overridePeriod, overrideDate) {
+  const pKey = overridePeriod || (_saPeriod === 'today' ? 'day' : _saPeriod);
+  const dKey = overrideDate || getStoreAnalyticsTargetDate_();
+  const todayKey = (typeof getLocalDateKey === 'function') ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
   const isTaco = Boolean(isTacoDishFlag) || /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(String(prodName || ''));
-  const detKey = String(prodName || '').toLowerCase() + '::' + startDate + '::' + endDate;
+  _saDetailState = { product: prodName, isTaco: isTaco, period: pKey, targetDate: dKey };
+
+  const parentData = _saCache[getStoreAnalyticsCacheKey_(_saPeriod || 'today', getStoreAnalyticsTargetDate_())] || {};
+  const detKey = String(prodName || '').toLowerCase() + '::' + pKey + '::' + dKey;
 
   const editorEl = document.getElementById('modal-editor-container');
   if (!editorEl) return;
 
+  const buildModalControls = () => {
+    const pBtns = [
+      { id: 'day', lbl: 'Day' },
+      { id: 'week', lbl: 'Week' },
+      { id: '30d', lbl: '30 Days' }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${pKey === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;" onclick="reloadProductSalesDetailModal_('${b.id}', '${escapeCashOutHtml(dKey)}')">${b.lbl}</button>`).join('');
+
+    return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid var(--separator-color);">
+      <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+        ${pBtns}
+        <button type="button" class="co-subtle-toggle-btn" style="padding:4px 7px; font-size:11px; margin-left:4px;" onclick="nudgeProductDetailDate_(-1)">‹</button>
+        <input type="date" value="${escapeCashOutHtml(dKey)}" max="${escapeCashOutHtml(todayKey)}" class="notes-box" style="width:auto; min-height:28px; margin-bottom:0; padding:3px 7px; font-size:11.5px; font-weight:700;" onchange="reloadProductSalesDetailModal_('${pKey}', this.value)">
+        <button type="button" class="co-subtle-toggle-btn" style="padding:4px 7px; font-size:11px;" ${dKey >= todayKey ? 'disabled' : ''} onclick="nudgeProductDetailDate_(1)">›</button>
+      </div>
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="document.getElementById('custom-modal').style.display='none'; openMarginIntelView('graph'); setTimeout(function(){ if(typeof selectQuickProductPresetForGraph==='function') selectQuickProductPresetForGraph('${escapeCashOutHtml(prodName).replace(/'/g, "\\'")}'); }, 120);">📈 Cost &amp; Margin ➔</button>
+    </div>`;
+  };
+
   const renderDetailBody = (res) => {
     if (!res || !res.ok) {
-      editorEl.innerHTML = `<div style="padding:14px; font-size:12.5px; color:var(--amber-zone);">${escapeCashOutHtml((res && res.error) || 'Could not load product sales details.')}</div>`;
+      editorEl.innerHTML = buildModalControls() + `<div style="padding:14px; font-size:12.5px; color:var(--amber-zone);">${escapeCashOutHtml((res && res.error) || 'Could not load product sales details.')}</div>`;
       return;
     }
 
@@ -23261,7 +23375,6 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
       </div>`;
     }).join('');
 
-    // Taco Fillings Pie Chart (if this is a Taco/Enchilada/Chilaquiles item)
     const protFillings = (Array.isArray(res.proteinFillings) && res.proteinFillings.length > 0)
       ? res.proteinFillings
       : (Array.isArray(parentData.tacoFillingsSummary) ? parentData.tacoFillingsSummary.filter(f => f.kind === 'protein') : []);
@@ -23294,7 +23407,7 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
 
         tacoPieSectionHtml = `
           <div style="margin-top:12px; padding:12px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:4px solid var(--amber-zone); border-radius:11px;">
-            <div style="font-size:12px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; margin-bottom:8px;">🌮 Taco Fillings Breakdown (${totalProtQty} fillings selected)</div>
+            <div style="font-size:12px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; margin-bottom:8px;">🌮 Taco Fillings Breakdown (${totalProtQty} fillings across ${escapeCashOutHtml(res.startDate)}${res.endDate !== res.startDate ? (' to ' + escapeCashOutHtml(res.endDate)) : ''})</div>
             <div style="display:grid; grid-template-columns:minmax(160px, 210px) 1fr; gap:12px; align-items:center;">
               <div style="position:relative; height:180px; width:100%;">
                 <canvas id="sa-detail-pie-canvas"></canvas>
@@ -23308,14 +23421,11 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
       }
     }
 
-    const escProd = escapeCashOutHtml(prodName).replace(/'/g, "\\'");
-
     editorEl.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:10px; overflow-y:auto; max-height:74vh; padding-right:2px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div style="font-size:11.5px; color:var(--text-muted);">Date window: <strong style="color:var(--text-main);">${escapeCashOutHtml(startDate)}${endDate !== startDate ? (' to ' + escapeCashOutHtml(endDate)) : ''}</strong></div>
-          <button type="button" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="document.getElementById('custom-modal').style.display='none'; openMarginIntelView('graph'); setTimeout(function(){ if(typeof selectQuickProductPresetForGraph==='function') selectQuickProductPresetForGraph('${escProd}'); }, 120);">📈 Cost &amp; Margin Graph ➔</button>
-        </div>
+        ${buildModalControls()}
+
+        <div style="font-size:11px; color:var(--text-muted);">Showing: <strong style="color:var(--text-main);">${escapeCashOutHtml(res.startDate)}${res.endDate !== res.startDate ? (' to ' + escapeCashOutHtml(res.endDate)) : ''}</strong></div>
 
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
           <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid var(--brand-teal); border-radius:9px; padding:9px 11px;">
@@ -23336,7 +23446,7 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:7px;">${dpCards}</div>
 
         <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:11px; padding:11px;">
-          <div style="font-size:11.5px; font-weight:800; color:var(--text-main); margin-bottom:6px;">Hour-by-Hour Units Sold</div>
+          <div style="font-size:11.5px; font-weight:800; color:var(--text-main); margin-bottom:6px;">Hour-by-Hour Units Sold${res.hasHourlyBreakdown === false && res.totalQty > 0 ? ' <span style="font-size:10.5px; color:var(--text-muted); font-weight:600;">(hourly breakdown unavailable for this item; total shown above)</span>' : ''}</div>
           <div style="position:relative; height:185px; width:100%;">
             <canvas id="sa-detail-hourly-canvas"></canvas>
           </div>
@@ -23346,7 +23456,6 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
       </div>
     `;
 
-    // Render Hourly Bar Chart
     setTimeout(() => {
       const hCanvas = document.getElementById('sa-detail-hourly-canvas');
       if (hCanvas && typeof Chart !== 'undefined' && Array.isArray(res.hourly)) {
@@ -23386,7 +23495,6 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
         });
       }
 
-      // Render Taco Fillings Pie Chart
       const pCanvas = document.getElementById('sa-detail-pie-canvas');
       if (pCanvas && typeof Chart !== 'undefined' && protFillings.length > 0) {
         if (_saDetailPieChart) { try { _saDetailPieChart.destroy(); } catch (e) {} }
@@ -23420,7 +23528,7 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
     }, 30);
   };
 
-  editorEl.innerHTML = `<div style="padding:18px 10px; text-align:center; font-size:12.5px; color:var(--brand-teal);">⏳ Loading hourly sales breakdown for <strong>${escapeCashOutHtml(prodName)}</strong>…</div>`;
+  editorEl.innerHTML = buildModalControls() + `<div style="padding:18px 10px; text-align:center; font-size:12.5px; color:var(--brand-teal);">⏳ Loading sales breakdown for <strong>${escapeCashOutHtml(prodName)}</strong>…</div>`;
 
   showModal({
     title: prodName,
@@ -23442,8 +23550,8 @@ function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
 
   callAppsScriptApi('getProductSalesDetails', {
     product: prodName,
-    startDate: startDate,
-    endDate: endDate,
+    period: pKey,
+    targetDate: dKey,
     isTacoDish: isTaco
   }, function(res) {
     if (res && res.ok) _saProdDetailCache[detKey] = res;
@@ -23587,12 +23695,21 @@ function renderStoreAnalyticsView() {
       }).join('')
     : '<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">No category sales logged in this window yet.</div>';
 
-  const topList = _saTopSortMode === 'qty'
-    ? (Array.isArray(data.topProductsByQty) ? data.topProductsByQty : (data.topProducts || []))
-    : (Array.isArray(data.topProductsByRevenue) ? data.topProductsByRevenue : (data.topProducts || []));
+  const sqTop = String(_saTopProdSearch || '').trim().toLowerCase();
+  const baseTopPool = sqTop
+    ? (Array.isArray(data.allSoldProducts) && data.allSoldProducts.length > 0 ? data.allSoldProducts : (data.topProductsByRevenue || data.topProducts || []))
+    : (_saTopSortMode === 'qty'
+        ? (Array.isArray(data.topProductsByQty) ? data.topProductsByQty : (data.topProducts || []))
+        : (Array.isArray(data.topProductsByRevenue) ? data.topProductsByRevenue : (data.topProducts || [])));
+  let topList = sqTop
+    ? baseTopPool.filter(tp => String(tp.product || '').toLowerCase().indexOf(sqTop) !== -1)
+    : baseTopPool.slice();
+  if (sqTop) {
+    topList.sort((a, b) => _saTopSortMode === 'qty' ? (b.qty - a.qty) : (b.sales - a.sales));
+  }
 
   const topProdHtml = topList.length > 0
-    ? topList.slice(0, 12).map((tp, idx) => {
+    ? topList.slice(0, 15).map((tp, idx) => {
         const escP = escapeCashOutHtml(tp.product).replace(/'/g, "\\'");
         const tacoTag = tp.isTacoDish ? `<span style="font-size:9.5px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); padding:1px 6px; border-radius:999px; margin-left:5px;">🌮 Fillings</span>` : '';
         return `<button type="button" onclick="openProductSalesDetailsModal('${escP}', ${tp.isTacoDish ? 'true' : 'false'})" style="width:100%; text-align:left; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; font-size:12px; transition:border-color 0.15s ease;">
@@ -23699,7 +23816,11 @@ function renderStoreAnalyticsView() {
             <button type="button" class="co-subtle-toggle-btn ${_saTopSortMode === 'qty' ? 'active-chip' : ''}" style="padding:3px 8px; font-size:10.5px;" onclick="_saTopSortMode='qty'; renderStoreAnalyticsView();">By Units (Qty)</button>
           </div>
         </div>
-        <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:8px;">Tap any product for hour-by-hour sales · Taco fillings &amp; salsas are grouped inside Taco items.</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:7px;">Tap any product for hour-by-hour sales · Taco fillings &amp; salsas are grouped inside Taco items.</div>
+        <div style="display:flex; gap:5px; margin-bottom:8px;">
+          <input type="text" class="notes-box" style="flex:1; min-height:32px; margin-bottom:0; padding:4px 9px; font-size:12px;" value="${escapeCashOutHtml(_saTopProdSearch)}" placeholder="🔍 Search any product sold (e.g. Large Bag, Tacos, Jarritos)..." oninput="_saTopProdSearch=this.value; renderStoreAnalyticsView();" onkeydown="if(event.key==='Enter' && this.value.trim()){ event.preventDefault(); openProductSalesDetailsModal(this.value.trim(), false); }">
+          ${_saTopProdSearch.trim() ? `<button type="button" class="co-subtle-toggle-btn active-chip" style="padding:4px 9px; font-size:11px; white-space:nowrap;" onclick="openProductSalesDetailsModal('${escapeCashOutHtml(_saTopProdSearch.trim()).replace(/'/g, "\'")}', false)">Check Sales ➔</button>` : ''}
+        </div>
         <div style="display:flex; flex-direction:column; gap:6px;">${topProdHtml}</div>
       </div>
     </div>
