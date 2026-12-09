@@ -67,6 +67,33 @@ function updateStaffAuphanId(empName, rawNewId) {
   });
 }
 
+window._adminPinsLoadedFromServer = false;
+function loadAdminEmployeePinsOnDemand(forceReload) {
+  if (!isAdminUser(currentLoggedInUser)) return;
+  if (window._adminPinsLoadedFromServer && !forceReload && Object.keys(employeePins || {}).length > 0) return;
+  const onGotPins = (res) => {
+    if (res && res.ok && res.employeePins && typeof res.employeePins === 'object') {
+      employeePins = Object.assign({}, res.employeePins);
+      window._adminPinsLoadedFromServer = true;
+      renderInlineRosterSettings();
+    }
+  };
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      google.script.run.withSuccessHandler(onGotPins).getSombrerosCloudState(false);
+    } catch (e) {}
+  } else if (cloudWebAppUrl) {
+    fetch(cloudWebAppUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'getAdminEmployeePins' })
+    })
+    .then(r => r.json())
+    .then(onGotPins)
+    .catch(() => {});
+  }
+}
+
 function renderInlineRosterSettings() {
   const rContainer = document.getElementById('settings-roster-inline-container');
   if (!rContainer) return;
@@ -3128,7 +3155,8 @@ try {
 _lastLocalSaveAtMs = Date.now();
 safeStorageSet('sombreros_hub_date_stamp', new Date().toDateString());
 const payload = buildFullStatePayload();
-safeStorageSet(SOMBREROS_STORAGE_KEY, JSON.stringify(payload));
+const localSafeCopy = Object.assign({}, payload, { employeePins: {}, businessBaseline: null });
+safeStorageSet(SOMBREROS_STORAGE_KEY, JSON.stringify(localSafeCopy));
 if (typeof saveCashOutProtectedVault === 'function') saveCashOutProtectedVault(false);
 if (typeof saveExpirationProtectedVault === 'function') saveExpirationProtectedVault();
 if (typeof saveChecklistHistoryVault === 'function') saveChecklistHistoryVault();
@@ -3221,7 +3249,7 @@ hasCompletedInitialCloudSync = true;
 if (_stateActuallyChanged || showToastOnComplete) {
 applyStatePayloadToMemory(cloudState);
 _lastSyncedCloudFingerprint = computeCloudStateFingerprint(buildFullStatePayload());
-safeStorageSet(SOMBREROS_STORAGE_KEY, JSON.stringify(buildFullStatePayload()));
+safeStorageSet(SOMBREROS_STORAGE_KEY, JSON.stringify(Object.assign({}, buildFullStatePayload(), { employeePins: {}, businessBaseline: null })));
 if (isUserAuthenticated && currentLoggedInUser) {
 refreshAllActiveViewsAfterSync(!showToastOnComplete);
 }
@@ -3653,7 +3681,7 @@ const sendPushAlert = pushMap[catKey] !== undefined ? pushMap[catKey] : true;
 if (!sendEmailAlert && !sendPushAlert) return;
 const emails = (adminNotifyConfig.alertEmails || '').trim();
 const webhookUrl = (adminNotifyConfig.pushWebhookUrl || '').trim();
-if (!emails && !webhookUrl) return;
+if (!emails && !webhookUrl && !cloudWebAppUrl && !isRunningInsideGoogleAppsScript()) return;
 const payload = {
 action: 'sendAdminNotification',
 category: catKey,
@@ -4045,6 +4073,9 @@ el.classList.toggle('role-hidden', currentAdminWorkspaceMode !== 'cashier');
 } else {
 el.classList.toggle('role-hidden', false);
 }
+});
+document.querySelectorAll('.role-admin-only').forEach(el => {
+el.classList.toggle('role-hidden', false);
 });
 const roleBanner = document.getElementById('menu-role-banner');
 if (roleBanner) {

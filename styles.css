@@ -1190,7 +1190,8 @@ border-left: 3px solid #4F46E5;
 color: #4338CA;
 }
 .role-kitchen-only.role-hidden,
-.role-cashier-only.role-hidden {
+.role-cashier-only.role-hidden,
+.role-admin-only.role-hidden {
 display: none !important;
 }
 .top-toast-container {

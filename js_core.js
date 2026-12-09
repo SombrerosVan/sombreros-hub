@@ -1632,6 +1632,9 @@ el.classList.toggle('role-hidden', isKitchen);
 el.classList.toggle('role-hidden', !(isCashier || isAdmin));
 }
 });
+document.querySelectorAll('.role-admin-only').forEach(el => {
+el.classList.toggle('role-hidden', !isAdmin);
+});
 const roleBanner = document.getElementById('menu-role-banner');
 if (roleBanner) {
 roleBanner.style.background = isAdmin ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-layer-2)';
@@ -1818,6 +1821,11 @@ if (typeof stopInlineGroceryCamera === 'function') stopInlineGroceryCamera();
 isUserAuthenticated = false;
 currentLoggedInUser = '';
 enteredPinBuffer = '';
+try {
+employeePins = {};
+if (typeof businessBaseline !== 'undefined') businessBaseline = null;
+window.localStorage.removeItem(SOMBREROS_STORAGE_KEY);
+} catch (e) {}
 const headerName = document.getElementById('header-user-name');
 const studioName = document.getElementById('studio-user-name');
 if (headerName) headerName.innerText = 'Locked';
@@ -1979,6 +1987,18 @@ if (menu) menu.classList.remove('open');
 function switchView(viewName) {
 if (typeof isTempStockCountUser === 'function' && isTempStockCountUser() && viewName !== 'store-stock-count') {
   viewName = 'store-stock-count';
+} else if (isUserAuthenticated && currentLoggedInUser && !isAdminUser(currentLoggedInUser)) {
+  const _roleNow = getUserRoleType(currentLoggedInUser);
+  const _adminOnlyViews = ['audit-vault', 'margin-intel', 'checklist-history', 'store-stock-count'];
+  const _kitchenOnlyViews = ['count', 'order', 'review', 'boh-single', 'recipes', 'stock-trends', 'catering'];
+  const _cashierOnlyViews = ['foh-veggies', 'foh-single', 'cashout', 'expiration'];
+  if (_adminOnlyViews.includes(viewName)) {
+    viewName = 'home';
+  } else if (_roleNow === 'cashier' && _kitchenOnlyViews.includes(viewName)) {
+    viewName = 'home';
+  } else if (_roleNow === 'kitchen' && _cashierOnlyViews.includes(viewName)) {
+    viewName = 'home';
+  }
 }
 if (viewName !== 'home' && typeof stopInlineGroceryCamera === 'function') stopInlineGroceryCamera();
 if (viewName !== 'margin-intel' && typeof stopPriceHistoryBarcodeScan === 'function') stopPriceHistoryBarcodeScan();
