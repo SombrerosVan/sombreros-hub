@@ -20785,8 +20785,7 @@ function pushOrfamProductInventoryV194(itemsList, onComplete) {
     } catch (e) {}
   }
   if (typeof cloudWebAppUrl !== 'undefined' && cloudWebAppUrl) {
-    const fn = window._sombrerosNativeFetch || window.fetch;
-    fn(cloudWebAppUrl.split('?')[0], {
+    fetch(cloudWebAppUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)

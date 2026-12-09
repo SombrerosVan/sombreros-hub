@@ -2716,8 +2716,6 @@ employeeRoles = Object.assign({}, data.employeeRoles);
 ['Benedict', 'Patricia'].forEach(adm => {
 if (!employees.includes(adm)) employees.unshift(adm);
 });
-if (!employeePins['Patricia']) 
-if (!employeePins['Benedict']) 
 employeeRoles['Patricia'] = 'admin';
 employeeRoles['Benedict'] = 'admin';
 if (!employeeColors['Patricia']) employeeColors['Patricia'] = '#EF4444';
@@ -3583,6 +3581,46 @@ return '<div class="notif-item-card' + (!n.read ? ' unread' : '') + '" data-nid=
 bindNotificationSwipeHandlers();
 }
 
+function sendDirectNtfyFallback(ntfyUrl, pObj) {
+  try {
+    const cleanUrl = String(ntfyUrl || '').trim().replace(/^http:\/\//i, 'https://');
+    if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return Promise.resolve(false);
+    const fn = window._sombrerosNativeFetch || window.fetch;
+    const msgLines = [
+      (pObj.staff ? (pObj.staff + (pObj.timestamp ? ' (' + pObj.timestamp + ')' : '') + ': ') : '') + (pObj.summary || pObj.bodyText || pObj.title || ''),
+      pObj.notes ? ('Notes: ' + pObj.notes) : ''
+    ].filter(Boolean).join('\n');
+    const safeTitle = String(pObj.title || 'Sombreros Alert')
+      .replace(/[^\x20-\x7E]/g, '-')
+      .slice(0, 120);
+    const hdrs = {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Title': safeTitle,
+      'Priority': (pObj.category === 'order' || pObj.category === 'stock_empty' || pObj.category === 'discount') ? 'high' : 'default',
+      'Tags': pObj.category === 'cashout' ? 'dollar' : (pObj.category === 'discount' ? 'label' : 'bell')
+    };
+    return fn(cleanUrl, { method: 'POST', headers: hdrs, body: msgLines })
+      .then(r => Boolean(r && r.ok))
+      .catch(() => false);
+  } catch (e) {
+    return Promise.resolve(false);
+  }
+}
+
+window._pendingNtfyPushQueue = window._pendingNtfyPushQueue || [];
+window.flushPendingNtfyPushes = function() {
+  const q = window._pendingNtfyPushQueue || [];
+  if (!q.length) return;
+  const batch = q.splice(0, q.length);
+  batch.forEach(item => {
+    if (item && item.webhookUrl) {
+      sendDirectNtfyFallback(item.webhookUrl, item.payload).then(ok => {
+        if (!ok) window._pendingNtfyPushQueue.push(item);
+      });
+    }
+  });
+};
+
 function triggerAdminNotificationAlert(category, details) {
 if (typeof isTrainingPracticeMode !== 'undefined' && isTrainingPracticeMode) return;
 addAdminNotificationItem(category, details);
@@ -3630,47 +3668,12 @@ bodyText: (details && details.bodyText) || '',
 notes: (details && details.notes) || '',
 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 };
-function sendDirectNtfyFallback(ntfyUrl, pObj) {
-  try {
-    const cleanUrl = String(ntfyUrl || '').trim();
-    if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return Promise.resolve(false);
-    const fn = window._sombrerosNativeFetch || window.fetch;
-    const msgLines = [
-      (pObj.staff ? (pObj.staff + (pObj.timestamp ? ' (' + pObj.timestamp + ')' : '') + ': ') : '') + (pObj.summary || pObj.bodyText || pObj.title || ''),
-      pObj.notes ? ('Notes: ' + pObj.notes) : ''
-    ].filter(Boolean).join('\n');
-    const hdrs = {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Title': String(pObj.title || 'Sombreros Alert').replace(/[^\x20-\x7E]/g, ' ').slice(0, 140),
-      'Priority': (pObj.category === 'stock_empty' || pObj.category === 'discount') ? 'high' : 'default'
-    };
-    return fn(cleanUrl, { method: 'POST', headers: hdrs, body: msgLines })
-      .then(r => Boolean(r && r.ok))
-      .catch(() => false);
-  } catch (e) {
-    return Promise.resolve(false);
-  }
-}
-
-window._pendingNtfyPushQueue = window._pendingNtfyPushQueue || [];
-window.flushPendingNtfyPushes = function() {
-  const q = window._pendingNtfyPushQueue || [];
-  if (!q.length) return;
-  const batch = q.splice(0, q.length);
-  batch.forEach(item => {
-    if (item && item.webhookUrl) {
-      sendDirectNtfyFallback(item.webhookUrl, item.payload).then(ok => {
-        if (!ok) window._pendingNtfyPushQueue.push(item);
-      });
-    }
-  });
-};
 
 if (isRunningInsideGoogleAppsScript()) {
   try {
     google.script.run
       .withSuccessHandler(res => {
-        if (res && res.pushSent === false && webhookUrl && sendPushAlert) {
+        if ((!res || res.pushSent === false) && webhookUrl && sendPushAlert) {
           sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
             if (!ok) window._pendingNtfyPushQueue.push({ webhookUrl, payload });
           });
@@ -3693,13 +3696,12 @@ if (isRunningInsideGoogleAppsScript()) {
     }
   }
 } else if (cloudWebAppUrl) {
-  const fn = window._sombrerosNativeFetch || window.fetch;
-  fn(cloudWebAppUrl.split('?')[0], {
+  fetch(cloudWebAppUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   })
-  .then(r => r.json())
+  .then(r => r.json().catch(() => ({})))
   .then(res => {
     if ((!res || res.pushSent === false) && webhookUrl && sendPushAlert) {
       return sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
@@ -3740,7 +3742,7 @@ action: 'sendAdminNotification',
 category: 'test',
 alertEmails: emails,
 pushWebhookUrl: webhookUrl,
-title: 'Test Alert — Sombreros Operations Hub',
+title: 'Test Alert - Sombreros Operations Hub',
 staff: currentLoggedInUser || 'Admin',
 summary: 'Notifications are connected and working! You will now be alerted whenever staff request veggies, supplies, or submit cash-outs.',
 bodyText: 'Test notification sent from App Settings.',
@@ -3749,22 +3751,65 @@ timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit
 };
 if (isRunningInsideGoogleAppsScript()) {
 google.script.run
-.withSuccessHandler(res => {
+.withSuccessHandler(async res => {
+let pushed = Boolean(res && res.pushSent);
+if (!pushed && webhookUrl) {
+pushed = await sendDirectNtfyFallback(webhookUrl, payload);
+}
 showTopToast({
 title: 'Test Alert Sent ✓',
-message: res && res.ok ? `Sent to ${emails || 'push URL'}. Check your inbox/phone!` : 'Alert sent — check Apps Script permissions if not received.',
+message: pushed
+? `Sent to ${emails || 'push URL'} (push ${res && res.pushSent ? 'server OK' : 'direct fallback OK'}).`
+: 'Alert sent - check Apps Script permissions or ntfy topic if not received.',
 variant: 'ordered',
 durationMs: 3600
 });
 })
-.withFailureHandler(err => showInfo('Make sure you pasted the updated Code.gs (v107) and re-deployed: ' + err))
+.withFailureHandler(async err => {
+const pushed = webhookUrl ? await sendDirectNtfyFallback(webhookUrl, payload) : false;
+if (pushed) {
+showTopToast({ title: 'Push Sent Direct ✓', message: 'Backend error, but direct ntfy push went through.', variant: 'ordered', durationMs: 3600 });
+} else {
+showInfo('Make sure you pasted the updated Code.gs and re-deployed: ' + err);
+}
+})
 .sendSombrerosAdminNotification(payload);
 } else if (cloudWebAppUrl) {
 fetch(cloudWebAppUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
-.then(() => showTopToast({ title: 'Test Alert Sent ✓', message: `Sent via Web App URL to ${emails || 'push URL'}.`, variant: 'ordered', durationMs: 3200 }))
-.catch(() => showInfo('Could not reach Web App URL.'));
+.then(r => r.json().catch(() => ({})))
+.then(async res => {
+let pushed = Boolean(res && res.pushSent);
+if (!pushed && webhookUrl) {
+if (res && res.pushStatusCode) console.warn('Apps Script ntfy status:', res.pushStatusCode, res.pushError || '');
+pushed = await sendDirectNtfyFallback(webhookUrl, payload);
+}
+showTopToast({
+title: 'Test Alert Sent ✓',
+message: pushed
+? `Sent via Web App URL (push ${res && res.pushSent ? 'server OK' : 'direct fallback OK'}).`
+: `Sent request via Web App URL${emails ? ' to ' + emails : ''}; check your ntfy topic URL if push did not appear.`,
+variant: 'ordered',
+durationMs: 3600
+});
+})
+.catch(async () => {
+const pushed = webhookUrl ? await sendDirectNtfyFallback(webhookUrl, payload) : false;
+if (pushed) {
+showTopToast({ title: 'Push Sent Direct ✓', message: 'Web App request failed, but direct ntfy push succeeded.', variant: 'ordered', durationMs: 3600 });
 } else {
-showInfo('Open the app via your Google Apps Script Web App link (with updated Code.gs v107) to send live email & phone push alerts.');
+showInfo('Could not reach Web App URL.');
+}
+});
+} else if (webhookUrl) {
+sendDirectNtfyFallback(webhookUrl, payload).then(ok => {
+if (ok) {
+showTopToast({ title: 'Test Push Sent Direct ✓', message: 'Sent directly to your ntfy topic.', variant: 'ordered', durationMs: 3200 });
+} else {
+showInfo('Could not send push to ntfy URL. Check that it starts with https://ntfy.sh/.');
+}
+});
+} else {
+showInfo('Open the app via your Google Apps Script Web App link to send live email & phone push alerts.');
 }
 }
 function loadSombrerosState() {

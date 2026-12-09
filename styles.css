@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
 :root {
 --hue-neutral: 255;
 --hue-brand: 22;
@@ -973,7 +974,6 @@ cursor: pointer;
 background: var(--brand-red);
 color: white;
 }
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
 body.tech-theme {
 --brand-red: #6366F1;
 --brand-teal: #5E9EA0;
