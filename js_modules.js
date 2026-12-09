@@ -21907,6 +21907,24 @@ function bucketPriceHistoryPoints_(rawPoints, groupBy, fallbackRetailPrice) {
   return out;
 }
 
+var _pphProgressPct = 0;
+var _pphProgressTimer = null;
+
+function startMarginTabProgress_(barIdPrefix, label1, label2) {
+  let pct = 10;
+  const setUi = (p, lbl) => {
+    const f = document.getElementById(barIdPrefix + '-fill');
+    const t = document.getElementById(barIdPrefix + '-text');
+    if (f) f.style.width = p + '%';
+    if (t) t.innerText = lbl + ' · ' + p + '%';
+  };
+  setUi(pct, label1);
+  return setInterval(function() {
+    pct = Math.min(92, pct + (pct < 45 ? 9 : (pct < 75 ? 4 : 1)));
+    setUi(pct, pct < 55 ? label1 : label2);
+  }, 320);
+}
+
 function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
   renderMarginIntelView();
   if (!_pphSelectedItem) return;
@@ -21919,7 +21937,10 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
   }
 
   _pphLoading = true;
+  _pphProgressPct = 10;
+  if (_pphProgressTimer) { clearInterval(_pphProgressTimer); _pphProgressTimer = null; }
   renderMarginIntelView();
+  _pphProgressTimer = startMarginTabProgress_('pph-load-bar', 'Step 1/2: Reading Auphan receiving invoices', 'Step 2/2: Matching supplier unit costs');
 
   callAppsScriptApi('getProductPriceHistory', {
     productId: _pphSelectedItem.productId || '',
@@ -21930,6 +21951,7 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
     forceRefresh: Boolean(forceRefresh)
   }, function(res) {
     _pphLoading = false;
+    if (_pphProgressTimer) { clearInterval(_pphProgressTimer); _pphProgressTimer = null; }
     if (res && res.ok) {
       _pphServerCache[cKey] = res;
       if (_pphSelectedItem) {
@@ -22255,6 +22277,15 @@ function toggleMarginSpikesSameSupplier(checked) {
   loadSupplierCostSpikesNow(false);
 }
 
+var _miSpikesProgressTimer = null;
+var _miScorecardCache = null;
+var _miScorecardLoading = false;
+var _miScorecardProgressTimer = null;
+var _miScorecardDaysBack = 365;
+var _miScorecardMinInvoices = 2;
+var _miScorecardSortBy = 'median'; // 'median' | 'avg' | 'spend' | 'hikes'
+var _miSpikeAlertSending = false;
+
 function loadSupplierCostSpikesNow(forceRefresh) {
   if (_miSpikesLoading) return;
   if (!forceRefresh && _miSpikesCache && _miSpikesCache.daysBack === _miSpikesDaysBack && _miSpikesCache.sameSupplierOnly === _miSpikesSameSupplierOnly) {
@@ -22263,7 +22294,10 @@ function loadSupplierCostSpikesNow(forceRefresh) {
   }
   const cfg = getMarginThresholdsConfig();
   _miSpikesLoading = true;
+  if (_miSpikesProgressTimer) { clearInterval(_miSpikesProgressTimer); _miSpikesProgressTimer = null; }
   renderMarginIntelView();
+  _miSpikesProgressTimer = startMarginTabProgress_('mi-spikes-bar', 'Step 1/2: Scanning Auphan receiving invoices', 'Step 2/2: Detecting supplier hikes & slow creep');
+
   callAppsScriptApi('getSupplierCostSpikes', {
     daysBack: _miSpikesDaysBack,
     minSpikePct: cfg.spikePct,
@@ -22271,10 +22305,74 @@ function loadSupplierCostSpikesNow(forceRefresh) {
     forceRefresh: Boolean(forceRefresh)
   }, function(res) {
     _miSpikesLoading = false;
+    if (_miSpikesProgressTimer) { clearInterval(_miSpikesProgressTimer); _miSpikesProgressTimer = null; }
     _miSpikesCache = (res && res.ok)
       ? res
       : { ok: false, spikes: [], allSuppliers: [], error: (res && res.error) || 'Could not load cost spikes.' };
     renderMarginIntelView();
+  });
+}
+
+function loadSupplierOverallInflationNow(forceRefresh) {
+  if (_miScorecardLoading) return;
+  _miScorecardLoading = true;
+  if (_miScorecardProgressTimer) { clearInterval(_miScorecardProgressTimer); _miScorecardProgressTimer = null; }
+  renderMarginIntelView();
+  _miScorecardProgressTimer = startMarginTabProgress_('mi-scorecard-bar', 'Step 1/2: Scanning supplier invoices across store', 'Step 2/2: Calculating Median & Average % increase');
+
+  callAppsScriptApi('getSupplierOverallInflation', {
+    daysBack: _miScorecardDaysBack,
+    minInvoices: _miScorecardMinInvoices,
+    forceRefresh: Boolean(forceRefresh)
+  }, function(res) {
+    _miScorecardLoading = false;
+    if (_miScorecardProgressTimer) { clearInterval(_miScorecardProgressTimer); _miScorecardProgressTimer = null; }
+    _miScorecardCache = (res && res.ok)
+      ? res
+      : { ok: false, suppliers: [], error: (res && res.error) || 'Could not calculate supplier scorecard.' };
+    renderMarginIntelView();
+  });
+}
+
+function jumpToSpikesForSupplier(supName) {
+  _miSpikesSupplier = supName || 'ALL';
+  _miSpikesDaysBack = _miScorecardDaysBack;
+  _miSpikesSameSupplierOnly = true;
+  _miActiveTab = 'spikes';
+  if (!_miSpikesCache || _miSpikesCache.daysBack !== _miSpikesDaysBack) {
+    loadSupplierCostSpikesNow(false);
+  } else {
+    renderMarginIntelView();
+  }
+}
+
+function triggerManualCostSpikeAlertCheck() {
+  if (_miSpikeAlertSending) return;
+  const cfg = getMarginThresholdsConfig();
+  _miSpikeAlertSending = true;
+  renderMarginIntelView();
+  callAppsScriptApi('runCostSpikeAlertCheckNow', {
+    minSpikePct: cfg.spikePct,
+    recentWindowDays: 14,
+    force: true
+  }, function(res) {
+    _miSpikeAlertSending = false;
+    renderMarginIntelView();
+    if (res && res.ok) {
+      const cnt = Number(res.alertedCount || 0);
+      if (typeof showTopToast === 'function') {
+        showTopToast({
+          title: cnt > 0 ? ('🔔 Sent Cost Spike Alert (' + cnt + ')') : '✓ No Recent Spikes',
+          message: cnt > 0
+            ? ('Sent alert for ' + cnt + ' recent supplier hike(s) ≥ ' + cfg.spikePct + '% (last 14d).')
+            : (res.message || ('No recent supplier hikes ≥ ' + cfg.spikePct + '% in the last 14 days.')),
+          variant: cnt > 0 ? 'ordered' : 'procedure',
+          durationMs: 4000
+        });
+      }
+    } else if (typeof showTopToast === 'function') {
+      showTopToast({ title: 'Alert Check Error', message: (res && res.error) || 'Could not run cost spike alert check.', variant: 'amber', durationMs: 3600 });
+    }
   });
 }
 
@@ -22372,10 +22470,11 @@ function renderMarginIntelView() {
       </div>
     </div>
 
-    <!-- 3-Tab Switcher -->
+    <!-- 4-Tab Switcher -->
     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
       <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'alerts' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('alerts')">⚠ Margin Alerts (${stats.allFlagged.length})</button>
       <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'spikes' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('spikes')">🔥 Cost Spikes &amp; Creep${_miSpikesCache && Array.isArray(_miSpikesCache.spikes) ? (' (' + _miSpikesCache.spikes.length + ')') : ''}</button>
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'scorecard' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('scorecard')">📊 Supplier Scorecard${_miScorecardCache && Array.isArray(_miScorecardCache.suppliers) ? (' (' + _miScorecardCache.suppliers.length + ')') : ''}</button>
       <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'graph' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('graph')">📈 Price History Graph</button>
     </div>
   `;
@@ -22475,6 +22574,7 @@ function renderMarginIntelView() {
           </div>
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             <div style="display:flex; gap:3px;">${durBtns}</div>
+            <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px; border-color:rgba(245,158,11,0.55); color:var(--amber-zone);" ${_miSpikeAlertSending ? 'disabled' : ''} onclick="triggerManualCostSpikeAlertCheck()" title="Checks last 14 days for ≥${cfg.spikePct}% hikes and sends a push alert">${_miSpikeAlertSending ? '⏳ Checking…' : '🔔 Send Spike Alert'}</button>
             <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="loadSupplierCostSpikesNow(true)">↻ Rescan</button>
           </div>
         </div>
@@ -22501,7 +22601,13 @@ function renderMarginIntelView() {
           </label>
         </div>
 
-        ${_miSpikesLoading ? `<div style="font-size:12px; color:var(--brand-teal); padding:14px 0;">⏳ Scanning ${durLabel} of Auphan receiving invoices by supplier…</div>` : (
+        ${_miSpikesLoading ? `
+          <div style="margin:10px 0; padding:11px 13px; background:var(--bg-dark); border:1px solid var(--brand-teal); border-radius:10px;">
+            <div id="mi-spikes-bar-text" style="font-size:11.5px; font-weight:800; color:var(--brand-teal); margin-bottom:6px;">Step 1/2: Scanning ${durLabel} of Auphan receiving invoices · 10%</div>
+            <div style="width:100%; height:7px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
+              <div id="mi-spikes-bar-fill" style="width:10%; height:100%; background:linear-gradient(90deg, var(--brand-teal), #38BDF8); border-radius:999px; transition:width 0.25s ease;"></div>
+            </div>
+          </div>` : (
           filteredSpikes.length === 0
             ? `<div style="padding:14px; font-size:12px; color:var(--text-muted); text-align:center;">${(_miSpikesCache && _miSpikesCache.error) ? escapeCashOutHtml(_miSpikesCache.error) : 'No supplier cost hikes match these filters. Try lowering the order frequency (e.g. All 2+) or switching Suppliers.'}</div>`
             : `<div style="font-size:11px; color:var(--text-muted); margin-bottom:7px;">Showing ${Math.min(filteredSpikes.length, 80)} of ${filteredSpikes.length} matching item(s)</div>
@@ -22533,6 +22639,112 @@ function renderMarginIntelView() {
                 </div>`;
               }).join('')}</div>`
         )}
+      </div>`;
+  } else if (_miActiveTab === 'scorecard') {
+    const scDurBtns = [
+      { d: 90, lbl: '90D' }, { d: 180, lbl: '6M' }, { d: 365, lbl: '1Y' }, { d: 730, lbl: '2Y' }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardDaysBack === b.d ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="_miScorecardDaysBack=${b.d}; renderMarginIntelView();">${b.lbl}</button>`).join('');
+
+    const scFreqBtns = [
+      { n: 2, lbl: '2+ orders' }, { n: 4, lbl: '4+ orders' }, { n: 8, lbl: '8+ orders' }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardMinInvoices === b.n ? 'active-chip' : ''}" style="padding:4px 8px; font-size:11px;" onclick="_miScorecardMinInvoices=${b.n}; renderMarginIntelView();">${b.lbl}</button>`).join('');
+
+    const scSortBtns = [
+      { id: 'median', lbl: 'Median %' }, { id: 'avg', lbl: 'Average %' }, { id: 'spend', lbl: 'Total Spend' }, { id: 'hikes', lbl: '# Items Up' }
+    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miScorecardSortBy === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;" onclick="_miScorecardSortBy='${b.id}'; renderMarginIntelView();">${b.lbl}</button>`).join('');
+
+    const scList = (_miScorecardCache && Array.isArray(_miScorecardCache.suppliers)) ? _miScorecardCache.suppliers.slice() : [];
+    scList.sort((a, b) => {
+      if (_miScorecardSortBy === 'avg') return b.avgPct - a.avgPct;
+      if (_miScorecardSortBy === 'spend') return b.totalSpend - a.totalSpend;
+      if (_miScorecardSortBy === 'hikes') return b.increasedCount - a.increasedCount;
+      return b.medianPct - a.medianPct;
+    });
+
+    const scDurLabel = _miScorecardDaysBack === 90 ? '90 days' : (_miScorecardDaysBack === 180 ? '6 months' : (_miScorecardDaysBack === 730 ? '2 years' : '12 months'));
+    const needsRun = !_miScorecardCache || _miScorecardCache.daysBack !== _miScorecardDaysBack || _miScorecardCache.minInvoices !== _miScorecardMinInvoices;
+
+    const scBodyInner = _miScorecardLoading
+      ? `<div style="margin:10px 0; padding:12px 14px; background:var(--bg-dark); border:1px solid var(--brand-teal); border-radius:10px;">
+           <div id="mi-scorecard-bar-text" style="font-size:11.5px; font-weight:800; color:var(--brand-teal); margin-bottom:6px;">Step 1/2: Scanning supplier invoices across store · 10%</div>
+           <div style="width:100%; height:7px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
+             <div id="mi-scorecard-bar-fill" style="width:10%; height:100%; background:linear-gradient(90deg, var(--brand-teal), #38BDF8); border-radius:999px; transition:width 0.25s ease;"></div>
+           </div>
+         </div>`
+      : (needsRun
+          ? `<div style="padding:16px; background:var(--bg-dark); border:1.5px dashed rgba(245,158,11,0.5); border-radius:11px; text-align:center;">
+               <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:5px;">📊 Calculate Overall Supplier Price Increases (${scDurLabel})</div>
+               <div style="font-size:11.5px; color:var(--text-muted); max-width:520px; margin:0 auto 12px auto; line-height:1.45;">
+                 Scans all repeat items (${_miScorecardMinInvoices}+ invoices) per supplier to compute each vendor's <strong>Median %</strong> and <strong>Average %</strong> price change plus total spend.<br>
+                 <span style="color:var(--amber-zone); font-weight:700;">Heads up:</span> First scan takes ~10–15 seconds (subsequent views are cached).
+               </div>
+               <button type="button" class="btn btn-primary" style="flex:none; padding:9px 18px; font-size:12px; border-radius:10px;" onclick="loadSupplierOverallInflationNow(false)">▶ Run Supplier Scorecard</button>
+             </div>`
+          : (scList.length === 0
+              ? `<div style="padding:14px; text-align:center; font-size:12px; color:var(--text-muted);">${(_miScorecardCache && _miScorecardCache.error) ? escapeCashOutHtml(_miScorecardCache.error) : 'No suppliers had repeat items matching these filters.'}</div>`
+              : `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:9px;">
+                   <span style="font-size:11px; color:var(--text-muted);">Showing ${scList.length} supplier(s) over ${scDurLabel} (${_miScorecardMinInvoices}+ invoices/item)</span>
+                   <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                     <span style="font-size:10.5px; color:var(--text-muted); font-weight:700;">Sort:</span>
+                     ${scSortBtns}
+                   </div>
+                 </div>
+                 <div style="display:flex; flex-direction:column; gap:8px;">
+                   ${scList.map(sup => {
+                     const escSup = escapeCashOutHtml(sup.supplier).replace(/'/g, "\'");
+                     const medCol = sup.medianPct >= 10 ? 'var(--brand-red)' : (sup.medianPct >= 3 ? 'var(--amber-zone)' : (sup.medianPct < 0 ? 'var(--green-zone)' : 'var(--text-main)'));
+                     const avgCol = sup.avgPct >= 10 ? 'var(--brand-red)' : (sup.avgPct >= 3 ? 'var(--amber-zone)' : (sup.avgPct < 0 ? 'var(--green-zone)' : 'var(--text-main)'));
+                     const topHtml = (sup.topHikes && sup.topHikes.length > 0)
+                       ? `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Top hikes: ${sup.topHikes.map(h => `<strong>${escapeCashOutHtml(h.product)}</strong> (+${h.pctChange}%)`).join(' · ')}</div>`
+                       : '';
+                     return `<div style="padding:11px 13px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:4px solid ${medCol}; border-radius:10px;">
+                       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                         <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                           <strong style="font-size:14px; color:var(--text-main);">${escapeCashOutHtml(sup.supplier)}</strong>
+                           <span style="font-size:10.5px; color:var(--text-muted);">${sup.productsTracked} repeat items · $${Number(sup.totalSpend || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} spend</span>
+                           ${sup.slowCreepCount > 0 ? `<span style="font-size:10px; font-weight:800; color:#E9D5FF; background:rgba(168,85,247,0.2); border:1px solid rgba(168,85,247,0.45); padding:1px 7px; border-radius:999px;">🐢 ${sup.slowCreepCount} Slow Creep</span>` : ''}
+                         </div>
+                         <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="jumpToSpikesForSupplier('${escSup}')">View Spikes ➔</button>
+                       </div>
+                       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(115px, 1fr)); gap:6px; font-size:11.5px;">
+                         <div style="background:var(--bg-layer-2); border-radius:8px; padding:6px 8px;">
+                           <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Median Increase</div>
+                           <div style="font-size:15px; font-weight:900; color:${medCol};">${sup.medianPct > 0 ? '+' : ''}${sup.medianPct}%</div>
+                         </div>
+                         <div style="background:var(--bg-layer-2); border-radius:8px; padding:6px 8px;">
+                           <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Average Increase</div>
+                           <div style="font-size:15px; font-weight:900; color:${avgCol};">${sup.avgPct > 0 ? '+' : ''}${sup.avgPct}%</div>
+                         </div>
+                         <div style="background:var(--bg-layer-2); border-radius:8px; padding:6px 8px;">
+                           <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Price Direction</div>
+                           <div style="font-size:12px; font-weight:800; color:var(--text-main); margin-top:2px;"><span style="color:var(--brand-red);">▲ ${sup.increasedCount}</span> · <span style="color:var(--text-muted);">= ${sup.unchangedCount}</span> · <span style="color:var(--green-zone);">▼ ${sup.decreasedCount}</span></div>
+                         </div>
+                         <div style="background:var(--bg-layer-2); border-radius:8px; padding:6px 8px;">
+                           <div style="font-size:9.5px; color:var(--text-muted); font-weight:800; text-transform:uppercase;">Est. Cost Impact</div>
+                           <div style="font-size:14px; font-weight:900; color:${sup.estSpendImpact > 0 ? 'var(--amber-zone)' : 'var(--green-zone)'};">${sup.estSpendImpact >= 0 ? '+' : '-'}$${Math.abs(Number(sup.estSpendImpact || 0)).toFixed(0)}</div>
+                         </div>
+                       </div>
+                       ${topHtml}
+                     </div>`;
+                   }).join('')}
+                 </div>`
+            )
+        );
+
+    bodyHtml = `
+      <div class="history-card" style="padding:13px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <div style="font-size:13px; font-weight:800; color:var(--text-main);">Overall Supplier Inflation Scorecard</div>
+            <div style="font-size:11px; color:var(--text-muted);">See which suppliers are raising prices the most overall (Median &amp; Average % across all repeat items).</div>
+          </div>
+          <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+            <div style="display:flex; gap:3px;">${scDurBtns}</div>
+            <div style="display:flex; gap:3px; border-left:1px solid var(--card-border); padding-left:5px;">${scFreqBtns}</div>
+            ${!needsRun ? `<button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="loadSupplierOverallInflationNow(true)">↻ Recalculate</button>` : ''}
+          </div>
+        </div>
+        ${scBodyInner}
       </div>`;
   } else {
     const rangeBtns = [
@@ -22600,7 +22812,13 @@ function renderMarginIntelView() {
         </div>
 
         ${selTitle}
-        ${_pphLoading ? `<div style="font-size:12px; color:var(--brand-teal); padding:8px 0;">⏳ Pulling Auphan receiving invoice history…</div>` : ''}
+        ${_pphLoading ? `
+          <div style="margin:8px 0 10px 0; padding:10px 12px; background:var(--bg-dark); border:1px solid var(--brand-teal); border-radius:10px;">
+            <div id="pph-load-bar-text" style="font-size:11.5px; font-weight:800; color:var(--brand-teal); margin-bottom:6px;">Step 1/2: Reading Auphan receiving invoices · 10%</div>
+            <div style="width:100%; height:7px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
+              <div id="pph-load-bar-fill" style="width:10%; height:100%; background:linear-gradient(90deg, var(--brand-teal), #38BDF8); border-radius:999px; transition:width 0.25s ease;"></div>
+            </div>
+          </div>` : ''}
         <div id="pph-kpi-summary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:7px; margin-bottom:10px;"></div>
         <div id="pph-empty-msg" style="font-size:12px; color:var(--text-muted); padding:10px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:9px;">
           ${_pphSelectedItem ? '' : 'Search, tap <strong>📷 Scan</strong>, or pick a quick-check item above (such as <strong>Tomatillo Kg</strong>) to plot supplier cost vs. our retail price over time.'}

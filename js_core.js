@@ -1478,6 +1478,7 @@ notifyStockEmpty: true,
 notifyChecklistMissed: false,
 notifyWeeklyOverdue: false,
 notifyExpiryUrgent: false,
+notifyCostSpike: false,
 repeatMissThreshold: 2,
 weeklyOverdueWeeks: 4,
 pushOrders: true,
@@ -1487,7 +1488,8 @@ pushStockRed: true,
 pushStockEmpty: true,
 pushChecklistMissed: true,
 pushWeeklyOverdue: true,
-pushExpiryUrgent: true
+pushExpiryUrgent: true,
+pushCostSpike: true
 };
 let distributorConfig = {
 butcher: {

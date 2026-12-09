@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=222">
-  <link rel="stylesheet" href="styles.css?v=222">
+  <link rel="manifest" href="manifest.json?v=223">
+  <link rel="stylesheet" href="styles.css?v=223">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +147,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v222</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v223</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -1874,6 +1874,7 @@ Matches your subscribed topic on your phone (<strong>your-private-topic</strong>
 <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-chk-missed" checked onchange="updateAdminNotifyConfigField('pushChecklistMissed', this.checked)"><span>Repeat Missed Task (2+x Push)</span></label>
 <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-wk-overdue" checked onchange="updateAdminNotifyConfigField('pushWeeklyOverdue', this.checked)"><span>Weekly Task Overdue (4+ Wks Push)</span></label>
 <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-expiry" checked onchange="updateAdminNotifyConfigField('pushExpiryUrgent', this.checked)"><span>Urgent / Expired Stock Push</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-push-cost-spike" checked onchange="updateAdminNotifyConfigField('pushCostSpike', this.checked)"><span>Supplier Cost Spike Push</span></label>
 </div>
 <button type="button" onclick="sendTestAdminNotification()" style="background:rgba(56,189,248,0.16); border:1px solid #38BDF8; color:#38BDF8; padding:7px 12px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;">
 Send Test Alert Now
@@ -1907,6 +1908,7 @@ Send Test Alert Now
 <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-chk-missed" onchange="updateAdminNotifyConfigField('notifyChecklistMissed', this.checked)"><span>Repeat Missed Task (2+x Email)</span></label>
 <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-wk-overdue" onchange="updateAdminNotifyConfigField('notifyWeeklyOverdue', this.checked)"><span>Weekly Task Overdue (4+ Wks Email)</span></label>
 <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-expiry" onchange="updateAdminNotifyConfigField('notifyExpiryUrgent', this.checked)"><span>Urgent / Expired Stock (Email)</span></label>
+<label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-notify-cost-spike" onchange="updateAdminNotifyConfigField('notifyCostSpike', this.checked)"><span>Supplier Cost Spike (Email)</span></label>
 </div>
 </div>
 </div>
@@ -2245,8 +2247,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=222"></script>
-<script src="js_ops.js?v=222"></script>
-<script src="js_modules.js?v=222"></script>
+<script src="js_core.js?v=223"></script>
+<script src="js_ops.js?v=223"></script>
+<script src="js_modules.js?v=223"></script>
 </body>
 </html>

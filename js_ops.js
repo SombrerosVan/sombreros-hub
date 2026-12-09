@@ -3382,6 +3382,10 @@ if (wh) wh.value = adminNotifyConfig.pushWebhookUrl || '';
 if (oChk) oChk.checked = adminNotifyConfig.notifyOrders !== false;
 if (cChk) cChk.checked = adminNotifyConfig.notifyCashOuts !== false;
 if (dChk) dChk.checked = adminNotifyConfig.notifyDiscountRequests !== false;
+const csPush = document.getElementById('settings-push-cost-spike');
+const csEmail = document.getElementById('settings-notify-cost-spike');
+if (csPush) csPush.checked = adminNotifyConfig.pushCostSpike !== false;
+if (csEmail) csEmail.checked = Boolean(adminNotifyConfig.notifyCostSpike);
 }
 function updateAdminNotifyConfigField(field, val) {
 adminNotifyConfig[field] = typeof val === 'string' ? val.trim() : Boolean(val);
@@ -3394,6 +3398,7 @@ if (c === 'cashout') return { view: 'cashout', meta: {} };
 if (c === 'discount' || c === 'expiry_urgent') return { view: 'expiration', meta: {} };
 if (c === 'stock_red' || c === 'stock_empty') return { view: 'stock-trends', meta: { proteinId: (details && details.proteinId) || '' } };
 if (c === 'checklist_missed' || c === 'weekly_overdue') return { view: 'checklist-history', meta: {} };
+if (c === 'cost_spike') return { view: 'margin-intel', meta: { tab: 'spikes' } };
 return { view: 'home', meta: {} };
 }
 
@@ -3586,6 +3591,7 @@ stock_empty: { label: 'Out of Stock', col: 'var(--red-zone)' },
 stock_red: { label: 'Low Stock', col: 'var(--red-zone)' },
 checklist_missed: { label: 'Checklist', col: 'var(--amber-zone)' },
 weekly_overdue: { label: 'Weekly Task', col: 'var(--amber-zone)' },
+cost_spike: { label: 'Cost Spike', col: 'var(--red-zone)' },
 test: { label: 'Test', col: 'var(--text-muted)' }
 };
 listEl.innerHTML = items.map(n => {
@@ -3663,6 +3669,7 @@ const emailMap = {
   checklist_missed: Boolean(adminNotifyConfig.notifyChecklistMissed),
   weekly_overdue: Boolean(adminNotifyConfig.notifyWeeklyOverdue),
   expiry_urgent: Boolean(adminNotifyConfig.notifyExpiryUrgent),
+  cost_spike: Boolean(adminNotifyConfig.notifyCostSpike),
   test: true
 };
 const pushMap = {
@@ -3674,6 +3681,7 @@ const pushMap = {
   checklist_missed: adminNotifyConfig.pushChecklistMissed !== false,
   weekly_overdue: adminNotifyConfig.pushWeeklyOverdue !== false,
   expiry_urgent: adminNotifyConfig.pushExpiryUrgent !== false,
+  cost_spike: adminNotifyConfig.pushCostSpike !== false,
   test: true
 };
 const sendEmailAlert = emailMap[catKey] !== undefined ? emailMap[catKey] : true;
