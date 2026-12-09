@@ -23128,19 +23128,30 @@ function attachCollapsibleToAllAdminDashboardCards() {
 
 
 // =========================================================================
-// STORE PERFORMANCE & SALES ANALYTICS DASHBOARD (v227)
-// Date Picker, Top Sellers ($ vs Qty), Clickable Product Hourly Details & Taco Fillings Pie Chart
+// STORE PERFORMANCE & PRODUCT ANALYTICS DASHBOARD (v229)
+// Two dedicated tabs:
+//   1. Whole Store Overview (Today/Day/Week/30D, Kitchen vs Store, Top 15 Sellers)
+//   2. Product Analytics (Smooth Autocomplete Search, Hourly Chart, Day-by-Day Trend,
+//      Cost & Profit Kept, & Taco Fillings Pie Chart)
 // =========================================================================
-var _saPeriod = 'today'; // 'today' | 'week' | '30d'
-var _saTargetDate = '';  // YYYY-MM-DD (blank = today)
+var _saMainTab = 'store'; // 'store' | 'product'
+var _saPeriod = 'today';  // 'today' | 'week' | '30d'
+var _saTargetDate = '';   // YYYY-MM-DD
 var _saTopSortMode = 'revenue'; // 'revenue' | 'qty'
 var _saCache = {};
 var _saLoading = false;
 var _saProgressTimer = null;
 var _saChartInstance = null;
-var _saDetailHourlyChart = null;
-var _saDetailPieChart = null;
+
+var _saProdSelectedName = '';
+var _saProdSelectedIsTaco = false;
+var _saProdSearchQuery = '';
 var _saProdDetailCache = {};
+var _saProdDetailLoading = false;
+var _saProdDetailProgressTimer = null;
+var _saDetailHourlyChart = null;
+var _saDetailDailyChart = null;
+var _saDetailPieChart = null;
 
 function getStoreAnalyticsTargetDate_() {
   if (_saTargetDate && /^\d{4}-\d{2}-\d{2}$/.test(_saTargetDate)) return _saTargetDate;
@@ -23151,7 +23162,7 @@ function getStoreAnalyticsCacheKey_(pKey, dKey) {
   return (pKey || 'today') + '::' + (dKey || getStoreAnalyticsTargetDate_());
 }
 
-function openStoreAnalyticsView(periodKey) {
+function openStoreAnalyticsView(periodKey, initialMainTab) {
   if (!isAdminUser(currentLoggedInUser)) {
     if (typeof showTopToast === 'function') {
       showTopToast({ title: 'Admin Access Required', message: 'Store Analytics is available for Admin accounts.', variant: 'amber', durationMs: 2600 });
@@ -23159,29 +23170,42 @@ function openStoreAnalyticsView(periodKey) {
     return;
   }
   if (periodKey) _saPeriod = periodKey;
+  if (initialMainTab) _saMainTab = initialMainTab;
   if (!_saTargetDate) _saTargetDate = getStoreAnalyticsTargetDate_();
   if (typeof switchView === 'function') switchView('store-analytics');
 }
 
+function setStoreAnalyticsMainTab(tabKey) {
+  _saMainTab = tabKey === 'product' ? 'product' : 'store';
+  renderStoreAnalyticsView();
+  if (_saMainTab === 'product' && _saProdSelectedName) {
+    loadSelectedProductAnalyticsNow(false);
+  }
+}
+
 function setStoreAnalyticsPeriod(periodKey) {
   _saPeriod = periodKey || 'today';
-  const cKey = getStoreAnalyticsCacheKey_(_saPeriod, getStoreAnalyticsTargetDate_());
-  if (!_saCache[cKey]) {
-    loadStoreAnalyticsDataNow(false);
-  } else {
-    renderStoreAnalyticsView();
+  if (_saMainTab === 'product') {
+    if (_saProdSelectedName) loadSelectedProductAnalyticsNow(false);
+    else renderStoreAnalyticsView();
+    return;
   }
+  const cKey = getStoreAnalyticsCacheKey_(_saPeriod, getStoreAnalyticsTargetDate_());
+  if (!_saCache[cKey]) loadStoreAnalyticsDataNow(false);
+  else renderStoreAnalyticsView();
 }
 
 function setStoreAnalyticsDate(dateStr) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
   _saTargetDate = dateStr;
-  const cKey = getStoreAnalyticsCacheKey_(_saPeriod, _saTargetDate);
-  if (!_saCache[cKey]) {
-    loadStoreAnalyticsDataNow(false);
-  } else {
-    renderStoreAnalyticsView();
+  if (_saMainTab === 'product') {
+    if (_saProdSelectedName) loadSelectedProductAnalyticsNow(false);
+    else renderStoreAnalyticsView();
+    return;
   }
+  const cKey = getStoreAnalyticsCacheKey_(_saPeriod, _saTargetDate);
+  if (!_saCache[cKey]) loadStoreAnalyticsDataNow(false);
+  else renderStoreAnalyticsView();
 }
 
 function nudgeStoreAnalyticsDate(deltaDays) {
@@ -23227,6 +23251,137 @@ function loadStoreAnalyticsDataNow(forceRefresh) {
   });
 }
 
+// ---- DEDICATED PRODUCT ANALYTICS TAB (Smooth Autocomplete + Charts) ----
+function openProductAnalyticsFor(prodName, isTacoFlag) {
+  if (!prodName) return;
+  _saMainTab = 'product';
+  _saProdSelectedName = String(prodName).trim();
+  _saProdSearchQuery = _saProdSelectedName;
+  _saProdSelectedIsTaco = Boolean(isTacoFlag) || /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(_saProdSelectedName);
+  loadSelectedProductAnalyticsNow(false);
+}
+
+// Keep legacy modal call name mapped cleanly to the new dedicated Product Analytics tab
+function openProductSalesDetailsModal(prodName, isTacoDishFlag) {
+  openProductAnalyticsFor(prodName, isTacoDishFlag);
+}
+
+function getAllSearchableAnalyticsProducts_() {
+  const map = new Map();
+  const add = (name, extra) => {
+    const clean = String(name || '').trim();
+    if (!clean || /^a-to be deleted/i.test(clean)) return;
+    const k = clean.toLowerCase();
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, Object.assign({ product: clean, qty: 0, sales: 0, isTacoDish: /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(clean) }, extra || {}));
+    } else if (extra) {
+      if (extra.qty > prev.qty) prev.qty = extra.qty;
+      if (extra.sales > prev.sales) prev.sales = extra.sales;
+      if (extra.sku && !prev.sku) prev.sku = extra.sku;
+      if (extra.supplier && !prev.supplier) prev.supplier = extra.supplier;
+    }
+  };
+
+  const storeData = _saCache[getStoreAnalyticsCacheKey_(_saPeriod || 'today', getStoreAnalyticsTargetDate_())];
+  if (storeData && storeData.ok) {
+    (storeData.allSoldProducts || storeData.topProductsByRevenue || []).forEach(p => add(p.product, p));
+  }
+  if (typeof getPriceGraphProductPool_ === 'function') {
+    getPriceGraphProductPool_().forEach(it => add(it.product, { sku: it.sku, supplier: it.supplier }));
+  }
+  return Array.from(map.values());
+}
+
+// Updates ONLY the dropdown DOM node — NEVER re-renders the page or loses input focus!
+function onStoreAnalyticsProdSearchInput(val) {
+  _saProdSearchQuery = String(val || '');
+  const box = document.getElementById('sa-prod-search-dropdown');
+  if (!box) return;
+  const q = _saProdSearchQuery.trim().toLowerCase();
+  if (!q) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const pool = getAllSearchableAnalyticsProducts_();
+  const matches = pool
+    .filter(p => (p.product + ' ' + (p.sku || '') + ' ' + (p.supplier || '')).toLowerCase().indexOf(q) !== -1)
+    .sort((a, b) => {
+      const aStarts = a.product.toLowerCase().startsWith(q) ? 1 : 0;
+      const bStarts = b.product.toLowerCase().startsWith(q) ? 1 : 0;
+      if (bStarts !== aStarts) return bStarts - aStarts;
+      return (b.sales - a.sales) || (b.qty - a.qty) || a.product.localeCompare(b.product);
+    })
+    .slice(0, 12);
+
+  if (matches.length === 0) {
+    const escQ = escapeCashOutHtml(_saProdSearchQuery.trim()).replace(/'/g, "\\'");
+    box.style.display = 'flex';
+    box.innerHTML = `<button type="button" onclick="openProductAnalyticsFor('${escQ}', false)" style="text-align:left; padding:8px 10px; background:var(--bg-layer-2); border:1px solid var(--brand-teal); border-radius:8px; color:var(--brand-teal); font-size:12px; font-weight:800; cursor:pointer;">🔍 Check Auphan sales for "${escapeCashOutHtml(_saProdSearchQuery.trim())}" ➔</button>`;
+    return;
+  }
+
+  box.style.display = 'flex';
+  box.innerHTML = matches.map(m => {
+    const escN = escapeCashOutHtml(m.product).replace(/'/g, "\\'");
+    const soldHint = m.qty > 0 ? `<span style="font-size:11px; color:var(--brand-teal); font-weight:800;">${m.qty} sold · $${Number(m.sales || 0).toFixed(2)}</span>` : (m.sku ? `<span style="font-size:10.5px; color:var(--text-muted); font-family:monospace;">${escapeCashOutHtml(m.sku)}</span>` : '');
+    return `<button type="button" onclick="openProductAnalyticsFor('${escN}', ${m.isTacoDish ? 'true' : 'false'})" style="display:flex; justify-content:space-between; align-items:center; gap:8px; text-align:left; padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; cursor:pointer;">
+      <span style="font-size:12.5px; font-weight:700; color:var(--text-main);">${escapeCashOutHtml(m.product)}${m.isTacoDish ? ' 🌮' : ''}</span>
+      ${soldHint}
+    </button>`;
+  }).join('');
+}
+
+function handleStoreAnalyticsProdSearchEnter() {
+  const q = String(_saProdSearchQuery || '').trim();
+  if (!q) return;
+  const pool = getAllSearchableAnalyticsProducts_();
+  const qLow = q.toLowerCase();
+  const hit = pool.find(p => p.product.toLowerCase() === qLow)
+    || pool.find(p => p.product.toLowerCase().startsWith(qLow))
+    || pool.find(p => p.product.toLowerCase().indexOf(qLow) !== -1);
+  if (hit) openProductAnalyticsFor(hit.product, hit.isTacoDish);
+  else openProductAnalyticsFor(q, false);
+}
+
+function loadSelectedProductAnalyticsNow(forceRefresh) {
+  if (!_saProdSelectedName) {
+    renderStoreAnalyticsView();
+    return;
+  }
+  const pKey = (_saPeriod === 'today') ? 'day' : _saPeriod;
+  const dKey = getStoreAnalyticsTargetDate_();
+  const detKey = _saProdSelectedName.toLowerCase() + '::' + pKey + '::' + dKey;
+
+  if (!forceRefresh && _saProdDetailCache[detKey]) {
+    renderStoreAnalyticsView();
+    return;
+  }
+
+  _saProdDetailLoading = true;
+  if (_saProdDetailProgressTimer) { clearInterval(_saProdDetailProgressTimer); _saProdDetailProgressTimer = null; }
+  renderStoreAnalyticsView();
+  if (typeof startMarginTabProgress_ === 'function') {
+    _saProdDetailProgressTimer = startMarginTabProgress_('sa-prod-bar', 'Step 1/2: Pulling Auphan sales for ' + _saProdSelectedName, 'Step 2/2: Building hourly & filling breakdown');
+  }
+
+  callAppsScriptApi('getProductSalesDetails', {
+    product: _saProdSelectedName,
+    period: pKey,
+    targetDate: dKey,
+    isTacoDish: _saProdSelectedIsTaco,
+    forceRefresh: Boolean(forceRefresh)
+  }, function(res) {
+    _saProdDetailLoading = false;
+    if (_saProdDetailProgressTimer) { clearInterval(_saProdDetailProgressTimer); _saProdDetailProgressTimer = null; }
+    _saProdDetailCache[detKey] = (res && res.ok)
+      ? res
+      : { ok: false, error: (res && res.error) || 'Could not load product sales details.' };
+    renderStoreAnalyticsView();
+  });
+}
+
 function renderStoreAnalyticsChart_(data) {
   const canvas = document.getElementById('sa-sales-chart');
   if (!canvas || typeof Chart === 'undefined' || !data) return;
@@ -23257,28 +23412,13 @@ function renderStoreAnalyticsChart_(data) {
     return;
   }
 
-  const ctx = canvas.getContext('2d');
-  _saChartInstance = new Chart(ctx, {
+  _saChartInstance = new Chart(canvas.getContext('2d'), {
     type: 'bar',
     data: {
       labels: labels,
       datasets: [
-        {
-          label: curLabel,
-          data: curVals,
-          backgroundColor: 'rgba(32, 227, 178, 0.78)',
-          borderColor: '#20E3B2',
-          borderWidth: 1,
-          borderRadius: 5
-        },
-        {
-          label: prevLabel,
-          data: prevVals,
-          backgroundColor: 'rgba(148, 163, 184, 0.35)',
-          borderColor: '#94A3B8',
-          borderWidth: 1,
-          borderRadius: 5
-        }
+        { label: curLabel, data: curVals, backgroundColor: 'rgba(32, 227, 178, 0.78)', borderColor: '#20E3B2', borderWidth: 1, borderRadius: 5 },
+        { label: prevLabel, data: prevVals, backgroundColor: 'rgba(148, 163, 184, 0.35)', borderColor: '#94A3B8', borderWidth: 1, borderRadius: 5 }
       ]
     },
     options: {
@@ -23287,276 +23427,119 @@ function renderStoreAnalyticsChart_(data) {
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { labels: { color: '#CBD5E1', font: { size: 11, weight: 'bold' } } },
-        tooltip: {
-          callbacks: {
-            label: function(c) {
-              return ' ' + c.dataset.label + ': $' + Number(c.parsed.y || 0).toFixed(2);
-            }
-          }
-        }
+        tooltip: { callbacks: { label: (c) => ' ' + c.dataset.label + ': $' + Number(c.parsed.y || 0).toFixed(2) } }
       },
       scales: {
         x: { ticks: { color: '#94A3B8', font: { size: 10.5 } }, grid: { display: false } },
-        y: {
-          beginAtZero: true,
-          ticks: { color: '#94A3B8', font: { size: 10.5 }, callback: v => '$' + Number(v).toFixed(0) },
-          grid: { color: 'rgba(148, 163, 184, 0.12)' }
+        y: { beginAtZero: true, ticks: { color: '#94A3B8', font: { size: 10.5 }, callback: v => '$' + Number(v).toFixed(0) }, grid: { color: 'rgba(148, 163, 184, 0.12)' } }
+      }
+    }
+  });
+}
+
+function renderProductAnalyticsCharts_(res, protFillings) {
+  const hCanvas = document.getElementById('sa-prod-hourly-canvas');
+  if (hCanvas && typeof Chart !== 'undefined' && Array.isArray(res.hourly)) {
+    if (_saDetailHourlyChart) { try { _saDetailHourlyChart.destroy(); } catch (e) {} }
+    _saDetailHourlyChart = new Chart(hCanvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: res.hourly.map(x => x.label),
+        datasets: [{
+          label: 'Units Sold',
+          data: res.hourly.map(x => Number(x.qty || 0)),
+          backgroundColor: 'rgba(56, 189, 248, 0.78)',
+          borderColor: '#38BDF8',
+          borderWidth: 1,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const hrObj = res.hourly[c.dataIndex] || {};
+                return ` ${hrObj.qty || 0} sold ($${Number(hrObj.sales || 0).toFixed(2)})`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: '#94A3B8', stepSize: 1, precision: 0 }, grid: { color: 'rgba(148,163,184,0.12)' } }
         }
       }
-    }
-  });
-}
-
-var _saTopProdSearch = '';
-var _saDetailState = { product: '', isTaco: false, period: 'day', targetDate: '' };
-
-function reloadProductSalesDetailModal_(nextPeriod, nextDate) {
-  if (nextPeriod) _saDetailState.period = nextPeriod;
-  if (nextDate) _saDetailState.targetDate = nextDate;
-  openProductSalesDetailsModal(_saDetailState.product, _saDetailState.isTaco, _saDetailState.period, _saDetailState.targetDate);
-}
-
-function nudgeProductDetailDate_(delta) {
-  const cur = _saDetailState.targetDate || getStoreAnalyticsTargetDate_();
-  const p = cur.split('-').map(Number);
-  const dt = new Date(p[0], p[1] - 1, p[2] + Number(delta || 0));
-  const todayK = (typeof getLocalDateKey === 'function') ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
-  const nextK = (typeof getLocalDateKey === 'function') ? getLocalDateKey(dt) : dt.toISOString().slice(0, 10);
-  if (nextK > todayK) return;
-  reloadProductSalesDetailModal_(_saDetailState.period, nextK);
-}
-
-function openProductSalesDetailsModal(prodName, isTacoDishFlag, overridePeriod, overrideDate) {
-  const pKey = overridePeriod || (_saPeriod === 'today' ? 'day' : _saPeriod);
-  const dKey = overrideDate || getStoreAnalyticsTargetDate_();
-  const todayKey = (typeof getLocalDateKey === 'function') ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
-  const isTaco = Boolean(isTacoDishFlag) || /\b(taco|tacos|quesabirria|enchilada|chilaquil|quesadilla|burrito)\b/i.test(String(prodName || ''));
-  _saDetailState = { product: prodName, isTaco: isTaco, period: pKey, targetDate: dKey };
-
-  const parentData = _saCache[getStoreAnalyticsCacheKey_(_saPeriod || 'today', getStoreAnalyticsTargetDate_())] || {};
-  const detKey = String(prodName || '').toLowerCase() + '::' + pKey + '::' + dKey;
-
-  const editorEl = document.getElementById('modal-editor-container');
-  if (!editorEl) return;
-
-  const buildModalControls = () => {
-    const pBtns = [
-      { id: 'day', lbl: 'Day' },
-      { id: 'week', lbl: 'Week' },
-      { id: '30d', lbl: '30 Days' }
-    ].map(b => `<button type="button" class="co-subtle-toggle-btn ${pKey === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;" onclick="reloadProductSalesDetailModal_('${b.id}', '${escapeCashOutHtml(dKey)}')">${b.lbl}</button>`).join('');
-
-    return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid var(--separator-color);">
-      <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
-        ${pBtns}
-        <button type="button" class="co-subtle-toggle-btn" style="padding:4px 7px; font-size:11px; margin-left:4px;" onclick="nudgeProductDetailDate_(-1)">‹</button>
-        <input type="date" value="${escapeCashOutHtml(dKey)}" max="${escapeCashOutHtml(todayKey)}" class="notes-box" style="width:auto; min-height:28px; margin-bottom:0; padding:3px 7px; font-size:11.5px; font-weight:700;" onchange="reloadProductSalesDetailModal_('${pKey}', this.value)">
-        <button type="button" class="co-subtle-toggle-btn" style="padding:4px 7px; font-size:11px;" ${dKey >= todayKey ? 'disabled' : ''} onclick="nudgeProductDetailDate_(1)">›</button>
-      </div>
-      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="document.getElementById('custom-modal').style.display='none'; openMarginIntelView('graph'); setTimeout(function(){ if(typeof selectQuickProductPresetForGraph==='function') selectQuickProductPresetForGraph('${escapeCashOutHtml(prodName).replace(/'/g, "\\'")}'); }, 120);">📈 Cost &amp; Margin ➔</button>
-    </div>`;
-  };
-
-  const renderDetailBody = (res) => {
-    if (!res || !res.ok) {
-      editorEl.innerHTML = buildModalControls() + `<div style="padding:14px; font-size:12.5px; color:var(--amber-zone);">${escapeCashOutHtml((res && res.error) || 'Could not load product sales details.')}</div>`;
-      return;
-    }
-
-    const fmt$ = (v) => '$' + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const dp = res.dayparts || {};
-    const dpCards = ['morning', 'midday', 'afternoon', 'evening'].map(k => {
-      const d = dp[k] || { label: k, qty: 0, sales: 0 };
-      const highlight = d.qty > 0 ? 'var(--brand-teal)' : 'var(--text-muted)';
-      return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:8px 10px;">
-        <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">${escapeCashOutHtml(d.label)}</div>
-        <div style="font-size:15px; font-weight:900; color:${highlight}; margin-top:2px;">${d.qty} sold</div>
-        <div style="font-size:11px; color:var(--text-secondary);">${fmt$(d.sales)}</div>
-      </div>`;
-    }).join('');
-
-    const protFillings = (Array.isArray(res.proteinFillings) && res.proteinFillings.length > 0)
-      ? res.proteinFillings
-      : (Array.isArray(parentData.tacoFillingsSummary) ? parentData.tacoFillingsSummary.filter(f => f.kind === 'protein') : []);
-    const salsaFillings = (Array.isArray(res.salsaFillings) && res.salsaFillings.length > 0)
-      ? res.salsaFillings
-      : (Array.isArray(parentData.tacoFillingsSummary) ? parentData.tacoFillingsSummary.filter(f => f.kind === 'salsa') : []);
-
-    let tacoPieSectionHtml = '';
-    if (isTaco) {
-      const totalProtQty = protFillings.reduce((s, f) => s + Number(f.qty || 0), 0);
-      if (protFillings.length > 0 && totalProtQty > 0) {
-        const pieColors = ['#FF5A5F', '#20E3B2', '#F59E0B', '#38BDF8', '#A855F7', '#10B981', '#EC4899', '#F97316'];
-        const legendRows = protFillings.map((f, idx) => {
-          const pct = Math.round((Number(f.qty || 0) / totalProtQty) * 1000) / 10;
-          const col = pieColors[idx % pieColors.length];
-          return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:var(--bg-layer-2); border-radius:7px; font-size:12px;">
-            <div style="display:flex; align-items:center; gap:7px; min-width:0;">
-              <span style="width:10px; height:10px; border-radius:3px; background:${col}; flex-shrink:0;"></span>
-              <strong style="color:var(--text-main);">${escapeCashOutHtml(f.name)}</strong>
-            </div>
-            <span style="white-space:nowrap; font-weight:800; color:var(--text-secondary);">${f.qty} <span style="color:var(--text-muted); font-weight:600;">(${pct}%)</span></span>
-          </div>`;
-        }).join('');
-
-        const salsaChips = salsaFillings.length > 0
-          ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--separator-color); font-size:11.5px; color:var(--text-muted);">
-               <strong style="color:var(--text-secondary);">Salsas / Spice Choices:</strong> ${salsaFillings.map(s => `${escapeCashOutHtml(s.name)} (${s.qty})`).join(' · ')}
-             </div>`
-          : '';
-
-        tacoPieSectionHtml = `
-          <div style="margin-top:12px; padding:12px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:4px solid var(--amber-zone); border-radius:11px;">
-            <div style="font-size:12px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; margin-bottom:8px;">🌮 Taco Fillings Breakdown (${totalProtQty} fillings across ${escapeCashOutHtml(res.startDate)}${res.endDate !== res.startDate ? (' to ' + escapeCashOutHtml(res.endDate)) : ''})</div>
-            <div style="display:grid; grid-template-columns:minmax(160px, 210px) 1fr; gap:12px; align-items:center;">
-              <div style="position:relative; height:180px; width:100%;">
-                <canvas id="sa-detail-pie-canvas"></canvas>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:5px;">${legendRows}</div>
-            </div>
-            ${salsaChips}
-          </div>`;
-      } else {
-        tacoPieSectionHtml = `<div style="margin-top:10px; padding:10px 12px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:9px; font-size:11.5px; color:var(--text-muted);">No separate taco filling modifiers were logged in this date range.</div>`;
-      }
-    }
-
-    editorEl.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:10px; overflow-y:auto; max-height:74vh; padding-right:2px;">
-        ${buildModalControls()}
-
-        <div style="font-size:11px; color:var(--text-muted);">Showing: <strong style="color:var(--text-main);">${escapeCashOutHtml(res.startDate)}${res.endDate !== res.startDate ? (' to ' + escapeCashOutHtml(res.endDate)) : ''}</strong></div>
-
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
-          <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid var(--brand-teal); border-radius:9px; padding:9px 11px;">
-            <div style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">Units Sold</div>
-            <div style="font-size:19px; font-weight:900; color:var(--text-main); margin-top:2px;">${res.totalQty}</div>
-          </div>
-          <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid var(--green-zone); border-radius:9px; padding:9px 11px;">
-            <div style="font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase;">Total Sales</div>
-            <div style="font-size:19px; font-weight:900; color:var(--green-zone); margin-top:2px;">${fmt$(res.totalSales)}</div>
-          </div>
-          <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid #38BDF8; border-radius:9px; padding:9px 11px;">
-            <div style="font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase;">Avg Price</div>
-            <div style="font-size:19px; font-weight:900; color:var(--text-main); margin-top:2px;">${fmt$(res.avgPrice)}</div>
-          </div>
-        </div>
-
-        <div style="font-size:11px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; margin-top:2px;">⏰ When It Sells (Time of Day)</div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:7px;">${dpCards}</div>
-
-        <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:11px; padding:11px;">
-          <div style="font-size:11.5px; font-weight:800; color:var(--text-main); margin-bottom:6px;">Hour-by-Hour Units Sold${res.hasHourlyBreakdown === false && res.totalQty > 0 ? ' <span style="font-size:10.5px; color:var(--text-muted); font-weight:600;">(hourly breakdown unavailable for this item; total shown above)</span>' : ''}</div>
-          <div style="position:relative; height:185px; width:100%;">
-            <canvas id="sa-detail-hourly-canvas"></canvas>
-          </div>
-        </div>
-
-        ${tacoPieSectionHtml}
-      </div>
-    `;
-
-    setTimeout(() => {
-      const hCanvas = document.getElementById('sa-detail-hourly-canvas');
-      if (hCanvas && typeof Chart !== 'undefined' && Array.isArray(res.hourly)) {
-        if (_saDetailHourlyChart) { try { _saDetailHourlyChart.destroy(); } catch (e) {} }
-        _saDetailHourlyChart = new Chart(hCanvas.getContext('2d'), {
-          type: 'bar',
-          data: {
-            labels: res.hourly.map(x => x.label),
-            datasets: [{
-              label: 'Units Sold',
-              data: res.hourly.map(x => Number(x.qty || 0)),
-              backgroundColor: 'rgba(56, 189, 248, 0.78)',
-              borderColor: '#38BDF8',
-              borderWidth: 1,
-              borderRadius: 4
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: (c) => {
-                    const hrObj = res.hourly[c.dataIndex] || {};
-                    return ` ${hrObj.qty || 0} sold ($${Number(hrObj.sales || 0).toFixed(2)})`;
-                  }
-                }
-              }
-            },
-            scales: {
-              x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { display: false } },
-              y: { beginAtZero: true, ticks: { color: '#94A3B8', stepSize: 1, precision: 0 }, grid: { color: 'rgba(148,163,184,0.12)' } }
-            }
-          }
-        });
-      }
-
-      const pCanvas = document.getElementById('sa-detail-pie-canvas');
-      if (pCanvas && typeof Chart !== 'undefined' && protFillings.length > 0) {
-        if (_saDetailPieChart) { try { _saDetailPieChart.destroy(); } catch (e) {} }
-        const pieColors = ['#FF5A5F', '#20E3B2', '#F59E0B', '#38BDF8', '#A855F7', '#10B981', '#EC4899', '#F97316'];
-        _saDetailPieChart = new Chart(pCanvas.getContext('2d'), {
-          type: 'doughnut',
-          data: {
-            labels: protFillings.map(f => f.name),
-            datasets: [{
-              data: protFillings.map(f => Number(f.qty || 0)),
-              backgroundColor: protFillings.map((_, i) => pieColors[i % pieColors.length]),
-              borderColor: '#0F172A',
-              borderWidth: 2
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '52%',
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: (c) => ` ${c.label}: ${c.parsed} sold`
-                }
-              }
-            }
-          }
-        });
-      }
-    }, 30);
-  };
-
-  editorEl.innerHTML = buildModalControls() + `<div style="padding:18px 10px; text-align:center; font-size:12.5px; color:var(--brand-teal);">⏳ Loading sales breakdown for <strong>${escapeCashOutHtml(prodName)}</strong>…</div>`;
-
-  showModal({
-    title: prodName,
-    text: '',
-    type: 'custom-editor',
-    wide: true,
-    showCancel: false,
-    confirmLabel: 'Close',
-    onConfirm: function() {
-      if (_saDetailHourlyChart) { try { _saDetailHourlyChart.destroy(); } catch (e) {} _saDetailHourlyChart = null; }
-      if (_saDetailPieChart) { try { _saDetailPieChart.destroy(); } catch (e) {} _saDetailPieChart = null; }
-    }
-  });
-
-  if (_saProdDetailCache[detKey]) {
-    renderDetailBody(_saProdDetailCache[detKey]);
-    return;
+    });
   }
 
-  callAppsScriptApi('getProductSalesDetails', {
-    product: prodName,
-    period: pKey,
-    targetDate: dKey,
-    isTacoDish: isTaco
-  }, function(res) {
-    if (res && res.ok) _saProdDetailCache[detKey] = res;
-    renderDetailBody(res);
-  });
+  const dCanvas = document.getElementById('sa-prod-daily-canvas');
+  if (dCanvas && typeof Chart !== 'undefined' && Array.isArray(res.dailyTrend) && res.dailyTrend.length > 0) {
+    if (_saDetailDailyChart) { try { _saDetailDailyChart.destroy(); } catch (e) {} }
+    _saDetailDailyChart = new Chart(dCanvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: res.dailyTrend.map(x => String(x.dateKey || '').slice(5)),
+        datasets: [{
+          label: 'Units Sold',
+          data: res.dailyTrend.map(x => Number(x.qty || 0)),
+          backgroundColor: 'rgba(32, 227, 178, 0.75)',
+          borderColor: '#20E3B2',
+          borderWidth: 1,
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const dObj = res.dailyTrend[c.dataIndex] || {};
+                return ` ${dObj.qty || 0} sold ($${Number(dObj.sales || 0).toFixed(2)})`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: '#94A3B8', stepSize: 1, precision: 0 }, grid: { color: 'rgba(148,163,184,0.12)' } }
+        }
+      }
+    });
+  }
+
+  const pCanvas = document.getElementById('sa-prod-pie-canvas');
+  if (pCanvas && typeof Chart !== 'undefined' && Array.isArray(protFillings) && protFillings.length > 0) {
+    if (_saDetailPieChart) { try { _saDetailPieChart.destroy(); } catch (e) {} }
+    const pieColors = ['#FF5A5F', '#20E3B2', '#F59E0B', '#38BDF8', '#A855F7', '#10B981', '#EC4899', '#F97316'];
+    _saDetailPieChart = new Chart(pCanvas.getContext('2d'), {
+      type: 'doughnut',
+      data: {
+        labels: protFillings.map(f => f.name),
+        datasets: [{
+          data: protFillings.map(f => Number(f.qty || 0)),
+          backgroundColor: protFillings.map((_, i) => pieColors[i % pieColors.length]),
+          borderColor: '#0F172A',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '52%',
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: (c) => ` ${c.label}: ${c.parsed} sold` } }
+        }
+      }
+    });
+  }
 }
 
 function renderStoreAnalyticsView() {
@@ -23573,23 +23556,31 @@ function renderStoreAnalyticsView() {
   const isTodaySel = (dKey === todayKey);
   const cKey = getStoreAnalyticsCacheKey_(pKey, dKey);
   const data = _saCache[cKey];
-  if (!data && !_saLoading) {
+
+  if (_saMainTab === 'store' && !data && !_saLoading) {
     loadStoreAnalyticsDataNow(false);
     return;
   }
 
+  const mainTabsHtml = `
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+      <button type="button" class="co-subtle-toggle-btn ${_saMainTab === 'store' ? 'active-chip' : ''}" style="padding:8px 14px; font-size:12.5px; font-weight:900;" onclick="setStoreAnalyticsMainTab('store')">🏪 Whole Store Overview</button>
+      <button type="button" class="co-subtle-toggle-btn ${_saMainTab === 'product' ? 'active-chip' : ''}" style="padding:8px 14px; font-size:12.5px; font-weight:900;" onclick="setStoreAnalyticsMainTab('product')">🔎 Product Analytics${_saProdSelectedName ? (' · ' + escapeCashOutHtml(_saProdSelectedName.slice(0, 18))) : ''}</button>
+    </div>
+  `;
+
   const periodBtns = [
-    { id: 'today', lbl: isTodaySel ? 'Today vs. Last Week' : 'Day vs. Last Week' },
-    { id: 'week', lbl: 'Week vs. Prior Week' },
+    { id: 'today', lbl: isTodaySel ? 'Today' : 'Day' },
+    { id: 'week', lbl: 'Week' },
     { id: '30d', lbl: '30 Days' }
-  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${pKey === b.id ? 'active-chip' : ''}" style="padding:7px 11px; font-size:12px; font-weight:800;" onclick="setStoreAnalyticsPeriod('${b.id}')">${b.lbl}</button>`).join('');
+  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${pKey === b.id ? 'active-chip' : ''}" style="padding:6px 11px; font-size:11.5px; font-weight:800;" onclick="setStoreAnalyticsPeriod('${b.id}')">${b.lbl}</button>`).join('');
 
   const dateControlsHtml = `
     <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-      <button type="button" class="co-subtle-toggle-btn" style="padding:6px 8px; font-size:11.5px;" onclick="nudgeStoreAnalyticsDate(-1)" title="Previous day">‹</button>
-      <input type="date" id="sa-date-input" value="${escapeCashOutHtml(dKey)}" max="${escapeCashOutHtml(todayKey)}" class="notes-box" style="width:auto; min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12px; font-weight:700;" onchange="setStoreAnalyticsDate(this.value)">
-      <button type="button" class="co-subtle-toggle-btn" style="padding:6px 8px; font-size:11.5px;" ${isTodaySel ? 'disabled style="padding:6px 8px; font-size:11.5px; opacity:0.4;"' : ''} onclick="nudgeStoreAnalyticsDate(1)" title="Next day">›</button>
-      ${!isTodaySel ? `<button type="button" class="co-subtle-toggle-btn active-chip" style="padding:6px 9px; font-size:11px;" onclick="setStoreAnalyticsDate('${escapeCashOutHtml(todayKey)}')">Today</button>` : ''}
+      <button type="button" class="co-subtle-toggle-btn" style="padding:5px 8px; font-size:11.5px;" onclick="nudgeStoreAnalyticsDate(-1)" title="Previous day">‹</button>
+      <input type="date" id="sa-date-input" value="${escapeCashOutHtml(dKey)}" max="${escapeCashOutHtml(todayKey)}" class="notes-box" style="width:auto; min-height:30px; margin-bottom:0; padding:3px 8px; font-size:12px; font-weight:700;" onchange="setStoreAnalyticsDate(this.value)">
+      <button type="button" class="co-subtle-toggle-btn" style="padding:5px 8px; font-size:11.5px;${isTodaySel ? ' opacity:0.4;' : ''}" ${isTodaySel ? 'disabled' : ''} onclick="nudgeStoreAnalyticsDate(1)" title="Next day">›</button>
+      ${!isTodaySel ? `<button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 9px; font-size:11px;" onclick="setStoreAnalyticsDate('${escapeCashOutHtml(todayKey)}')">Today</button>` : ''}
     </div>
   `;
 
@@ -23597,19 +23588,189 @@ function renderStoreAnalyticsView() {
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
       <div>
         <div class="section-title" style="margin:0;">Store Sales &amp; Analytics</div>
-        <div style="font-size:11.5px; color:var(--text-muted);">Live snapshot of Sombreros sales — pick any date, compare vs. last week, and tap any top product for hourly &amp; taco filling details.</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Track whole-store sales vs. last week, or switch to Product Analytics to inspect any item by hour &amp; filling.</div>
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
         <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;" onclick="openMarginIntelView('all_products')">📈 Pricing &amp; Margins</button>
-        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${_saLoading ? 'disabled' : ''} onclick="loadStoreAnalyticsDataNow(true)">${_saLoading ? '⏳ Loading…' : '↻ Refresh'}</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${(_saLoading || _saProdDetailLoading) ? 'disabled' : ''} onclick="${_saMainTab === 'product' ? 'loadSelectedProductAnalyticsNow(true)' : 'loadStoreAnalyticsDataNow(true)'}">${(_saLoading || _saProdDetailLoading) ? '⏳ Loading…' : '↻ Refresh'}</button>
       </div>
     </div>
+    ${mainTabsHtml}
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
       <div style="display:flex; gap:5px; flex-wrap:wrap;">${periodBtns}</div>
       ${dateControlsHtml}
     </div>
   `;
 
+  const fmt$ = (v) => '$' + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // =========================================================================
+  // TAB 2: DEDICATED PRODUCT ANALYTICS PAGE
+  // =========================================================================
+  if (_saMainTab === 'product') {
+    const detPKey = pKey === 'today' ? 'day' : pKey;
+    const detKey = _saProdSelectedName ? (_saProdSelectedName.toLowerCase() + '::' + detPKey + '::' + dKey) : '';
+    const detRes = detKey ? _saProdDetailCache[detKey] : null;
+    const storeTop = (data && data.ok && Array.isArray(data.topProductsByRevenue)) ? data.topProductsByRevenue.slice(0, 6) : [];
+    const quickPickList = storeTop.length > 0
+      ? storeTop.map(x => ({ name: x.product, isTaco: x.isTacoDish }))
+      : [
+          { name: 'Tacos x4 (Tuesday Deal)', isTaco: true },
+          { name: 'Tacos x3', isTaco: true },
+          { name: 'Large Bag Handle', isTaco: false },
+          { name: 'Horchata', isTaco: false }
+        ];
+
+    const quickChipsHtml = quickPickList.map(qp => {
+      const escN = escapeCashOutHtml(qp.name).replace(/'/g, "\\'");
+      return `<button type="button" class="co-subtle-toggle-btn ${_saProdSelectedName.toLowerCase() === qp.name.toLowerCase() ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;" onclick="openProductAnalyticsFor('${escN}', ${qp.isTaco ? 'true' : 'false'})">${escapeCashOutHtml(qp.name)}</button>`;
+    }).join('');
+
+    const searchCardHtml = `
+      <div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid #38BDF8;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <div style="font-size:12.5px; font-weight:900; color:#38BDF8; text-transform:uppercase;">🔎 Select Any Product to Analyze</div>
+          ${_saProdSelectedName ? `<button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="setStoreAnalyticsMainTab('store')">← Whole Store</button>` : ''}
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+          <input type="text" id="sa-prod-search-input" class="notes-box" style="flex:1; min-height:38px; margin-bottom:0; padding:7px 11px; font-size:13px;" value="${escapeCashOutHtml(_saProdSearchQuery)}" placeholder="Type a product name (e.g. Tacos x4, Large Bag Handle, Jarritos)..." oninput="onStoreAnalyticsProdSearchInput(this.value)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); handleStoreAnalyticsProdSearchEnter(); }">
+          <button type="button" class="btn btn-primary" style="flex:none; padding:9px 14px; font-size:12px; border-radius:9px;" onclick="handleStoreAnalyticsProdSearchEnter()">Analyze ➔</button>
+        </div>
+        <div id="sa-prod-search-dropdown" style="display:none; flex-direction:column; gap:5px; max-height:220px; overflow-y:auto; margin-bottom:8px;"></div>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">Quick picks:</span>
+          ${quickChipsHtml}
+        </div>
+      </div>
+    `;
+
+    let prodBodyHtml = '';
+    let protFillingsForChart = [];
+
+    if (!_saProdSelectedName) {
+      prodBodyHtml = `<div class="history-card" style="padding:20px; text-align:center; font-size:12.5px; color:var(--text-muted);">Start typing any product above (like <strong>Tacos</strong> or <strong>Large Bag Handle</strong>) or tap a quick pick to see when it sells, how many units moved, estimated profit kept, and taco fillings breakdown.</div>`;
+    } else if (_saProdDetailLoading || !detRes) {
+      prodBodyHtml = `
+        <div class="history-card" style="padding:14px;">
+          <div id="sa-prod-bar-text" style="font-size:12px; font-weight:800; color:var(--brand-teal); margin-bottom:7px;">Step 1/2: Pulling Auphan sales for ${escapeCashOutHtml(_saProdSelectedName)} · 10%</div>
+          <div style="width:100%; height:7px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
+            <div id="sa-prod-bar-fill" style="width:10%; height:100%; background:linear-gradient(90deg, var(--brand-teal), #38BDF8); border-radius:999px; transition:width 0.25s ease;"></div>
+          </div>
+        </div>`;
+    } else if (!detRes.ok) {
+      prodBodyHtml = `<div class="history-card" style="padding:14px; color:var(--amber-zone); font-size:12.5px;">${escapeCashOutHtml(detRes.error || 'Could not load product analytics.')}</div>`;
+    } else {
+      const dp = detRes.dayparts || {};
+      const dpCards = ['morning', 'midday', 'afternoon', 'evening'].map(k => {
+        const d = dp[k] || { label: k, qty: 0, sales: 0 };
+        const hi = d.qty > 0 ? 'var(--brand-teal)' : 'var(--text-muted)';
+        return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:9px 11px;">
+          <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">${escapeCashOutHtml(d.label)}</div>
+          <div style="font-size:16px; font-weight:900; color:${hi}; margin-top:2px;">${d.qty} sold</div>
+          <div style="font-size:11px; color:var(--text-secondary);">${fmt$(d.sales)}</div>
+        </div>`;
+      }).join('');
+
+      protFillingsForChart = (Array.isArray(detRes.proteinFillings) && detRes.proteinFillings.length > 0)
+        ? detRes.proteinFillings
+        : ((data && data.ok && Array.isArray(data.tacoFillingsSummary)) ? data.tacoFillingsSummary.filter(f => f.kind === 'protein') : []);
+      const salsaFillings = (Array.isArray(detRes.salsaFillings) && detRes.salsaFillings.length > 0)
+        ? detRes.salsaFillings
+        : ((data && data.ok && Array.isArray(data.tacoFillingsSummary)) ? data.tacoFillingsSummary.filter(f => f.kind === 'salsa') : []);
+
+      let tacoPieHtml = '';
+      if (detRes.isTacoDish) {
+        const totalProtQty = protFillingsForChart.reduce((s, f) => s + Number(f.qty || 0), 0);
+        if (protFillingsForChart.length > 0 && totalProtQty > 0) {
+          const pieColors = ['#FF5A5F', '#20E3B2', '#F59E0B', '#38BDF8', '#A855F7', '#10B981', '#EC4899', '#F97316'];
+          const legendRows = protFillingsForChart.map((f, idx) => {
+            const pct = Math.round((Number(f.qty || 0) / totalProtQty) * 1000) / 10;
+            const col = pieColors[idx % pieColors.length];
+            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:var(--bg-layer-2); border-radius:7px; font-size:12px;">
+              <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+                <span style="width:10px; height:10px; border-radius:3px; background:${col}; flex-shrink:0;"></span>
+                <strong style="color:var(--text-main);">${escapeCashOutHtml(f.name)}</strong>
+              </div>
+              <span style="white-space:nowrap; font-weight:800; color:var(--text-secondary);">${f.qty} <span style="color:var(--text-muted); font-weight:600;">(${pct}%)</span></span>
+            </div>`;
+          }).join('');
+          const salsaLine = salsaFillings.length > 0
+            ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--separator-color); font-size:11.5px; color:var(--text-muted);"><strong style="color:var(--text-secondary);">Salsas / Spice Choices:</strong> ${salsaFillings.map(s => `${escapeCashOutHtml(s.name)} (${s.qty})`).join(' · ')}</div>`
+            : '';
+          tacoPieHtml = `
+            <div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid var(--amber-zone);">
+              <div style="font-size:12.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; margin-bottom:9px;">🌮 Taco Fillings Breakdown (${totalProtQty} fillings selected)</div>
+              <div style="display:grid; grid-template-columns:minmax(160px, 210px) 1fr; gap:14px; align-items:center;">
+                <div style="position:relative; height:190px; width:100%;"><canvas id="sa-prod-pie-canvas"></canvas></div>
+                <div style="display:flex; flex-direction:column; gap:5px;">${legendRows}</div>
+              </div>
+              ${salsaLine}
+            </div>`;
+        }
+      }
+
+      const dailyTrendHtml = (Array.isArray(detRes.dailyTrend) && detRes.dailyTrend.length > 0)
+        ? `<div class="history-card" style="padding:13px; margin-bottom:12px;">
+             <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:8px;">📅 Day-by-Day Units Sold (${escapeCashOutHtml(detRes.startDate)} to ${escapeCashOutHtml(detRes.endDate)})</div>
+             <div style="position:relative; height:195px; width:100%;"><canvas id="sa-prod-daily-canvas"></canvas></div>
+           </div>`
+        : '';
+
+      const escProd = escapeCashOutHtml(detRes.product).replace(/'/g, "\\'");
+
+      prodBodyHtml = `
+        <div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid var(--brand-teal);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <div style="font-size:16px; font-weight:900; color:var(--text-main);">${escapeCashOutHtml(detRes.product)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(detRes.startDate)}${detRes.endDate !== detRes.startDate ? (' to ' + escapeCashOutHtml(detRes.endDate)) : ''}${detRes.category ? (' · ' + escapeCashOutHtml(detRes.category)) : ''}${detRes.supplier ? (' · ' + escapeCashOutHtml(detRes.supplier)) : ''}${detRes.currentStock !== null && detRes.currentStock !== undefined ? (' · Stock: ' + detRes.currentStock) : ''}</div>
+            </div>
+            <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px; border-color:var(--amber-zone); color:var(--amber-zone);" onclick="openMarginIntelView('graph'); setTimeout(function(){ if(typeof selectQuickProductPresetForGraph==='function') selectQuickProductPresetForGraph('${escProd}'); }, 120);">📈 Supplier Cost History ➔</button>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
+            <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--brand-teal); border-radius:9px; padding:9px 11px;">
+              <div style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">Units Sold</div>
+              <div style="font-size:20px; font-weight:900; color:var(--text-main); margin-top:2px;">${detRes.totalQty}</div>
+            </div>
+            <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--green-zone); border-radius:9px; padding:9px 11px;">
+              <div style="font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase;">Total Sales</div>
+              <div style="font-size:20px; font-weight:900; color:var(--green-zone); margin-top:2px;">${fmt$(detRes.totalSales)}</div>
+            </div>
+            <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid #38BDF8; border-radius:9px; padding:9px 11px;">
+              <div style="font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase;">Avg Selling Price</div>
+              <div style="font-size:20px; font-weight:900; color:var(--text-main); margin-top:2px;">${fmt$(detRes.avgPrice)}</div>
+            </div>
+            <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--amber-zone); border-radius:9px; padding:9px 11px;">
+              <div style="font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase;">Unit Cost &amp; Margin</div>
+              <div style="font-size:16px; font-weight:900; color:var(--text-main); margin-top:2px;">${detRes.unitCost > 0 ? (fmt$(detRes.unitCost) + (detRes.estMarginPct !== null ? (' · ' + detRes.estMarginPct + '%') : '')) : '—'}</div>
+              ${detRes.estProfitTotal !== null ? `<div style="font-size:10.5px; color:var(--green-zone); font-weight:700;">Est. profit: ${fmt$(detRes.estProfitTotal)}</div>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="history-card" style="padding:13px; margin-bottom:12px;">
+          <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:8px;">⏰ When It Sells (Time of Day)</div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:7px; margin-bottom:10px;">${dpCards}</div>
+          <div style="font-size:11.5px; font-weight:800; color:var(--text-secondary); margin-bottom:6px;">Hour-by-Hour Units Sold${detRes.hasHourlyBreakdown === false && detRes.totalQty > 0 ? ' <span style="font-size:10.5px; color:var(--text-muted); font-weight:600;">(Auphan did not return hour buckets for this item; total shown above)</span>' : ''}</div>
+          <div style="position:relative; height:200px; width:100%;"><canvas id="sa-prod-hourly-canvas"></canvas></div>
+        </div>
+
+        ${dailyTrendHtml}
+        ${tacoPieHtml}
+      `;
+    }
+
+    ws.innerHTML = headerHtml + searchCardHtml + prodBodyHtml;
+    if (detRes && detRes.ok && !_saProdDetailLoading) {
+      setTimeout(() => renderProductAnalyticsCharts_(detRes, protFillingsForChart), 30);
+    }
+    return;
+  }
+
+  // =========================================================================
+  // TAB 1: WHOLE STORE OVERVIEW
+  // =========================================================================
   if (_saLoading || !data) {
     ws.innerHTML = headerHtml + `
       <div class="history-card" style="padding:14px;">
@@ -23626,7 +23787,6 @@ function renderStoreAnalyticsView() {
     return;
   }
 
-  const fmt$ = (v) => '$' + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const totalRev = Number(data.revenue || 0);
   const compRev = Number(data.compareRevenue || 0);
   const diffD = Number(data.diffDollars || 0);
@@ -23649,7 +23809,6 @@ function renderStoreAnalyticsView() {
   const cashShare = Math.round((cashAmt / payDenom) * 100);
   const cardShare = 100 - cashShare;
 
-  // Break-even / Overhead coverage from Business Baseline
   let overheadCardHtml = '';
   if (typeof computeBusinessBaselineTotals === 'function') {
     const bb = computeBusinessBaselineTotals();
@@ -23695,24 +23854,15 @@ function renderStoreAnalyticsView() {
       }).join('')
     : '<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">No category sales logged in this window yet.</div>';
 
-  const sqTop = String(_saTopProdSearch || '').trim().toLowerCase();
-  const baseTopPool = sqTop
-    ? (Array.isArray(data.allSoldProducts) && data.allSoldProducts.length > 0 ? data.allSoldProducts : (data.topProductsByRevenue || data.topProducts || []))
-    : (_saTopSortMode === 'qty'
-        ? (Array.isArray(data.topProductsByQty) ? data.topProductsByQty : (data.topProducts || []))
-        : (Array.isArray(data.topProductsByRevenue) ? data.topProductsByRevenue : (data.topProducts || [])));
-  let topList = sqTop
-    ? baseTopPool.filter(tp => String(tp.product || '').toLowerCase().indexOf(sqTop) !== -1)
-    : baseTopPool.slice();
-  if (sqTop) {
-    topList.sort((a, b) => _saTopSortMode === 'qty' ? (b.qty - a.qty) : (b.sales - a.sales));
-  }
+  const topList = _saTopSortMode === 'qty'
+    ? (Array.isArray(data.topProductsByQty) ? data.topProductsByQty : (data.topProducts || []))
+    : (Array.isArray(data.topProductsByRevenue) ? data.topProductsByRevenue : (data.topProducts || []));
 
   const topProdHtml = topList.length > 0
     ? topList.slice(0, 15).map((tp, idx) => {
         const escP = escapeCashOutHtml(tp.product).replace(/'/g, "\\'");
         const tacoTag = tp.isTacoDish ? `<span style="font-size:9.5px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); padding:1px 6px; border-radius:999px; margin-left:5px;">🌮 Fillings</span>` : '';
-        return `<button type="button" onclick="openProductSalesDetailsModal('${escP}', ${tp.isTacoDish ? 'true' : 'false'})" style="width:100%; text-align:left; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; font-size:12px; transition:border-color 0.15s ease;">
+        return `<button type="button" onclick="openProductAnalyticsFor('${escP}', ${tp.isTacoDish ? 'true' : 'false'})" style="width:100%; text-align:left; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; font-size:12px; transition:border-color 0.15s ease;">
           <div style="min-width:0; flex:1; display:flex; align-items:center; flex-wrap:wrap;">
             <span style="color:var(--text-muted); font-weight:800; margin-right:6px;">#${idx + 1}</span>
             <strong style="color:var(--text-main);">${escapeCashOutHtml(tp.product)}</strong>
@@ -23734,7 +23884,6 @@ function renderStoreAnalyticsView() {
   const dayCardTitle = pKey === 'today' ? (data.isTodaySelected ? 'Today' : data.targetDate) : (pKey === 'week' ? 'Week' : '30 Days');
 
   ws.innerHTML = headerHtml + `
-    <!-- Plain-English Hero KPI Cards -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:9px; margin-bottom:12px;">
       <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--brand-teal); border-radius:11px; padding:11px 13px;">
         <div style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">💵 Total Sales (${escapeCashOutHtml(dayCardTitle)})</div>
@@ -23765,7 +23914,6 @@ function renderStoreAnalyticsView() {
       </div>
     </div>
 
-    <!-- Kitchen vs Store Split Bar + Cash vs Card Split -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; margin-bottom:12px;">
       <div class="history-card" style="padding:12px; margin-bottom:0;">
         <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; margin-bottom:6px;">
@@ -23791,7 +23939,6 @@ function renderStoreAnalyticsView() {
 
     ${overheadCardHtml}
 
-    <!-- Hourly / Daily Comparison Chart -->
     <div class="history-card" style="padding:13px; margin-bottom:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:9px;">
         <div style="font-size:13px; font-weight:800; color:var(--text-main);">${chartTitle}</div>
@@ -23802,7 +23949,6 @@ function renderStoreAnalyticsView() {
       </div>
     </div>
 
-    <!-- Category Breakdown + Top Selling Items -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px;">
       <div class="history-card" style="padding:13px; margin-bottom:0;">
         <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:8px;">📂 Sales &amp; Margin by Category</div>
@@ -23811,15 +23957,14 @@ function renderStoreAnalyticsView() {
       <div class="history-card" style="padding:13px; margin-bottom:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
           <div style="font-size:13px; font-weight:800; color:var(--text-main);">🏆 Top Selling Products</div>
-          <div style="display:flex; gap:4px;">
+          <div style="display:flex; gap:4px; align-items:center;">
             <button type="button" class="co-subtle-toggle-btn ${_saTopSortMode === 'revenue' ? 'active-chip' : ''}" style="padding:3px 8px; font-size:10.5px;" onclick="_saTopSortMode='revenue'; renderStoreAnalyticsView();">By Money ($)</button>
             <button type="button" class="co-subtle-toggle-btn ${_saTopSortMode === 'qty' ? 'active-chip' : ''}" style="padding:3px 8px; font-size:10.5px;" onclick="_saTopSortMode='qty'; renderStoreAnalyticsView();">By Units (Qty)</button>
           </div>
         </div>
-        <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:7px;">Tap any product for hour-by-hour sales · Taco fillings &amp; salsas are grouped inside Taco items.</div>
-        <div style="display:flex; gap:5px; margin-bottom:8px;">
-          <input type="text" class="notes-box" style="flex:1; min-height:32px; margin-bottom:0; padding:4px 9px; font-size:12px;" value="${escapeCashOutHtml(_saTopProdSearch)}" placeholder="🔍 Search any product sold (e.g. Large Bag, Tacos, Jarritos)..." oninput="_saTopProdSearch=this.value; renderStoreAnalyticsView();" onkeydown="if(event.key==='Enter' && this.value.trim()){ event.preventDefault(); openProductSalesDetailsModal(this.value.trim(), false); }">
-          ${_saTopProdSearch.trim() ? `<button type="button" class="co-subtle-toggle-btn active-chip" style="padding:4px 9px; font-size:11px; white-space:nowrap;" onclick="openProductSalesDetailsModal('${escapeCashOutHtml(_saTopProdSearch.trim()).replace(/'/g, "\'")}', false)">Check Sales ➔</button>` : ''}
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
+          <span style="font-size:10.5px; color:var(--text-muted);">Tap any product to open full Product Analytics · Taco fillings are inside Taco items.</span>
+          <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px; border-color:#38BDF8; color:#38BDF8;" onclick="setStoreAnalyticsMainTab('product')">🔎 Search Any Product ➔</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:6px;">${topProdHtml}</div>
       </div>
@@ -23861,8 +24006,8 @@ function renderAdminSalesPulseMiniCard() {
           <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">See today's live sales pace, Kitchen vs. Store split, and profit kept.</div>
         </div>
         <div style="display:flex; gap:6px;">
-          <button type="button" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="_saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(false);">↻ Load Today</button>
-          <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today')">Open Analytics ➔</button>
+          <button type="button" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="_saMainTab='store'; _saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(false);">↻ Load Today</button>
+          <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Open Analytics ➔</button>
         </div>
       </div>`;
     return;
@@ -23872,7 +24017,7 @@ function renderAdminSalesPulseMiniCard() {
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <div style="font-size:12px; color:var(--text-muted);">📊 Store Sales Pulse — tap to open live Auphan analytics.</div>
-        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today')">Open Analytics ➔</button>
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Open Analytics ➔</button>
       </div>`;
     return;
   }
@@ -23899,8 +24044,8 @@ function renderAdminSalesPulseMiniCard() {
         </div>
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="_saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(true)">↻</button>
-        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 11px; font-size:11px;" onclick="openStoreAnalyticsView('today')">Full Analytics ➔</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="_saMainTab='store'; _saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(true)">↻</button>
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 11px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Full Analytics ➔</button>
       </div>
     </div>`;
 }
