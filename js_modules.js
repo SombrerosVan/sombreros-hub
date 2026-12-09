@@ -7331,32 +7331,41 @@ const shiftKey = getActiveCashierShiftKeyByClock();
 const shiftChanged = (_lastAutoShiftKey !== '' && _lastAutoShiftKey !== shiftKey);
 _lastAutoShiftKey = shiftKey;
 
-if (typeof window !== 'undefined') {
-window.activeCashierHomeChecklistCat = shiftKey;
-window.selectedCashierShiftChecklist = shiftKey;
+// If the clock just crossed into a new shift (e.g. Opening -> Midday -> Evening), reset manual override
+if (shiftChanged) {
+  _userManuallyPickedChecklistTab = false;
 }
 
 const role = (typeof getUserRoleType === 'function' && currentLoggedInUser)
 ? getUserRoleType(currentLoggedInUser)
 : '';
 
-if (role === 'cashier' && !_userManuallyPickedChecklistTab) {
-if (typeof currentTrainingCategory !== 'undefined') {
-currentTrainingCategory = shiftKey;
-}
-document.querySelectorAll('#view-training .training-filter-btn').forEach(btn => {
-const oc = btn.getAttribute('onclick') || '';
-btn.classList.toggle('active', oc.includes("'" + shiftKey + "'"));
-});
+if (!_userManuallyPickedChecklistTab) {
+  if (typeof selectedCashierHomeChecklistCat !== 'undefined') {
+    selectedCashierHomeChecklistCat = shiftKey;
+  }
+  if (typeof window !== 'undefined') {
+    window.activeCashierHomeChecklistCat = shiftKey;
+    window.selectedCashierShiftChecklist = shiftKey;
+  }
+  if (role === 'cashier') {
+    if (typeof currentTrainingCategory !== 'undefined') {
+      currentTrainingCategory = shiftKey;
+    }
+    document.querySelectorAll('#view-training .training-filter-btn').forEach(btn => {
+      const oc = btn.getAttribute('onclick') || '';
+      btn.classList.toggle('active', oc.includes("'" + shiftKey + "'"));
+    });
+  }
 }
 
 if (shiftChanged || forceRender) {
-if (typeof renderHomeDashboard === 'function' && currentLoggedInUser) {
-renderHomeDashboard();
-}
-if (document.getElementById('view-training')?.classList.contains('active') && typeof renderTrainingGuides === 'function') {
-renderTrainingGuides();
-}
+  if (typeof renderHomeDashboard === 'function' && currentLoggedInUser) {
+    renderHomeDashboard();
+  }
+  if (document.getElementById('view-training')?.classList.contains('active') && typeof renderTrainingGuides === 'function') {
+    renderTrainingGuides();
+  }
 }
 } catch (e) {
 console.warn('Shift checklist clock sync:', e);
@@ -7384,52 +7393,10 @@ return res;
 setLoggedInUser._shiftWrapped = true;
 }
 
-function activateClockShiftInChecklistDom() {
-const shiftKey = getActiveCashierShiftKeyByClock();
-if (typeof window !== 'undefined') {
-window.activeCashierHomeChecklistCat = shiftKey;
-window.selectedCashierShiftChecklist = shiftKey;
-}
-const card = document.getElementById('cashier-home-checklist-card');
-if (card) {
-card.querySelectorAll('[data-shift-cat], [data-chk-cat], .shift-chk-panel, .cashier-shift-tab-panel').forEach(el => {
-const catAttr = el.getAttribute('data-shift-cat') || el.getAttribute('data-chk-cat') || '';
-if (catAttr) {
-const match = catAttr === shiftKey;
-el.style.display = match ? 'block' : 'none';
-el.classList.toggle('active', match);
-el.classList.toggle('is-open', match);
-}
-});
-card.querySelectorAll('button[onclick*="caja_"]').forEach(btn => {
-const oc = btn.getAttribute('onclick') || '';
-const match = oc.includes("'" + shiftKey + "'");
-btn.classList.toggle('active', match);
-btn.classList.toggle('active-chip', match);
-});
-}
-}
-
-if (typeof renderCashierPersonalDashboard === 'function' && !renderCashierPersonalDashboard._shiftWrapped) {
-const _origRenderCashierDash = renderCashierPersonalDashboard;
-renderCashierPersonalDashboard = function() {
-const shiftKey = getActiveCashierShiftKeyByClock();
-if (typeof window !== 'undefined') {
-window.activeCashierHomeChecklistCat = shiftKey;
-window.selectedCashierShiftChecklist = shiftKey;
-}
-const out = _origRenderCashierDash.apply(this, arguments);
-activateClockShiftInChecklistDom();
-return out;
-};
-renderCashierPersonalDashboard._shiftWrapped = true;
-}
-
 if (typeof renderHomeDashboard === 'function' && !renderHomeDashboard._shiftClockHooked) {
 const _origHomeAfterShift = renderHomeDashboard;
 renderHomeDashboard = function() {
 const res = _origHomeAfterShift.apply(this, arguments);
-activateClockShiftInChecklistDom();
 if (typeof renderChefHomeTimesheetCard === 'function') renderChefHomeTimesheetCard();
 return res;
 };

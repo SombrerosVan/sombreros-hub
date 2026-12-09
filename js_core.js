@@ -3243,7 +3243,11 @@ ${modHtml}
 `;
 }
 function selectCashierHomeChecklistTab(catKey) {
+if (typeof _userManuallyPickedChecklistTab !== 'undefined') {
+  _userManuallyPickedChecklistTab = true;
+}
 selectedCashierHomeChecklistCat = catKey;
+cashierHomeChecklistCollapsed = false;
 renderCashierPersonalDashboard();
 }
 function addCashierHomeVeggieItem(itemId, itemName, unit, btnEl, forceSeparate = false) {
@@ -3380,16 +3384,28 @@ selectedCashierHomeChecklistCat = 'caja_morning';
 }
 }
 const cajaTabs = [
-{ key: 'caja_morning', labelEn: 'Opening', labelEs: 'Apertura' },
-{ key: 'caja_midday', labelEn: 'Midday', labelEs: 'Turno' },
-{ key: 'caja_evening', labelEn: 'Evening', labelEs: 'Cierre' },
-{ key: 'caja_weekly', labelEn: 'Weekly', labelEs: 'Semanal' }
+{ key: 'caja_morning', labelEn: 'Opening', labelEs: 'Apertura', isWeekly: false },
+{ key: 'caja_midday', labelEn: 'Midday', labelEs: 'Turno', isWeekly: false },
+{ key: 'caja_evening', labelEn: 'Evening', labelEs: 'Cierre', isWeekly: false },
+{ key: 'caja_weekly', labelEn: 'Weekly', labelEs: 'Semanal', isWeekly: true }
 ];
+const isViewingWeekly = (selectedCashierHomeChecklistCat === 'caja_weekly');
+const currentClockShiftKey = (typeof getActiveCashierShiftKeyByClock === 'function')
+  ? getActiveCashierShiftKeyByClock()
+  : getSmartDefaultChecklistCategory(userName);
+const currentClockShiftLabel = (cajaTabs.find(x => x.key === currentClockShiftKey) || cajaTabs[0])[currentLang === 'es' ? 'labelEs' : 'labelEn'];
 const tabsHtml = cajaTabs.map(t => {
 const isActive = selectedCashierHomeChecklistCat === t.key;
 const modForTab = trainingModules.find(m => m.category === t.key);
 const isTabSubmitted = modForTab && completedChecklistsToday[modForTab.id];
-return `<button type="button" class="co-subtle-toggle-btn ${isActive ? 'active-chip' : ''}" style="${isTabSubmitted && !isActive ? 'border-color: var(--green-zone); color: var(--green-zone);' : ''}" onclick="event.stopPropagation(); selectCashierHomeChecklistTab('${t.key}')">${isTabSubmitted ? '✓ ' : ''}${currentLang === 'es' ? t.labelEs : t.labelEn}</button>`;
+const extraClass = t.isWeekly
+  ? ('weekly-tab-btn' + (isActive ? ' active-weekly-chip' : ''))
+  : (isActive ? 'active-chip' : '');
+const dividerPrefix = t.isWeekly
+  ? `<span style="width:1px; height:18px; background:var(--card-border); margin:0 2px; align-self:center;"></span>`
+  : '';
+const doneStyle = (isTabSubmitted && !isActive && !t.isWeekly) ? 'border-color: var(--green-zone); color: var(--green-zone);' : '';
+return `${dividerPrefix}<button type="button" class="co-subtle-toggle-btn ${extraClass}" style="${doneStyle}" onclick="event.stopPropagation(); selectCashierHomeChecklistTab('${t.key}')">${isTabSubmitted ? '✓ ' : (t.isWeekly ? '📅 ' : '')}${currentLang === 'es' ? t.labelEs : t.labelEn}</button>`;
 }).join('');
 const activeMod = trainingModules.find(m => m.category === selectedCashierHomeChecklistCat) || trainingModules.find(m => m.category === 'caja_morning');
 const displayTitle = activeMod ? ((currentLang === 'es' && activeMod.titleEs) ? activeMod.titleEs : activeMod.title) : 'Shift Checklist';
@@ -3432,7 +3448,11 @@ modBodyHtml = `
 </button>
 </div>
 ${buildAdminRequestsBannerHTML()}
-<div style="background: var(--bg-dark); padding: 12px 13px; border-radius: 10px; border: 1px solid var(--card-border);">
+<div class="${isViewingWeekly ? 'chk-weekly-surface' : ''}" style="background: var(--bg-dark); padding: 12px 13px; border-radius: 10px; border: 1px solid var(--card-border);">
+${isViewingWeekly ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-bottom:8px; margin-bottom:8px; border-bottom:1px solid rgba(168,85,247,0.32);">
+<span style="font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; color:#C084FC;">📅 ${currentLang === 'es' ? 'Limpieza Semanal (Lun–Dom)' : 'Weekly Cleaning & Audit (Mon–Sun)'}</span>
+<button type="button" onclick="event.stopPropagation(); selectCashierHomeChecklistTab('${currentClockShiftKey}')" style="background:none; border:none; color:var(--brand-teal); font-size:11px; font-weight:800; cursor:pointer; text-decoration:underline;">← ${currentLang === 'es' ? 'Volver a ' + currentClockShiftLabel : 'Back to ' + currentClockShiftLabel + ' Shift'}</button>
+</div>` : ''}
 ${stepsRowsHtml}
 <div style="margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--card-border);">
 <textarea class="notes-box" style="min-height: 50px; margin-bottom: 9px; font-size: 12.5px; padding: 9px 10px;" placeholder="${currentLang === 'es' ? 'Nota opcional del turno...' : 'Optional shift note...'}" oninput="checklistNotesState['${activeMod.id}'] = this.value; saveSombrerosState();">${checklistNotesState[activeMod.id] || ''}</textarea>
@@ -3449,15 +3469,19 @@ ${currentLang === 'es' ? 'Enviar Checklist ✓' : 'Submit Checklist ✓'}
 </div>
 `;
 }
+const chkAccentColor = isViewingWeekly ? '#A855F7' : 'var(--brand-teal)';
+const chkHeaderBadge = isViewingWeekly
+  ? `<span class="foh-shift-chip" style="color:#C084FC; border-color:rgba(168,85,247,0.55); background:rgba(168,85,247,0.12);">${currentLang === 'es' ? 'Semanal · Lun–Dom' : 'Weekly · Mon–Sun'}</span>`
+  : `<span class="foh-shift-chip">${shiftPhaseChip}</span>`;
 chkCardEl.innerHTML = `
-<div class="foh-dock-card ${isChkOpen ? 'is-open' : ''}" style="border-left: 3.5px solid var(--brand-teal);">
+<div class="foh-dock-card ${isChkOpen ? 'is-open' : ''}" style="border-left: 3.5px solid ${chkAccentColor};">
 <button type="button" class="foh-dock-header" onclick="toggleCashierHomeChecklistCollapse()">
 <div class="foh-dock-left">
-<div class="foh-dock-icon" style="color:var(--brand-teal);">${FOH_DOCK_SVG.checklist}</div>
+<div class="foh-dock-icon" style="color:${chkAccentColor};">${FOH_DOCK_SVG.checklist}</div>
 <div style="min-width:0;">
 <div class="foh-dock-title">
-<span>${currentLang === 'es' ? 'Checklist de Turno' : 'Shift Checklist'}</span>
-<span class="foh-shift-chip">${shiftPhaseChip}</span>
+<span>${isViewingWeekly ? (currentLang === 'es' ? 'Checklist Semanal' : 'Weekly Checklist') : (currentLang === 'es' ? 'Checklist de Turno' : 'Shift Checklist')}</span>
+${chkHeaderBadge}
 </div>
 <div class="foh-dock-sub">${displayTitle} · ${completedActionable}/${totalActionable} ${currentLang === 'es' ? 'listas' : 'done'}</div>
 </div>
