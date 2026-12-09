@@ -10556,7 +10556,7 @@ ${_prodMgrAddDrawerOpen ? 'Close Add Form' : '＋ Add New Product Button'}
 </div>
 ${addDrawerHtml}
 <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px; flex-shrink:0;">${tabs}</div>
-<input type="text" class="notes-box" style="min-height:36px; margin-bottom:9px; padding:6px 11px; font-size:12.5px; flex-shrink:0;" value="${escapeCashOutHtml(_prodMgrSearchTerm)}" placeholder="Search products (e.g. Beef, Paper Bag, Tacos x4, Cilantro)…" oninput="_prodMgrSearchTerm = this.value; renderProductCatalogManagerBody();">
+<input type="text" id="prod-mgr-search-input" class="notes-box" style="min-height:36px; margin-bottom:9px; padding:6px 11px; font-size:12.5px; flex-shrink:0;" value="${escapeCashOutHtml(_prodMgrSearchTerm)}" placeholder="Search products (e.g. Beef, Paper Bag, Tacos x4, Cilantro)…" oninput="_prodMgrSearchTerm = this.value; preserveInputFocusAcrossRender_('prod-mgr-search-input', renderProductCatalogManagerBody);">
 <div style="flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-right:4px;">
 ${rowsHtml || '<div style="padding:18px; text-align:center; font-size:12.5px; color:var(--text-muted);">No items match this filter.</div>'}
 </div>`;
@@ -12601,7 +12601,7 @@ box.innerHTML = `<div class="levels-widget" style="max-width:100%; margin-top:0;
 </div>
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:9px;">
-<input type="text" class="notes-box" style="flex:1; min-width:180px; min-height:34px; margin-bottom:0; padding:5px 10px; font-size:12px;" value="${escapeCashOutHtml(_groceryHistSearch)}" placeholder="Filter grocery orders by product, SKU, or supplier…" oninput="_groceryHistSearch=this.value; renderGroceryRestockOrdersSection();">
+<input type="text" id="grocery-hist-search-input" class="notes-box" style="flex:1; min-width:180px; min-height:34px; margin-bottom:0; padding:5px 10px; font-size:12px;" value="${escapeCashOutHtml(_groceryHistSearch)}" placeholder="Filter grocery orders by product, SKU, or supplier…" oninput="_groceryHistSearch=this.value; preserveInputFocusAcrossRender_('grocery-hist-search-input', renderGroceryRestockOrdersSection);">
 </div>
 <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:10px;">
 ${supFilterPills}
@@ -22472,6 +22472,24 @@ function setMarginIntelTab(tabKey) {
   }
 }
 
+function preserveInputFocusAcrossRender_(inputId, renderFn) {
+  const prev = document.activeElement;
+  const wasFocused = Boolean(prev && prev.id === inputId);
+  const selStart = (wasFocused && typeof prev.selectionStart === 'number') ? prev.selectionStart : null;
+  const selEnd = (wasFocused && typeof prev.selectionEnd === 'number') ? prev.selectionEnd : null;
+  renderFn();
+  if (wasFocused) {
+    const next = document.getElementById(inputId);
+    if (next) {
+      next.focus();
+      try {
+        if (selStart !== null && selEnd !== null) next.setSelectionRange(selStart, selEnd);
+        else { const len = next.value.length; next.setSelectionRange(len, len); }
+      } catch (e) {}
+    }
+  }
+}
+
 function renderMarginIntelView() {
   const ws = document.getElementById('margin-intel-workspace');
   if (!ws) return;
@@ -22677,7 +22695,7 @@ function renderMarginIntelView() {
       <div class="history-card" style="padding:13px;">
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">${filterBtns}</div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-          <input type="text" class="notes-box" style="flex:1.4; min-width:180px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Search products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; _miAlertPage=1; renderMarginIntelView();">
+          <input type="text" id="mi-alert-search-input" class="notes-box" style="flex:1.4; min-width:180px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Search products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; _miAlertPage=1; preserveInputFocusAcrossRender_('mi-alert-search-input', renderMarginIntelView);">
           <select class="notes-box" style="width:auto; min-width:170px; min-height:34px; margin-bottom:0; padding:5px 9px; font-size:12px; font-weight:700;" onchange="_miAlertSupplier=this.value; _miAlertPage=1; renderMarginIntelView();">
             ${supOpts}
           </select>
@@ -22760,7 +22778,7 @@ function renderMarginIntelView() {
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-          <input type="text" class="notes-box" style="flex:1; min-width:180px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miSpikesSearch)}" placeholder="Search product or SKU..." oninput="_miSpikesSearch=this.value; renderMarginIntelView();">
+          <input type="text" id="mi-spikes-search-input" class="notes-box" style="flex:1; min-width:180px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miSpikesSearch)}" placeholder="Search product or SKU..." oninput="_miSpikesSearch=this.value; preserveInputFocusAcrossRender_('mi-spikes-search-input', renderMarginIntelView);">
           <label style="display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:var(--text-secondary); cursor:pointer; white-space:nowrap;">
             <input type="checkbox" ${_miSpikesSameSupplierOnly ? 'checked' : ''} onchange="toggleMarginSpikesSameSupplier(this.checked)" style="width:15px; height:15px; accent-color:var(--brand-teal);">
             <span>Same Supplier Only</span>
@@ -23152,6 +23170,7 @@ var _saProdDetailProgressTimer = null;
 var _saDetailHourlyChart = null;
 var _saDetailDailyChart = null;
 var _saDetailPieChart = null;
+var _saDetailStockChart = null;
 
 function getStoreAnalyticsTargetDate_() {
   if (_saTargetDate && /^\d{4}-\d{2}-\d{2}$/.test(_saTargetDate)) return _saTargetDate;
@@ -23371,6 +23390,10 @@ function openProductQuickViewModal(prodName, isTacoDishFlag) {
           <div style="position:relative; height:145px; width:100%;"><canvas id="sa-quick-hourly-canvas"></canvas></div>
         </div>
 
+        ${(res.receivingSummary && res.receivingSummary.totalDeliveries > 0) ? `
+          <div style="padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid var(--green-zone); border-radius:9px; font-size:11.5px; color:var(--text-muted);">
+            <strong style="color:var(--green-zone);">📦 Last Delivery:</strong> ${escapeCashOutHtml(res.receivingSummary.lastDeliveryDate)} · <strong>+${res.receivingSummary.lastDeliveryQty}</strong> from <strong style="color:var(--brand-teal);">${escapeCashOutHtml(res.receivingSummary.lastSupplier)}</strong> (${res.receivingSummary.totalDeliveries} deliveries / +${res.receivingSummary.totalQtyReceived} in last 90d)
+          </div>` : ''}
         ${tacoQuickHtml}
       </div>
     `;
@@ -23724,6 +23747,61 @@ function renderProductAnalyticsCharts_(res, protFillings) {
       }
     });
   }
+
+  const sCanvas = document.getElementById('sa-prod-stock-canvas');
+  if (sCanvas && typeof Chart !== 'undefined' && Array.isArray(res.stockTimeline) && res.stockTimeline.length > 0) {
+    if (_saDetailStockChart) { try { _saDetailStockChart.destroy(); } catch (e) {} }
+    const tl = res.stockTimeline;
+    const ptRadii = tl.map(p => Number(p.receivedQty || 0) > 0 ? 6 : 2);
+    const ptColors = tl.map(p => Number(p.receivedQty || 0) > 0 ? '#10B981' : '#38BDF8');
+    _saDetailStockChart = new Chart(sCanvas.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: tl.map(p => String(p.dateKey || '').slice(5)),
+        datasets: [{
+          label: 'Estimated Stock On Hand',
+          data: tl.map(p => Number(p.estStock || 0)),
+          borderColor: '#38BDF8',
+          backgroundColor: 'rgba(56, 189, 248, 0.14)',
+          fill: true,
+          tension: 0.15,
+          borderWidth: 2.2,
+          pointRadius: ptRadii,
+          pointHoverRadius: 7,
+          pointBackgroundColor: ptColors,
+          pointBorderColor: '#0F172A',
+          pointBorderWidth: 1.5
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const pt = tl[c.dataIndex] || {};
+                const lines = [' Stock on hand: ' + Number(pt.estStock || 0)];
+                if (Number(pt.receivedQty || 0) > 0) {
+                  lines.push(' + Delivery: +' + pt.receivedQty + (pt.suppliers && pt.suppliers.length ? (' (' + pt.suppliers.join(', ') + ')') : ''));
+                }
+                if (Number(pt.soldQty || 0) > 0) {
+                  lines.push(' - POS Sold: -' + pt.soldQty);
+                }
+                return lines;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { display: false } },
+          y: { ticks: { color: '#94A3B8', font: { size: 10.5 } }, grid: { color: 'rgba(148,163,184,0.12)' } }
+        }
+      }
+    });
+  }
 }
 
 function renderStoreAnalyticsView() {
@@ -23941,6 +24019,43 @@ function renderStoreAnalyticsView() {
         </div>
 
         ${dailyTrendHtml}
+        ${(Array.isArray(detRes.stockTimeline) && detRes.stockTimeline.length > 0) ? `
+          <div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid #38BDF8;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+              <div>
+                <div style="font-size:13px; font-weight:800; color:var(--text-main);">📉 Stock Quantity &amp; Deliveries (Last 30 Days)</div>
+                <div style="font-size:11px; color:var(--text-muted);">Green dots mark Auphan deliveries (+qty received); blue line declines as POS sales ring through.</div>
+              </div>
+              ${detRes.currentStock !== null && detRes.currentStock !== undefined ? `<span style="font-size:11.5px; font-weight:900; color:#38BDF8; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.4); padding:3px 9px; border-radius:999px;">Now in POS: ${detRes.currentStock}</span>` : ''}
+            </div>
+            <div style="position:relative; height:210px; width:100%;"><canvas id="sa-prod-stock-canvas"></canvas></div>
+          </div>` : ''}
+        ${(() => {
+          const recs = Array.isArray(detRes.receivingEntries) ? detRes.receivingEntries : [];
+          const rSum = detRes.receivingSummary || {};
+          const recRowsHtml = recs.length > 0
+            ? recs.slice(0, 20).map(r => `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid var(--green-zone); border-radius:8px; font-size:12px;">
+                  <div>
+                    <strong style="color:var(--text-main);">${escapeCashOutHtml(r.dateKey)}</strong>
+                    <span style="color:var(--brand-teal); font-weight:700; margin-left:7px;">${escapeCashOutHtml(r.supplier)}</span>
+                  </div>
+                  <div style="white-space:nowrap;">
+                    <strong style="color:var(--green-zone);">+${r.qty}</strong>
+                    ${r.unitCost > 0 ? `<span style="color:var(--text-muted); margin-left:7px;">@ $${Number(r.unitCost).toFixed(2)}</span><strong style="color:var(--text-main); margin-left:7px;">($${Number(r.totalCost || 0).toFixed(2)})</strong>` : ''}
+                  </div>
+                </div>`).join('')
+            : '<div style="font-size:12px; color:var(--text-muted); padding:6px 0;">No Auphan receiving deliveries found for this product in the last 90 days.</div>';
+          return `<div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid var(--green-zone);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+              <div>
+                <div style="font-size:13px; font-weight:800; color:var(--text-main);">📦 Delivery / Receiving History (Last 90 Days)</div>
+                <div style="font-size:11px; color:var(--text-muted);">${rSum.totalDeliveries > 0 ? `${rSum.totalDeliveries} deliveries · +${rSum.totalQtyReceived} total received · $${Number(rSum.totalSpend || 0).toFixed(2)} total spend · Last: ${escapeCashOutHtml(rSum.lastDeliveryDate)} (+${rSum.lastDeliveryQty} from ${escapeCashOutHtml(rSum.lastSupplier)})` : 'Deliveries logged in Auphan POS Receiving.'}</div>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:5px;">${recRowsHtml}</div>
+          </div>`;
+        })()}
         ${tacoPieHtml}
       `;
     }

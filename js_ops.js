@@ -1655,9 +1655,89 @@ auphanLinkerFilterCat = cat || 'all';
 renderAuphanItemLinkerModalContent();
 }
 
+function isFuzzyMatchLinkerText_(haystack, query) {
+  const h = String(haystack || '').toLowerCase();
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  if (h.indexOf(q) !== -1) return true;
+  // Multi-word AND match
+  const toks = q.split(/\s+/).filter(Boolean);
+  if (toks.length > 1 && toks.every(t => h.indexOf(t) !== -1)) return true;
+  // Typo-tolerant 3+ char prefix fallback (e.g. "chid" -> "chi" matches "Chicken Fillet")
+  if (q.length >= 3 && h.indexOf(q.slice(0, 3)) !== -1) return true;
+  // Subsequence fallback
+  let qi = 0;
+  for (let i = 0; i < h.length && qi < q.length; i++) {
+    if (h[i] === q[qi]) qi++;
+  }
+  return qi === q.length;
+}
+
+function buildAuphanLinkerHubRowsHtml_() {
+  const allHub = getAllLinkableHubItems();
+  const q = String(auphanLinkerSearchTerm || '').trim().toLowerCase();
+  const baseCat = allHub.filter(h => {
+    const isLinked = Boolean(auphanItemLinks[h.name]);
+    if (auphanLinkerFilterCat === 'linked' && !isLinked) return false;
+    if (auphanLinkerFilterCat === 'unlinked' && isLinked) return false;
+    if (['kitchen', 'foh', 'boh'].includes(auphanLinkerFilterCat) && h.category !== auphanLinkerFilterCat) return false;
+    return true;
+  });
+  let filtered = q
+    ? baseCat.filter(h => h.cleanName.toLowerCase().includes(q) || h.name.toLowerCase().includes(q))
+    : baseCat;
+  // Typo-tolerant fallback if strict substring returns nothing
+  let usedFuzzy = false;
+  if (q && filtered.length === 0) {
+    filtered = baseCat.filter(h => isFuzzyMatchLinkerText_(h.cleanName + ' ' + h.name, q));
+    usedFuzzy = filtered.length > 0;
+  }
+
+  if (filtered.length === 0) {
+    return `<div style="padding:18px; font-size:13px; color:var(--text-muted); text-align:center;">No hub items match "${escapeCashOutHtml(auphanLinkerSearchTerm)}".</div>`;
+  }
+
+  const fuzzyBanner = usedFuzzy
+    ? `<div style="padding:6px 12px; font-size:11px; color:var(--amber-zone); background:rgba(245,158,11,0.08); border-bottom:1px solid var(--separator-color);">Showing closest matches for "${escapeCashOutHtml(auphanLinkerSearchTerm)}"</div>`
+    : '';
+
+  return fuzzyBanner + filtered.map(h => {
+    const lnk = auphanItemLinks[h.name];
+    const escHub = h.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const pathBadge = lnk ? buildAuphanMenuPathBadgeHtml(lnk) : '';
+    const lnkThumbHtml = (lnk && typeof buildAuphanVisualThumbButtonHtml === 'function')
+      ? buildAuphanVisualThumbButtonHtml({ product: lnk.auphanProduct, sku: lnk.auphanSku || '', category: lnk.category || '', menuPath: lnk.menuPath || '', isInternalSupply: lnk.isInternalSupply }, true)
+      : '';
+    return `
+<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--separator-color); font-size:13px;">
+${lnkThumbHtml}
+<div style="min-width:0; flex:1;">
+<div style="font-weight:700; color:var(--text-main); display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+<span>${escapeCashOutHtml(h.cleanName)}</span>
+<span style="font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-secondary);">${escapeCashOutHtml(h.areaLabel || 'Kitchen & Produce')}</span>
+</div>
+${lnk
+  ? `<div style="font-size:11.5px; color:var(--green-zone); font-weight:700; margin-top:3px; display:flex; align-items:center; flex-wrap:wrap; gap:6px;"><span>↳ Auphan: <strong>${escapeCashOutHtml(lnk.auphanProduct)}</strong>${lnk.auphanSku ? ' <span style="color:var(--text-muted); font-weight:600;">(' + escapeCashOutHtml(lnk.auphanSku) + ')</span>' : ''}</span>${pathBadge}</div>`
+  : `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Not linked yet</div>`}
+</div>
+<div style="display:flex; gap:6px; flex-shrink:0;">
+<button type="button" onclick="startPickingAuphanMatchForHub('${escHub}')" style="background:${lnk ? 'var(--bg-layer-2)' : 'rgba(56,189,248,0.14)'}; border:1px solid ${lnk ? 'var(--card-border)' : '#38BDF8'}; color:${lnk ? 'var(--text-secondary)' : '#38BDF8'}; padding:6px 12px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;">
+${lnk ? 'Change' : 'Link…'}
+</button>
+${lnk ? `<button type="button" onclick="removeAuphanItemLink('${escHub}')" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); color:var(--red-zone); padding:6px 9px; border-radius:8px; font-size:11.5px; font-weight:800; cursor:pointer;" title="Unlink">✕</button>` : ''}
+</div>
+</div>`;
+  }).join('');
+}
+
 function setAuphanLinkerSearch(val) {
-auphanLinkerSearchTerm = String(val || '');
-renderAuphanItemLinkerModalContent();
+  auphanLinkerSearchTerm = String(val || '');
+  const listEl = document.getElementById('auphan-linker-hub-list');
+  if (listEl) {
+    listEl.innerHTML = buildAuphanLinkerHubRowsHtml_();
+  } else {
+    renderAuphanItemLinkerModalContent();
+  }
 }
 
 function startPickingAuphanMatchForHub(hubName) {
@@ -2203,9 +2283,9 @@ ${_lastAuphanLinkConfirmation ? `<div style="display:flex; justify-content:space
 </div>
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; flex-shrink:0;">${pills}</div>
-<input type="text" class="notes-box" style="min-height:38px; margin-bottom:10px; padding:7px 12px; font-size:13px; flex-shrink:0;" value="${escapeCashOutHtml(auphanLinkerSearchTerm)}" placeholder="Filter hub items (e.g. Tacos x3, Paper Bags, Salsa 1oz, Garbage Bags)…" oninput="setAuphanLinkerSearch(this.value)">
-<div style="flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
-${rowsHtml || `<div style="padding:18px; font-size:13px; color:var(--text-muted); text-align:center;">No hub items match your filter.</div>`}
+<input type="text" id="auphan-linker-hub-search" class="notes-box" style="min-height:38px; margin-bottom:10px; padding:7px 12px; font-size:13px; flex-shrink:0;" value="${escapeCashOutHtml(auphanLinkerSearchTerm)}" placeholder="Filter hub items (e.g. Chicken, Tacos x3, Paper Bags, Salsa 1oz)…" oninput="setAuphanLinkerSearch(this.value)">
+<div id="auphan-linker-hub-list" style="flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
+${buildAuphanLinkerHubRowsHtml_()}
 </div>
 `;
 }
