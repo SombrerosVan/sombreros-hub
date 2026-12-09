@@ -1991,7 +1991,7 @@ if (typeof isTempStockCountUser === 'function' && isTempStockCountUser() && view
   viewName = 'store-stock-count';
 } else if (isUserAuthenticated && currentLoggedInUser && !isAdminUser(currentLoggedInUser)) {
   const _roleNow = getUserRoleType(currentLoggedInUser);
-  const _adminOnlyViews = ['audit-vault', 'margin-intel', 'checklist-history', 'store-stock-count'];
+  const _adminOnlyViews = ['audit-vault', 'margin-intel', 'store-analytics', 'checklist-history', 'store-stock-count'];
   const _kitchenOnlyViews = ['count', 'order', 'review', 'boh-single', 'recipes', 'stock-trends', 'catering'];
   const _cashierOnlyViews = ['foh-veggies', 'foh-single', 'cashout', 'expiration'];
   if (_adminOnlyViews.includes(viewName)) {
@@ -2056,6 +2056,7 @@ const viewTitleMap = {
 'catering': { crumb: 'Operations', titleEn: 'Catering & Client Quotes', titleEs: 'Catering y Cotizaciones' },
 'history': { crumb: 'Operations', titleEn: 'Order & Count History', titleEs: 'Historial de Pedidos y Conteos' },
 'store-stock-count': { crumb: 'Admin Hub', titleEn: 'Full-Store Stock Count', titleEs: 'Conteo General de Tienda' },
+'store-analytics': { crumb: 'Admin Hub', titleEn: 'Store Sales & Analytics', titleEs: 'Ventas y Analíticas' },
 'margin-intel': { crumb: 'Admin Hub', titleEn: 'Pricing & Margin Intelligence', titleEs: 'Precios y Márgenes' },
 'audit-vault': { crumb: 'Database Vault', titleEn: 'Permanent Input Log & Backups', titleEs: 'Registro Permanente y Respaldos' },
 'settings': { crumb: 'Operations', titleEn: 'App & Roster Settings', titleEs: 'Configuración de la App' },
@@ -2099,6 +2100,8 @@ renderAuditVaultView();
 } else if (viewName === 'store-stock-count') {
 if (typeof refreshStoreStockCountUi === 'function') refreshStoreStockCountUi();
 if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
+} else if (viewName === 'store-analytics') {
+if (typeof renderStoreAnalyticsView === 'function') renderStoreAnalyticsView();
 } else if (viewName === 'margin-intel') {
 if (typeof renderMarginIntelView === 'function') renderMarginIntelView();
 } else if (viewName === 'settings') {

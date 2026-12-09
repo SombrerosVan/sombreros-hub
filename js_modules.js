@@ -21384,7 +21384,7 @@ var _miIncludeNoForSale = false;
 function isNoForSaleMarginItem_(it) {
   if (!it || typeof it !== 'object') return false;
   const hay = (String(it.category || '') + ' ' + String(it.product || '')).toLowerCase();
-  return /(no[\s\-_]*for[\s\-_]*sale|not[\s\-_]*for[\s\-_]*sale|no[\s\-_]*para[\s\-_]*venta|no[\s\-_]*se[\s\-_]*vende)/i.test(hay);
+  return /\b(no[\s\-_]*for[\s\-_]*sale|not[\s\-_]*for[\s\-_]*sale|no[\s\-_]*para[\s\-_]*venta|no[\s\-_]*se[\s\-_]*vende)\b/i.test(hay);
 }
 
 function computeCatalogMarginAlerts_() {
@@ -22538,7 +22538,7 @@ function renderMarginIntelView() {
       { id: 'low', lbl: `🟡 Low Margin (${stats.low.length})` },
       { id: 'all_flagged', lbl: `All Flagged (${stats.allFlagged.length})` },
       { id: 'missing', lbl: `⚪ Missing Cost/Price (${stats.missing.length})` },
-      { id: 'no_for_sale', lbl: `🚫 No For Sale (${stats.noForSale.length})` }
+      { id: 'no_for_sale', lbl: `🚫 Not For Sale (${stats.noForSale.length})` }
     ].map(b => `<button type="button" class="co-subtle-toggle-btn ${_miAlertFilter === b.id ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;${b.id === 'no_for_sale' && _miAlertFilter !== 'no_for_sale' ? ' opacity:0.82;' : ''}" onclick="_miAlertFilter='${b.id}'; renderMarginIntelView();">${b.lbl}</button>`).join('');
 
     const rowsHtml = list.length === 0
@@ -22559,7 +22559,7 @@ function renderMarginIntelView() {
               <div style="min-width:0; flex:1;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span style="font-size:13px; font-weight:800; color:var(--text-main);">${escapeCashOutHtml(it.product)}</span>
-                  <span style="font-size:10px; font-weight:800; color:#94A3B8; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:1px 7px; border-radius:999px;">${escapeCashOutHtml(it.category || 'No For Sale')}</span>
+                  <span style="font-size:10px; font-weight:800; color:#94A3B8; background:var(--bg-layer-2); border:1px solid var(--card-border); padding:1px 7px; border-radius:999px;">${escapeCashOutHtml(it.category || 'Not For Sale')}</span>
                 </div>
                 <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Excluded from store margins · Cost: $${Number(it.avgCost || 0).toFixed(2)} · Sell: $${Number(it.retailPrice || 0).toFixed(2)}${it.marginPct !== null && it.marginPct !== undefined ? (' · ' + it.marginPct.toFixed(1) + '%') : ''}</div>
               </div>
@@ -22585,9 +22585,9 @@ function renderMarginIntelView() {
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">${filterBtns}</div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <input type="text" class="notes-box" style="flex:1; min-width:190px; min-height:34px; margin-bottom:0; padding:6px 10px; font-size:12px;" value="${escapeCashOutHtml(_miAlertSearch)}" placeholder="Filter flagged products by name, SKU, or supplier..." oninput="_miAlertSearch=this.value; renderMarginIntelView();">
-          <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--text-secondary); cursor:pointer; white-space:nowrap;" title="By default, items marked 'No For Sale' are excluded from Avg Store Margin and Margin Alerts.">
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--text-secondary); cursor:pointer; white-space:nowrap;" title="By default, items marked 'Not For Sale' are excluded from Avg Store Margin and Margin Alerts.">
             <input type="checkbox" ${_miIncludeNoForSale ? 'checked' : ''} onchange="_miIncludeNoForSale=this.checked; renderMarginIntelView(); if(typeof renderAdminMarginSummaryCard==='function') renderAdminMarginSummaryCard();" style="width:14px; height:14px; accent-color:var(--brand-teal);">
-            <span>Include "No For Sale" in math (${stats.noForSale.length})</span>
+            <span>Include "Not For Sale" in math (${stats.noForSale.length})</span>
           </label>
         </div>
         <div style="display:flex; flex-direction:column; gap:7px;">${rowsHtml}</div>
@@ -23019,5 +23019,454 @@ function attachCollapsibleToAllAdminDashboardCards() {
       return r;
     };
     renderAdminCommandCenter._v214Wrapped = true;
+  }
+})();
+
+
+// =========================================================================
+// STORE PERFORMANCE & SALES ANALYTICS DASHBOARD (v226)
+// Plain-English Daily / Weekly / 30-Day Sales, Kitchen vs Store, Margins & Break-Even
+// =========================================================================
+var _saPeriod = 'today'; // 'today' | 'week' | '30d'
+var _saCache = {};
+var _saLoading = false;
+var _saProgressTimer = null;
+var _saChartInstance = null;
+
+function openStoreAnalyticsView(periodKey) {
+  if (!isAdminUser(currentLoggedInUser)) {
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: 'Admin Access Required', message: 'Store Analytics is available for Admin accounts.', variant: 'amber', durationMs: 2600 });
+    }
+    return;
+  }
+  if (periodKey) _saPeriod = periodKey;
+  if (typeof switchView === 'function') switchView('store-analytics');
+}
+
+function setStoreAnalyticsPeriod(periodKey) {
+  _saPeriod = periodKey || 'today';
+  if (!_saCache[_saPeriod]) {
+    loadStoreAnalyticsDataNow(false);
+  } else {
+    renderStoreAnalyticsView();
+  }
+}
+
+function loadStoreAnalyticsDataNow(forceRefresh) {
+  if (_saLoading) return;
+  const pKey = _saPeriod || 'today';
+  if (!forceRefresh && _saCache[pKey]) {
+    renderStoreAnalyticsView();
+    return;
+  }
+  _saLoading = true;
+  if (_saProgressTimer) { clearInterval(_saProgressTimer); _saProgressTimer = null; }
+  renderStoreAnalyticsView();
+  if (typeof startMarginTabProgress_ === 'function') {
+    _saProgressTimer = startMarginTabProgress_('sa-load-bar', 'Step 1/2: Pulling live Auphan POS sales', 'Step 2/2: Calculating Kitchen vs. Store margins');
+  }
+
+  callAppsScriptApi('getStoreSalesAnalytics', {
+    period: pKey,
+    forceRefresh: Boolean(forceRefresh)
+  }, function(res) {
+    _saLoading = false;
+    if (_saProgressTimer) { clearInterval(_saProgressTimer); _saProgressTimer = null; }
+    if (res && res.ok) {
+      _saCache[pKey] = res;
+    } else {
+      _saCache[pKey] = { ok: false, error: (res && res.error) || 'Could not load Auphan sales analytics.' };
+    }
+    renderStoreAnalyticsView();
+    renderAdminSalesPulseMiniCard();
+  });
+}
+
+function renderStoreAnalyticsChart_(data) {
+  const canvas = document.getElementById('sa-sales-chart');
+  if (!canvas || typeof Chart === 'undefined' || !data) return;
+  if (_saChartInstance) {
+    try { _saChartInstance.destroy(); } catch (e) {}
+    _saChartInstance = null;
+  }
+
+  let labels = [];
+  let curVals = [];
+  let prevVals = [];
+  let curLabel = 'Current';
+  let prevLabel = 'Comparison';
+
+  if (data.period === 'today' && Array.isArray(data.hourlyComparison) && data.hourlyComparison.length > 0) {
+    labels = data.hourlyComparison.map(h => h.label);
+    curVals = data.hourlyComparison.map(h => Number(h.today || 0));
+    prevVals = data.hourlyComparison.map(h => Number(h.lastWeek || 0));
+    curLabel = 'Today ($)';
+    prevLabel = 'Same Day Last Week ($)';
+  } else if (Array.isArray(data.dailySeries) && data.dailySeries.length > 0) {
+    labels = data.dailySeries.map(d => String(d.dateKey || '').slice(5));
+    curVals = data.dailySeries.map(d => Number(d.revenue || 0));
+    prevVals = (Array.isArray(data.prevDailySeries) ? data.prevDailySeries : []).map(d => Number(d.revenue || 0));
+    curLabel = data.period === 'week' ? 'This Week ($)' : 'Last 30 Days ($)';
+    prevLabel = data.period === 'week' ? 'Last Week ($)' : 'Prior 30 Days ($)';
+  } else {
+    return;
+  }
+
+  const ctx = canvas.getContext('2d');
+  _saChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: curLabel,
+          data: curVals,
+          backgroundColor: 'rgba(32, 227, 178, 0.78)',
+          borderColor: '#20E3B2',
+          borderWidth: 1,
+          borderRadius: 5
+        },
+        {
+          label: prevLabel,
+          data: prevVals,
+          backgroundColor: 'rgba(148, 163, 184, 0.35)',
+          borderColor: '#94A3B8',
+          borderWidth: 1,
+          borderRadius: 5
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#CBD5E1', font: { size: 11, weight: 'bold' } } },
+        tooltip: {
+          callbacks: {
+            label: function(c) {
+              return ' ' + c.dataset.label + ': $' + Number(c.parsed.y || 0).toFixed(2);
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#94A3B8', font: { size: 10.5 } }, grid: { display: false } },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#94A3B8', font: { size: 10.5 }, callback: v => '$' + Number(v).toFixed(0) },
+          grid: { color: 'rgba(148, 163, 184, 0.12)' }
+        }
+      }
+    }
+  });
+}
+
+function renderStoreAnalyticsView() {
+  const ws = document.getElementById('store-analytics-workspace');
+  if (!ws) return;
+  if (!isAdminUser(currentLoggedInUser)) {
+    ws.innerHTML = '<div class="history-card" style="padding:16px; color:var(--text-muted);">Admin login required for Store Sales &amp; Analytics.</div>';
+    return;
+  }
+
+  const pKey = _saPeriod || 'today';
+  const data = _saCache[pKey];
+  if (!data && !_saLoading) {
+    loadStoreAnalyticsDataNow(false);
+    return;
+  }
+
+  const periodBtns = [
+    { id: 'today', lbl: 'Today vs. Last Week' },
+    { id: 'week', lbl: 'This Week vs. Last Week' },
+    { id: '30d', lbl: 'Last 30 Days' }
+  ].map(b => `<button type="button" class="co-subtle-toggle-btn ${pKey === b.id ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setStoreAnalyticsPeriod('${b.id}')">${b.lbl}</button>`).join('');
+
+  const headerHtml = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+      <div>
+        <div class="section-title" style="margin:0;">Store Sales &amp; Analytics</div>
+        <div style="font-size:11.5px; color:var(--text-muted);">Clear snapshot of how much money Sombreros is bringing in — Kitchen vs. Store Products, profit kept, and busy hours.</div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;" onclick="openMarginIntelView('alerts')">📈 Pricing &amp; Margins</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${_saLoading ? 'disabled' : ''} onclick="loadStoreAnalyticsDataNow(true)">${_saLoading ? '⏳ Loading…' : '↻ Refresh Live POS'}</button>
+      </div>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">${periodBtns}</div>
+  `;
+
+  if (_saLoading || !data) {
+    ws.innerHTML = headerHtml + `
+      <div class="history-card" style="padding:14px;">
+        <div id="sa-load-bar-text" style="font-size:12px; font-weight:800; color:var(--brand-teal); margin-bottom:7px;">Step 1/2: Pulling live Auphan POS sales · 10%</div>
+        <div style="width:100%; height:7px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
+          <div id="sa-load-bar-fill" style="width:10%; height:100%; background:linear-gradient(90deg, var(--brand-teal), #38BDF8); border-radius:999px; transition:width 0.25s ease;"></div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (!data.ok) {
+    ws.innerHTML = headerHtml + `<div class="history-card" style="padding:14px; color:var(--amber-zone); font-size:12.5px;">${escapeCashOutHtml(data.error || 'Could not load live sales data.')}</div>`;
+    return;
+  }
+
+  const fmt$ = (v) => '$' + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totalRev = Number(data.revenue || 0);
+  const compRev = Number(data.compareRevenue || 0);
+  const diffD = Number(data.diffDollars || 0);
+  const diffP = data.diffPct;
+  const isUp = diffD >= 0;
+  const diffColor = isUp ? 'var(--green-zone)' : 'var(--brand-red)';
+  const diffBadge = (diffP !== null && diffP !== undefined)
+    ? `<span style="font-size:11px; font-weight:900; color:${diffColor}; background:${isUp ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.14)'}; padding:2px 8px; border-radius:999px;">${isUp ? '▲ +' : '▼ -'}${Math.abs(diffP)}% (${isUp ? '+' : '-'}$${Math.abs(diffD).toFixed(0)})</span>`
+    : `<span style="font-size:11px; color:var(--text-muted);">No comparison data yet</span>`;
+
+  const kitSales = Number(data.kitchenSales || 0);
+  const stoSales = Number(data.storeSales || 0);
+  const splitDenom = (kitSales + stoSales) > 0 ? (kitSales + stoSales) : 1;
+  const kitShare = Math.round((kitSales / splitDenom) * 100);
+  const stoShare = 100 - kitShare;
+
+  const cashAmt = Number(data.cashSales || 0);
+  const cardAmt = Number(data.cardSales || 0);
+  const payDenom = (cashAmt + cardAmt) > 0 ? (cashAmt + cardAmt) : 1;
+  const cashShare = Math.round((cashAmt / payDenom) * 100);
+  const cardShare = 100 - cashShare;
+
+  // Break-even / Overhead coverage from Business Baseline
+  let overheadCardHtml = '';
+  if (typeof computeBusinessBaselineTotals === 'function') {
+    const bb = computeBusinessBaselineTotals();
+    if (bb && bb.totalMonthly > 0) {
+      const targetOverhead = pKey === 'today' ? (bb.totalWeekly / 7) : (pKey === 'week' ? bb.totalWeekly : bb.totalMonthly);
+      const profitNow = Number(data.totalEstProfit || 0);
+      const covPct = targetOverhead > 0 ? Math.min(200, Math.round((profitNow / targetOverhead) * 100)) : 0;
+      const barW = Math.min(100, covPct);
+      const covCol = covPct >= 100 ? 'var(--green-zone)' : (covPct >= 65 ? 'var(--amber-zone)' : '#38BDF8');
+      const scopeWord = pKey === 'today' ? 'today\'s share of' : (pKey === 'week' ? 'this week\'s' : 'this month\'s');
+      overheadCardHtml = `
+        <div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid ${covCol};">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+            <div>
+              <div style="font-size:12.5px; font-weight:800; color:var(--text-main);">🏠 Bills &amp; Payroll Coverage</div>
+              <div style="font-size:11px; color:var(--text-muted);">Comparing your estimated profit kept (${fmt$(profitNow)}) against ${scopeWord} estimated rent, bills &amp; payroll (${fmt$(targetOverhead)}).</div>
+            </div>
+            <strong style="font-size:17px; color:${covCol};">${covPct}% covered</strong>
+          </div>
+          <div style="width:100%; height:9px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden;">
+            <div style="width:${barW}%; height:100%; background:${covCol}; border-radius:999px;"></div>
+          </div>
+        </div>`;
+    }
+  }
+
+  const avgTicket = (data.todayTxCount > 0 && totalRev > 0) ? (totalRev / data.todayTxCount) : 0;
+
+  const catRowsHtml = (Array.isArray(data.categories) && data.categories.length > 0)
+    ? data.categories.slice(0, 12).map(c => {
+        const isKit = c.bucket === 'kitchen';
+        const tagCol = isKit ? '#F59E0B' : '#38BDF8';
+        return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid ${tagCol}; border-radius:8px; font-size:12px;">
+          <div style="min-width:0; flex:1;">
+            <strong style="color:var(--text-main);">${escapeCashOutHtml(c.category)}</strong>
+            <span style="font-size:10px; font-weight:800; color:${tagCol}; margin-left:6px;">${isKit ? 'Kitchen' : 'Store'}</span>
+          </div>
+          <div style="text-align:right; white-space:nowrap;">
+            <strong style="color:var(--text-main);">${fmt$(c.sales)}</strong>
+            <span style="font-size:10.5px; color:var(--green-zone); margin-left:6px; font-weight:700;">~${c.estMarginPct}% margin</span>
+          </div>
+        </div>`;
+      }).join('')
+    : '<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">No category sales logged in this window yet.</div>';
+
+  const topProdHtml = (Array.isArray(data.topProducts) && data.topProducts.length > 0)
+    ? data.topProducts.slice(0, 8).map((tp, idx) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; font-size:12px;">
+          <div style="min-width:0; flex:1;"><span style="color:var(--text-muted); font-weight:800; margin-right:6px;">#${idx + 1}</span><strong style="color:var(--text-main);">${escapeCashOutHtml(tp.product)}</strong></div>
+          <div style="white-space:nowrap;">
+            ${tp.qty > 0 ? `<span style="font-size:11px; color:var(--text-muted); margin-right:8px;">${tp.qty} sold</span>` : ''}
+            <strong style="color:var(--brand-teal);">${fmt$(tp.sales)}</strong>
+          </div>
+        </div>`).join('')
+    : '<div style="font-size:12px; color:var(--text-muted); padding:8px 0;">No item-level top sellers returned for this period yet.</div>';
+
+  const chartTitle = pKey === 'today'
+    ? '⏰ Today vs. Same Day Last Week (Hour by Hour)'
+    : (pKey === 'week' ? '📅 This Week vs. Last Week (Day by Day)' : '📅 Last 30 Days vs. Prior 30 Days');
+
+  ws.innerHTML = headerHtml + `
+    <!-- Plain-English Hero KPI Cards -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:9px; margin-bottom:12px;">
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--brand-teal); border-radius:11px; padding:11px 13px;">
+        <div style="font-size:10px; font-weight:800; color:var(--brand-teal); text-transform:uppercase;">💵 Total Sales (${pKey === 'today' ? 'Today' : (pKey === 'week' ? 'This Week' : '30 Days')})</div>
+        <div style="font-size:21px; font-weight:900; color:var(--text-main); margin:3px 0;">${fmt$(totalRev)}</div>
+        <div>${diffBadge}</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:4px;">${pKey === 'today' ? 'Same time last wk:' : 'Prior period:'} <strong>${fmt$(compRev)}</strong>${pKey === 'today' && data.compareFullDayRevenue > compRev ? (' · Full day: ' + fmt$(data.compareFullDayRevenue)) : ''}</div>
+      </div>
+
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--amber-zone); border-radius:11px; padding:11px 13px;">
+        <div style="font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase;">🌮 Kitchen (Taqueria) Sales</div>
+        <div style="font-size:21px; font-weight:900; color:var(--text-main); margin:3px 0;">${fmt$(kitSales)}</div>
+        <div style="font-size:11.5px; font-weight:800; color:var(--amber-zone);">${kitShare}% of total sales</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:4px;">Est. margin: <strong style="color:var(--green-zone);">~${data.kitchenMarginPct}%</strong> (${fmt$(data.kitchenProfit)} kept)</div>
+      </div>
+
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid #38BDF8; border-radius:11px; padding:11px 13px;">
+        <div style="font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase;">🛒 Store Products (Grocery)</div>
+        <div style="font-size:21px; font-weight:900; color:var(--text-main); margin:3px 0;">${fmt$(stoSales)}</div>
+        <div style="font-size:11.5px; font-weight:800; color:#38BDF8;">${stoShare}% of total sales</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:4px;">Est. margin: <strong style="color:var(--green-zone);">~${data.storeMarginPct}%</strong> (${fmt$(data.storeProfit)} kept)</div>
+      </div>
+
+      <div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--green-zone); border-radius:11px; padding:11px 13px;">
+        <div style="font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase;">✨ Estimated Profit Kept</div>
+        <div style="font-size:21px; font-weight:900; color:var(--green-zone); margin:3px 0;">${fmt$(data.totalEstProfit)}</div>
+        <div style="font-size:11.5px; font-weight:800; color:var(--text-main);">~${data.overallMarginPct}% blended margin</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:4px;">${avgTicket > 0 ? ('Avg sale: ' + fmt$(avgTicket) + ' (' + data.todayTxCount + ' sales)') : 'After food &amp; product costs'}</div>
+      </div>
+    </div>
+
+    <!-- Kitchen vs Store Split Bar + Cash vs Card Split -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; margin-bottom:12px;">
+      <div class="history-card" style="padding:12px; margin-bottom:0;">
+        <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; margin-bottom:6px;">
+          <span style="color:var(--amber-zone);">🌮 Kitchen ${kitShare}%</span>
+          <span style="color:#38BDF8;">🛒 Store Products ${stoShare}%</span>
+        </div>
+        <div style="width:100%; height:10px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden; display:flex;">
+          <div style="width:${kitShare}%; background:var(--amber-zone); height:100%;"></div>
+          <div style="width:${stoShare}%; background:#38BDF8; height:100%;"></div>
+        </div>
+      </div>
+      <div class="history-card" style="padding:12px; margin-bottom:0;">
+        <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; margin-bottom:6px;">
+          <span style="color:var(--green-zone);">💵 Cash ${cashShare}% (${fmt$(cashAmt)})</span>
+          <span style="color:#C084FC;">💳 Card ${cardShare}% (${fmt$(cardAmt)})</span>
+        </div>
+        <div style="width:100%; height:10px; background:var(--bg-layer-2); border-radius:999px; overflow:hidden; display:flex;">
+          <div style="width:${cashShare}%; background:var(--green-zone); height:100%;"></div>
+          <div style="width:${cardShare}%; background:#A855F7; height:100%;"></div>
+        </div>
+      </div>
+    </div>
+
+    ${overheadCardHtml}
+
+    <!-- Hourly / Daily Comparison Chart -->
+    <div class="history-card" style="padding:13px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:9px;">
+        <div style="font-size:13px; font-weight:800; color:var(--text-main);">${chartTitle}</div>
+        <span style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(data.periodLabel)}</span>
+      </div>
+      <div style="position:relative; height:230px; width:100%;">
+        <canvas id="sa-sales-chart"></canvas>
+      </div>
+    </div>
+
+    <!-- Category Breakdown + Top Selling Items -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px;">
+      <div class="history-card" style="padding:13px; margin-bottom:0;">
+        <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:8px;">📂 Sales &amp; Margin by Category</div>
+        <div style="display:flex; flex-direction:column; gap:6px;">${catRowsHtml}</div>
+      </div>
+      <div class="history-card" style="padding:13px; margin-bottom:0;">
+        <div style="font-size:13px; font-weight:800; color:var(--text-main); margin-bottom:8px;">🏆 Top Selling Products</div>
+        <div style="display:flex; flex-direction:column; gap:6px;">${topProdHtml}</div>
+      </div>
+    </div>
+  `;
+
+  setTimeout(() => renderStoreAnalyticsChart_(data), 30);
+}
+
+// Compact "Today's Store Pulse" Mini-Card right on the Admin Home Dashboard
+function renderAdminSalesPulseMiniCard() {
+  const panelsWrap = document.getElementById('admin-overview-panels');
+  if (!panelsWrap) return;
+  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') return;
+
+  let card = document.getElementById('admin-store-sales-pulse-card');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'admin-store-sales-pulse-card';
+    card.className = 'levels-widget';
+    card.style.cssText = 'max-width:100%; margin-top:0; margin-bottom:12px; border-left:4px solid var(--brand-teal); padding:11px 14px;';
+    const marginCard = document.getElementById('admin-margin-alerts-link-card');
+    if (marginCard && marginCard.parentNode) {
+      marginCard.parentNode.insertBefore(card, marginCard);
+    } else {
+      const anchor = document.getElementById('admin-pnl-pulse-home-slot');
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(card, anchor.nextSibling);
+      else panelsWrap.insertBefore(card, panelsWrap.firstChild);
+    }
+  }
+
+  const todayData = _saCache['today'];
+  if (!todayData) {
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <div style="font-size:12px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Store Sales Pulse (Today vs. Last Week)</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">See today's live sales pace, Kitchen vs. Store split, and profit kept.</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="loadStoreAnalyticsDataNow(false)">↻ Load Today</button>
+          <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today')">Open Analytics ➔</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (!todayData.ok) {
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div style="font-size:12px; color:var(--text-muted);">📊 Store Sales Pulse — tap to open live Auphan analytics.</div>
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today')">Open Analytics ➔</button>
+      </div>`;
+    return;
+  }
+
+  const rev = Number(todayData.revenue || 0);
+  const diffP = todayData.diffPct;
+  const isUp = Number(todayData.diffDollars || 0) >= 0;
+  const kitS = Number(todayData.kitchenSales || 0);
+  const stoS = Number(todayData.storeSales || 0);
+  const totS = (kitS + stoS) > 0 ? (kitS + stoS) : 1;
+  const kitPct = Math.round((kitS / totS) * 100);
+  const stoPct = 100 - kitPct;
+
+  card.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div style="flex:1; min-width:210px;">
+        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+          <span style="font-size:11.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Today's Sales:</span>
+          <strong style="font-size:16px; color:var(--text-main);">$${rev.toFixed(2)}</strong>
+          ${diffP !== null && diffP !== undefined ? `<span style="font-size:11px; font-weight:900; color:${isUp ? 'var(--green-zone)' : 'var(--brand-red)'};">${isUp ? '▲ +' : '▼ -'}${Math.abs(diffP)}% vs last wk</span>` : ''}
+        </div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">
+          🌮 Kitchen <strong style="color:var(--amber-zone);">${kitPct}%</strong> ($${kitS.toFixed(0)}) · 🛒 Store <strong style="color:#38BDF8;">${stoPct}%</strong> ($${stoS.toFixed(0)}) · Est. Margin <strong style="color:var(--green-zone);">~${todayData.overallMarginPct}%</strong>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="_saPeriod='today'; loadStoreAnalyticsDataNow(true)">↻</button>
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 11px; font-size:11px;" onclick="openStoreAnalyticsView('today')">Full Analytics ➔</button>
+      </div>
+    </div>`;
+}
+
+// Hook mini-card into renderAdminMarginSummaryCard so it always appears on the Admin Dashboard
+(function hookStoreSalesPulseIntoAdminDash() {
+  if (typeof renderAdminMarginSummaryCard === 'function' && !renderAdminMarginSummaryCard._saHooked) {
+    const _origMargCard = renderAdminMarginSummaryCard;
+    renderAdminMarginSummaryCard = function() {
+      const r = _origMargCard.apply(this, arguments);
+      try { renderAdminSalesPulseMiniCard(); } catch (e) {}
+      return r;
+    };
+    renderAdminMarginSummaryCard._saHooked = true;
   }
 })();
