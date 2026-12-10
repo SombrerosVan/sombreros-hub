@@ -14188,18 +14188,24 @@ return a.localeCompare(b);
 function pullTimesheetsFromAuphanAPI(daysBack = 45, showToast = true) {
 if (_tsAuphanSyncInFlight) return;
 _tsAuphanSyncInFlight = true;
-let customStart = '';
-let customEnd = '';
+const todayK = getLocalDateKey();
+const minDays = Math.max(35, Math.min(180, Number(daysBack) || 45));
+const defaultStartKey = (typeof tsAddDaysToDateKey === 'function')
+  ? tsAddDaysToDateKey(todayK, -(minDays - 1))
+  : new Date(Date.now() - (minDays - 1) * 86400000).toISOString().slice(0, 10);
+// ALWAYS sync at least the last 35–45 days through today, and expand earlier if viewing an older pay period!
+let customStart = defaultStartKey;
+let customEnd = todayK;
 try {
   if (typeof tsGetActivePeriodBounds === 'function') {
     const b = tsGetActivePeriodBounds();
-    const todayK = getLocalDateKey();
-    if (b && b.startKey) {
+    if (b && b.startKey && b.startKey < customStart) {
       const startObj = new Date(b.startKey + 'T00:00:00');
       const diffDays = Math.ceil((Date.now() - startObj.getTime()) / 86400000) + 2;
-      if (diffDays > daysBack && diffDays <= 180) daysBack = diffDays;
-      customStart = b.startKey;
-      customEnd = (b.endKey && b.endKey > todayK) ? todayK : (b.endKey || todayK);
+      if (diffDays <= 180) {
+        daysBack = Math.max(minDays, diffDays);
+        customStart = b.startKey;
+      }
     }
   }
 } catch (e) {}
@@ -14233,6 +14239,7 @@ let updatedCount = 0;
 items.forEach(item => {
 if (!item || (!item.staff && !item.auphanEmployeeId) || !item.dateKey) return;
 const resolvedStaff = matchAuphanNameOrIdToRosterV195(item.auphanEmployeeRaw || item.staff, item.auphanEmployeeId);
+if (!resolvedStaff) return;
 item.staff = resolvedStaff;
 const syncKey = String(item.auphanSyncKey || '').trim();
 const match = (timesheetEntries || []).find(t =>
@@ -14240,7 +14247,7 @@ t && !t.deleted && (
 (syncKey && t.auphanSyncKey === syncKey) ||
 (String(t.staff || '').toLowerCase() === String(resolvedStaff || '').toLowerCase() &&
  t.dateKey === item.dateKey &&
- (t.clockIn === item.clockIn || t.source === 'auphan'))
+ t.clockIn === item.clockIn)
 )
 );
 
@@ -20983,7 +20990,8 @@ const DEFAULT_AUPHAN_EMPLOYEE_ID_MAP_V196 = {
   "1093701062": "Rafael",
   "1093701063": "Elena",
   "1093701064": "Alex",
-  "1093701065": "Brenda"
+  "1093701065": "Brenda",
+  "1093701068": "Oscar"
 };
 
 function ensureAuphanEmployeeIdMapV196() {
@@ -21002,22 +21010,43 @@ function ensureAuphanEmployeeIdMapV196() {
 function matchAuphanNameOrIdToRosterV195(rawName, empIdRaw) {
   const cleanId = String(empIdRaw || '').trim();
   const idMap = ensureAuphanEmployeeIdMapV196();
-  if (!cleanId || !idMap[cleanId]) return '';
-  const mappedName = String(idMap[cleanId] || '').trim();
   const roster = Array.isArray(employees) ? employees : [];
-  const lowMapped = mappedName.toLowerCase();
-  const firstMapped = lowMapped.split(/[\s,_-]+/)[0] || '';
-  for (let i = 0; i < roster.length; i++) {
-    const r = String(roster[i] || '').trim();
-    if (r && r !== 'Open Shift' && r.toLowerCase() === lowMapped) return r;
+
+  const matchInRoster = (candidate) => {
+    const c = String(candidate || '').trim();
+    if (!c) return '';
+    const lowC = c.toLowerCase();
+    const firstC = lowC.split(/[\s,_-]+/)[0] || '';
+    for (let i = 0; i < roster.length; i++) {
+      const r = String(roster[i] || '').trim();
+      if (r && r !== 'Open Shift' && r.toLowerCase() === lowC) return r;
+    }
+    for (let i = 0; i < roster.length; i++) {
+      const r = String(roster[i] || '').trim();
+      if (!r || r === 'Open Shift') continue;
+      const rFirst = r.toLowerCase().split(/[\s,_-]+/)[0] || '';
+      if (firstC && firstC === rFirst) return r;
+    }
+    return '';
+  };
+
+  // 1. Primary: Match by mapped Auphan Employee ID
+  if (cleanId && idMap[cleanId]) {
+    const mappedName = String(idMap[cleanId] || '').trim();
+    return matchInRoster(mappedName) || mappedName;
   }
-  for (let i = 0; i < roster.length; i++) {
-    const r = String(roster[i] || '').trim();
-    if (!r || r === 'Open Shift') continue;
-    const rFirst = r.toLowerCase().split(/[\s,_-]+/)[0] || '';
-    if (firstMapped && firstMapped === rFirst) return r;
+
+  // 2. Fallback: Match by Auphan employee name against Hub roster (catches Oscar & newly hired staff!)
+  const cleanRaw = String(rawName || '').trim();
+  if (cleanRaw && cleanRaw.toLowerCase() !== 'total' && cleanRaw.toLowerCase() !== 'grand total') {
+    const rosterHit = matchInRoster(cleanRaw);
+    if (rosterHit) {
+      if (cleanId) idMap[cleanId] = rosterHit;
+      return rosterHit;
+    }
+    return cleanRaw;
   }
-  return mappedName;
+  return '';
 }
 // =========================================================================
 // v202: AUTOMATIC AUPHAN POS EMPLOYEE ROSTER, ID, ROLE & PIN SYNC
