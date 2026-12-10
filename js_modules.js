@@ -16653,8 +16653,9 @@ async function getInlineBarcodeDetectorV193() {
     // 2. Fallback (iOS Safari / Firefox): Fast compiled WebAssembly barcode-detector (zxing-wasm)
     //    Try jsDelivr first, then unpkg backup CDN if blocked/slow on mobile networks.
     const wasmCdnUrls = [
-      'https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/ponyfill.min.js',
-      'https://unpkg.com/barcode-detector@2/dist/es/ponyfill.min.js'
+      'https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js',
+      'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js',
+      'https://cdn.jsdelivr.net/npm/barcode-detector@3/+esm'
     ];
     for (let u = 0; u < wasmCdnUrls.length; u++) {
       try {
