@@ -24137,7 +24137,7 @@ function openSupplierCostFullTabForProduct_(prodName, sku) {
   }, 140);
 }
 
-renderProductAnalyticsCharts_(res, protFillings) {
+function renderProductAnalyticsCharts_(res, protFillings) {
   const hCanvas = document.getElementById('sa-prod-hourly-canvas');
   if (hCanvas && typeof Chart !== 'undefined' && Array.isArray(res.hourly)) {
     if (_saDetailHourlyChart) { try { _saDetailHourlyChart.destroy(); } catch (e) {} }
