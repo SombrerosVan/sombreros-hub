@@ -11464,12 +11464,22 @@ try {
 const detWrap = await getInlineBarcodeDetectorV193();
 const detector = detWrap && detWrap.detector;
 if (detector) {
-const targets = [prep.bitmap, prep.img, prep.centerCanvas, prep.hcCenterCanvas, prep.rotCenterCanvas].filter(Boolean);
-for (let i = 0; i < targets.length; i++) {
-const found = await detector.detect(targets[i]);
-if (Array.isArray(found) && found.length > 0 && found[0].rawValue) {
-return { code: String(found[0].rawValue).trim(), method: detWrap.engine || 'native', ocrGuess: '' };
-}
+const isWasmDet = (detWrap && detWrap.engine === 'wasm') || (typeof isInlineScannerIOSV193 === 'function' && isInlineScannerIOSV193());
+const rawTargets = isWasmDet
+  ? [prep.centerCanvas, prep.hcCenterCanvas, prep.rotCenterCanvas, prep.img, prep.bitmap].filter(Boolean)
+  : [prep.bitmap, prep.img, prep.centerCanvas, prep.hcCenterCanvas, prep.rotCenterCanvas].filter(Boolean);
+for (let i = 0; i < rawTargets.length; i++) {
+  try {
+    let tgt = rawTargets[i];
+    if (isWasmDet && tgt && typeof tgt.getContext === 'function' && tgt.width > 0 && tgt.height > 0) {
+      const c2d = tgt.getContext('2d', { willReadFrequently: true });
+      if (c2d) tgt = c2d.getImageData(0, 0, tgt.width, tgt.height);
+    }
+    const found = await detector.detect(tgt);
+    if (Array.isArray(found) && found.length > 0 && found[0].rawValue) {
+      return { code: String(found[0].rawValue).trim(), method: detWrap.engine || 'native', ocrGuess: '' };
+    }
+  } catch (singleTgtErr) {}
 }
 }
 } catch (bdErr) {}
@@ -16634,21 +16644,133 @@ async function getInlineBarcodeDetectorV193() {
     }
 
     // 2. Fallback (iOS Safari / Firefox): Fast compiled WebAssembly barcode-detector (zxing-wasm)
-    try {
-      const mod = await import('https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/ponyfill.min.js');
-      const PolyfillDetector = mod && (mod.BarcodeDetector || mod.default);
-      if (PolyfillDetector) {
-        const det = new PolyfillDetector({ formats: INLINE_BARCODE_FORMATS_V193 });
-        _inlineBarcodeDetectorCacheV193 = { detector: det, engine: 'wasm' };
-        return _inlineBarcodeDetectorCacheV193;
-      }
-    } catch (e) {}
+    //    Try jsDelivr first, then unpkg backup CDN if blocked/slow on mobile networks.
+    const wasmCdnUrls = [
+      'https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/ponyfill.min.js',
+      'https://unpkg.com/barcode-detector@2/dist/es/ponyfill.min.js'
+    ];
+    for (let u = 0; u < wasmCdnUrls.length; u++) {
+      try {
+        const mod = await import(wasmCdnUrls[u]);
+        const PolyfillDetector = mod && (mod.BarcodeDetector || mod.default);
+        if (PolyfillDetector) {
+          const det = new PolyfillDetector({ formats: INLINE_BARCODE_FORMATS_V193 });
+          _inlineBarcodeDetectorCacheV193 = { detector: det, engine: 'wasm' };
+          return _inlineBarcodeDetectorCacheV193;
+        }
+      } catch (e) {}
+    }
 
     _inlineBarcodeDetectorPromiseV193 = null;
     return null;
   })();
 
   return _inlineBarcodeDetectorPromiseV193;
+}
+
+// =========================================================================
+// SHARED iOS SAFARI BARCODE FRAME DECODER (v234)
+// Fixes iPhone/iPad scanning by:
+//   1. Drawing <video> to a reusable 2D <canvas> and passing ImageData to WASM
+//      (completely avoids iOS WebKit's broken createImageBitmap(HTMLVideoElement) path)
+//   2. Cropping a sharp center horizontal strip around the reticle (3x larger 1D bars)
+//      while alternating full-frame & high-contrast passes for glare/tilted barcodes
+//   3. Enforcing playsinline/webkit-playsinline + continuous focus + iOS 1.8x-2x zoom
+// =========================================================================
+var _iosScanCanvasV234 = null;
+var _iosScanCtxV234 = null;
+
+function prepVideoElementForIOSV234_(vid) {
+  if (!vid) return;
+  try {
+    vid.setAttribute('playsinline', 'true');
+    vid.setAttribute('webkit-playsinline', 'true');
+    vid.setAttribute('muted', 'true');
+    vid.setAttribute('autoplay', 'true');
+    vid.playsInline = true;
+    vid.muted = true;
+  } catch (e) {}
+}
+
+async function detectBarcodeFromVideoFrameV234_(detWrap, videoEl, frameIdx) {
+  if (!detWrap || !detWrap.detector || !videoEl) return { code: '', error: false };
+  const vw = Number(videoEl.videoWidth || 0);
+  const vh = Number(videoEl.videoHeight || 0);
+  if (videoEl.readyState < 2 || vw < 64 || vh < 64) return { code: '', error: false };
+
+  const detector = detWrap.detector;
+  const isIOS = isInlineScannerIOSV193();
+  const useCanvasImageData = isIOS || detWrap.engine === 'wasm';
+
+  // Fast path on Android/Chrome native hardware BarcodeDetector
+  if (!useCanvasImageData) {
+    try {
+      const codes = await detector.detect(videoEl);
+      if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+        return { code: String(codes[0].rawValue).trim(), error: false };
+      }
+      return { code: '', error: false };
+    } catch (e) {
+      return { code: '', error: true };
+    }
+  }
+
+  // iOS Safari / WASM path: draw to 2D canvas -> pass ImageData (never pass <video> directly)
+  if (!_iosScanCanvasV234) {
+    _iosScanCanvasV234 = document.createElement('canvas');
+    _iosScanCtxV234 = _iosScanCanvasV234.getContext('2d', { willReadFrequently: true });
+  }
+  const canvas = _iosScanCanvasV234;
+  const ctx = _iosScanCtxV234;
+  if (!ctx) return { code: '', error: true };
+
+  const passMod = (Number(frameIdx) || 0) % 6;
+  const isFullFrame = (passMod === 2);
+  const isHighContrastCrop = (passMod === 5);
+
+  let sx = 0, sy = 0, sw = vw, sh = vh;
+  if (!isFullFrame) {
+    // Center horizontal band matching the barcode reticle (makes 1D UPC/EAN lines ~2.5x larger)
+    sw = Math.round(vw * 0.88);
+    sh = Math.round(vh * 0.44);
+    sx = Math.round((vw - sw) / 2);
+    sy = Math.round((vh - sh) / 2);
+  }
+
+  const maxTargetW = isFullFrame ? 960 : 920;
+  const scale = sw > maxTargetW ? (maxTargetW / sw) : 1;
+  const tw = Math.max(160, Math.round(sw * scale));
+  const th = Math.max(80, Math.round(sh * scale));
+
+  if (canvas.width !== tw || canvas.height !== th) {
+    canvas.width = tw;
+    canvas.height = th;
+  }
+
+  try {
+    ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, tw, th);
+    const imgData = ctx.getImageData(0, 0, tw, th);
+
+    // Every 6th frame: boost contrast & grayscale to cut through glossy snack-bag glare
+    if (isHighContrastCrop && imgData && imgData.data) {
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        let c = ((lum - 128) * 1.55) + 128;
+        if (c < 0) c = 0;
+        else if (c > 255) c = 255;
+        d[i] = d[i + 1] = d[i + 2] = c;
+      }
+    }
+
+    const codes = await detector.detect(imgData);
+    if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+      return { code: String(codes[0].rawValue).trim(), error: false };
+    }
+    return { code: '', error: false };
+  } catch (e) {
+    return { code: '', error: true };
+  }
 }
 
 function playInlineScanBeep(ok) {
@@ -16961,10 +17083,12 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
           : { facingMode: { ideal: 'environment' } };
 
         let stream = null;
+        const idealW = isIOS ? 1280 : 1920;
+        const idealH = isIOS ? 720 : 1080;
         try {
-          // Everyone: Request 1080p HD ideal for sharper 1D retail barcode lines
+          // Request 720p on iOS (faster canvas readback & less motion blur) and 1080p on Android/Desktop
           stream = await navigator.mediaDevices.getUserMedia({
-            video: Object.assign({ width: { ideal: 1920 }, height: { ideal: 1080 } }, baseCam),
+            video: Object.assign({ width: { ideal: idealW }, height: { ideal: idealH } }, baseCam),
             audio: false
           });
         } catch (hdErr) {
@@ -16994,6 +17118,7 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
         const h5 = document.getElementById('grocery-inline-html5-reader');
         const ret = document.getElementById('grocery-inline-reticle');
         if (vid) {
+          prepVideoElementForIOSV234_(vid);
           vid.srcObject = stream;
           vid.style.display = 'block';
           await vid.play();
@@ -17072,16 +17197,29 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
           );
         }
 
-        const scanDelayMs = isWasm ? 160 : 140;
+        const scanDelayMs = isWasm ? 130 : 140;
+        let _inlineFrameIdx = 0;
+        let _inlineConsecErrs = 0;
         const tickScan = async () => {
           if (runToken !== _inlineCamRunToken) return;
           if (!_inlineCamPaused && vid && vid.readyState >= 2) {
-            try {
-              const codes = await detector.detect(vid);
-              if (runToken === _inlineCamRunToken && codes && codes.length > 0 && codes[0].rawValue) {
-                onInlineGroceryBarcodeDetected(codes[0].rawValue);
+            const res = await detectBarcodeFromVideoFrameV234_(detWrap, vid, _inlineFrameIdx++);
+            if (runToken !== _inlineCamRunToken) return;
+            if (res.code) {
+              _inlineConsecErrs = 0;
+              onInlineGroceryBarcodeDetected(res.code);
+            } else if (res.error) {
+              _inlineConsecErrs++;
+              if (_inlineConsecErrs >= 4 && typeof Html5Qrcode !== 'undefined') {
+                // Auto-fallback if WASM detector repeatedly errors on this iOS browser
+                _inlineBarcodeDetectorCacheV193 = null;
+                _inlineBarcodeDetectorPromiseV193 = null;
+                startInlineGroceryCamera(_inlineCamActiveMode, preferredDeviceId);
+                return;
               }
-            } catch (e) {}
+            } else {
+              _inlineConsecErrs = 0;
+            }
           }
           if (runToken === _inlineCamRunToken) {
             _inlineCamTimer = setTimeout(tickScan, scanDelayMs);
@@ -17125,9 +17263,8 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
       await _inlineCamHtml5.start(
         { facingMode: 'environment' },
         {
-          fps: 12,
-          qrbox: (vw, vh) => ({ width: Math.max(180, Math.round(vw * 0.80)), height: Math.max(90, Math.round(vh * 0.44)) }),
-          aspectRatio: 1.6
+          fps: isIOS ? 10 : 12,
+          qrbox: (vw, vh) => ({ width: Math.max(180, Math.round(vw * 0.82)), height: Math.max(90, Math.round(vh * 0.44)) })
         },
         (decoded) => { if (!_inlineCamPaused) onInlineGroceryBarcodeDetected(decoded); },
         () => {}
@@ -18250,6 +18387,7 @@ function openStoreStockCountView() {
 function refreshStoreStockCountUi() {
   populateStoreStockZoneSelect();
   loadStoreStockDraftFromLocal();
+  if (typeof updateStoreStockZoneCommitUI_ === 'function') updateStoreStockZoneCommitUI_();
   const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
   const isPermAdm = isPermanentAdminForStockCount_();
   const rolePill = document.getElementById('ssc-role-pill');
@@ -18765,10 +18903,13 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
         ? { deviceId: { exact: preferredDeviceId } }
         : { facingMode: { ideal: 'environment' } };
 
+      const isIOS = (typeof isInlineScannerIOSV193 === 'function') && isInlineScannerIOSV193();
+      const sscIdealW = isIOS ? 1280 : 1920;
+      const sscIdealH = isIOS ? 720 : 1080;
       let stream = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: Object.assign({ width: { ideal: 1920 }, height: { ideal: 1080 } }, baseCam),
+          video: Object.assign({ width: { ideal: sscIdealW }, height: { ideal: sscIdealH } }, baseCam),
           audio: false
         });
       } catch (hdErr) {
@@ -18793,6 +18934,7 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
       _sscCamStream = stream;
       _sscCamActive = true;
       if (h5El) h5El.style.display = 'none';
+      prepVideoElementForIOSV234_(video);
       video.srcObject = stream;
       video.style.display = 'block';
       await video.play();
@@ -18817,6 +18959,11 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
             else steps.push(Math.round(_sscCamHwMaxZoom * 10) / 10);
             if (_sscCamHwMaxZoom >= 3) steps.push(3);
             _sscCamOpticalSteps = steps;
+            // On iOS, default to 2x zoom so iPhone Pro cameras focus sharply at 6-8 inches!
+            if (isIOS && steps.length > 1) {
+              _sscCamZoomStepIdx = 1;
+              track.applyConstraints({ advanced: [{ zoom: steps[1] }] }).catch(() => { _sscCamZoomStepIdx = 0; });
+            }
           }
         } catch (e) {}
       }
@@ -18847,16 +18994,15 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
 
       setStoreStockCamStatus('✓ Live camera ready — hold barcode inside box or tap to focus', '');
 
-      const scanDelayMs = isWasm ? 160 : 140;
+      const scanDelayMs = isWasm ? 130 : 140;
+      let _sscFrameIdx = 0;
       const tickScan = async () => {
         if (runToken !== _sscCamRunToken || !_sscCamActive) return;
         if (!_sscCamPaused && video && video.readyState >= 2) {
-          try {
-            const codes = await detector.detect(video);
-            if (runToken === _sscCamRunToken && Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
-              onStoreStockBarcodeDetected(codes[0].rawValue);
-            }
-          } catch (detErr) {}
+          const res = await detectBarcodeFromVideoFrameV234_(detWrap, video, _sscFrameIdx++);
+          if (runToken === _sscCamRunToken && res.code) {
+            onStoreStockBarcodeDetected(res.code);
+          }
         }
         if (runToken === _sscCamRunToken && _sscCamActive) {
           _sscCamRaf = setTimeout(tickScan, scanDelayMs);
@@ -18892,9 +19038,8 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
       await _sscCamHtml5.start(
         preferredDeviceId ? { deviceId: { exact: preferredDeviceId } } : { facingMode: 'environment' },
         {
-          fps: 12,
-          qrbox: (vw, vh) => ({ width: Math.max(180, Math.round(vw * 0.80)), height: Math.max(90, Math.round(vh * 0.44)) }),
-          aspectRatio: 1.6
+          fps: 10,
+          qrbox: (vw, vh) => ({ width: Math.max(180, Math.round(vw * 0.82)), height: Math.max(90, Math.round(vh * 0.44)) })
         },
         (decoded) => { if (!_sscCamPaused) onStoreStockBarcodeDetected(decoded); },
         () => {}
@@ -18939,10 +19084,64 @@ function stopStoreStockCameraScanner() {
   if (torchBtn) { torchBtn.style.display = 'none'; torchBtn.textContent = '🔦 Light'; }
 }
 
+var _sscZoneCommitted = false;
+
+function updateStoreStockZoneCommitUI_() {
+  const bar = document.getElementById('ssc-zone-commit-bar');
+  const lbl = document.getElementById('ssc-zone-bar-label');
+  const sel = document.getElementById('ssc-active-zone-select');
+  const btn = document.getElementById('ssc-zone-commit-btn');
+  if (!bar || !sel || !btn) return;
+
+  if (_sscZoneCommitted) {
+    bar.style.borderColor = 'var(--brand-teal)';
+    bar.style.borderLeftColor = 'var(--brand-teal)';
+    if (lbl) {
+      lbl.style.color = 'var(--brand-teal)';
+      lbl.textContent = '🔒 Counting Aisle:';
+    }
+    sel.disabled = true;
+    sel.style.opacity = '0.92';
+    btn.className = 'co-subtle-toggle-btn';
+    btn.style.cssText = 'flex:none; padding:6px 11px; font-size:11.5px; border-radius:8px; white-space:nowrap;';
+    btn.textContent = 'Change Aisle';
+  } else {
+    bar.style.borderColor = 'var(--amber-zone)';
+    bar.style.borderLeftColor = 'var(--amber-zone)';
+    if (lbl) {
+      lbl.style.color = 'var(--amber-zone)';
+      lbl.textContent = '📍 Select Aisle:';
+    }
+    sel.disabled = false;
+    sel.style.opacity = '1';
+    btn.className = 'btn btn-green';
+    btn.style.cssText = 'flex:none; padding:7px 13px; font-size:11.5px; border-radius:8px; white-space:nowrap;';
+    btn.textContent = '✓ Commit to Aisle';
+  }
+}
+
+function toggleStoreStockZoneCommit() {
+  const sel = document.getElementById('ssc-active-zone-select');
+  const banner = document.getElementById('ssc-status-banner');
+  if (_sscZoneCommitted) {
+    _sscZoneCommitted = false;
+    updateStoreStockZoneCommitUI_();
+    if (banner) banner.textContent = 'Pick the next aisle above and tap "✓ Commit to Aisle".';
+    if (sel) sel.focus();
+  } else {
+    if (sel && sel.value) _sscActiveZone = String(sel.value).trim();
+    _sscZoneCommitted = true;
+    updateStoreStockZoneCommitUI_();
+    saveStoreStockDraftToLocal();
+    updateStoreStockUncountedUI();
+    if (banner) banner.textContent = '🔒 Committed to ' + _sscActiveZone + ' — every scan will log to this aisle.';
+  }
+}
+
 function setActiveStoreStockZone(zoneVal) {
   _sscActiveZone = String(zoneVal || SOMBREROS_SSC_ZONES[0]).trim() || SOMBREROS_SSC_ZONES[0];
   const banner = document.getElementById('ssc-status-banner');
-  if (banner) banner.textContent = '📍 Active zone: ' + _sscActiveZone + ' — all scans will tag here.';
+  if (banner) banner.textContent = '📍 Selected: ' + _sscActiveZone + ' — tap "✓ Commit to Aisle" to lock in.';
   saveStoreStockDraftToLocal();
   updateStoreStockUncountedUI();
 }
@@ -19093,6 +19292,10 @@ function addStoreStockCountRow(skipDupPrompt) {
   const zoneSel = document.getElementById('ssc-active-zone-select');
   const currentZone = String((zoneSel && zoneSel.value) || _sscActiveZone || SOMBREROS_SSC_ZONES[0]).trim();
   _sscActiveZone = currentZone;
+  if (!_sscZoneCommitted) {
+    _sscZoneCommitted = true;
+    updateStoreStockZoneCommitUI_();
+  }
 
   if (!product && !sku) {
     if (banner) banner.textContent = 'Scan or select a product first.';
@@ -21853,28 +22056,48 @@ async function startPriceHistoryBarcodeScan() {
         try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
         return;
       }
+      const isIOS = (typeof isInlineScannerIOSV193 === 'function') && isInlineScannerIOSV193();
       _pphCamStream = stream;
       _pphCamActive = true;
       if (h5El) h5El.style.display = 'none';
+      prepVideoElementForIOSV234_(vid);
       vid.srcObject = stream;
       vid.style.display = 'block';
       await vid.play();
       if (ret) ret.style.display = 'flex';
-      setPriceHistoryCamStatus('✓ Point camera at product barcode to load price history', '');
 
+      // Apply continuous autofocus + 2x iOS zoom for sharp close-range scanning
+      try {
+        const track = stream.getVideoTracks()[0];
+        const caps = (track && track.getCapabilities) ? track.getCapabilities() : {};
+        if (caps.focusMode && caps.focusMode.includes('continuous')) {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }
+        if (isIOS && caps.zoom && Number(caps.zoom.max) > 1.1) {
+          const targetZ = Math.min(2, Number(caps.zoom.max));
+          track.applyConstraints({ advanced: [{ zoom: targetZ }] }).catch(() => {});
+        }
+      } catch (e) {}
+
+      setPriceHistoryCamStatus(
+        isIOS
+          ? '✓ iOS camera ready — hold barcode 6–8 in back or tap 📸 Snap'
+          : '✓ Point camera at product barcode to load price history',
+        ''
+      );
+
+      let _pphFrameIdx = 0;
       const tick = async () => {
         if (runToken !== _pphCamRunToken || !_pphCamActive || !_pphScannerOpen) return;
         if (vid.readyState >= 2) {
-          try {
-            const codes = await detector.detect(vid);
-            if (runToken === _pphCamRunToken && Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
-              onPriceHistoryBarcodeScanned(codes[0].rawValue);
-              return;
-            }
-          } catch (e) {}
+          const res = await detectBarcodeFromVideoFrameV234_(detWrap, vid, _pphFrameIdx++);
+          if (runToken === _pphCamRunToken && res.code) {
+            onPriceHistoryBarcodeScanned(res.code);
+            return;
+          }
         }
         if (runToken === _pphCamRunToken && _pphCamActive && _pphScannerOpen) {
-          _pphCamTimer = setTimeout(tick, 160);
+          _pphCamTimer = setTimeout(tick, 130);
         }
       };
       _pphCamTimer = setTimeout(tick, 120);
