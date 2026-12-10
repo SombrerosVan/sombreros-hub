@@ -23941,7 +23941,7 @@ function renderStoreAnalyticsChart_(data) {
   });
 }
 
-function var _saInlinePphChart = null;
+var _saInlinePphChart = null;
 var _saReturnToProductName = '';
 
 function renderInlineProductSupplierCostFromData_(res, fallbackItem) {
