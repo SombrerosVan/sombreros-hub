@@ -3137,6 +3137,12 @@ return true;
 }
 const modal = document.getElementById('custom-modal');
 if (modal && modal.style.display === 'flex') return true;
+if ((typeof _inlineCamStream !== 'undefined' && _inlineCamStream) ||
+    (typeof _inlineCamHtml5 !== 'undefined' && _inlineCamHtml5) ||
+    (typeof _sscCamActive !== 'undefined' && _sscCamActive) ||
+    (typeof _pphCamActive !== 'undefined' && _pphCamActive)) {
+  return true;
+}
 const cashView = document.getElementById('view-cashout');
 if (cashView && cashView.classList.contains('active')) {
 if (typeof cashOutAdminSubTab !== 'undefined' && (cashOutAdminSubTab === 'batch' || cashOutAdminSubTab === 'deposit')) {

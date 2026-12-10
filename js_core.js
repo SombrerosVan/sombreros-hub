@@ -96,7 +96,7 @@ function applyTempStockScopeUI() {
       if (!keep) el.style.display = 'none';
       else el.style.display = '';
     } else {
-      if (el.style.display === 'none' && id !== 'nav-store-stock-count') {
+      if (el.style.display === 'none') {
         el.style.display = '';
       }
     }
@@ -1764,15 +1764,15 @@ pill.style.background = 'rgba(56,189,248,0.10)';
 pill.style.borderColor = 'rgba(56,189,248,0.35)';
 }
 }
-function openPinLoginOverlay() {
+function openPinLoginOverlay(customMsg) {
 enteredPinBuffer = '';
 updatePinDotsUI();
 const msg = document.getElementById('pin-status-msg');
 if (msg) {
-msg.style.color = 'var(--text-muted)';
-msg.innerText = currentLang === 'es'
+msg.style.color = customMsg ? 'var(--amber-zone)' : 'var(--text-muted)';
+msg.innerText = customMsg || (currentLang === 'es'
 ? 'Ingresa tu PIN personal de 4 dígitos'
-: 'Enter your personal 4-digit POS PIN';
+: 'Enter your personal 4-digit POS PIN');
 }
 const authActions = document.getElementById('pin-authenticated-actions');
 const stayBtn = document.getElementById('pin-stay-btn');
@@ -1803,6 +1803,7 @@ msg.innerText = currentLang === 'es'
 }
 return;
 }
+window._pendingStockCountAfterPin = false;
 const overlay = document.getElementById('pin-login-overlay');
 if (overlay) overlay.style.display = 'none';
 }
@@ -1862,7 +1863,9 @@ employeeRoles[empName] = serverRole;
 isUserAuthenticated = true;
 setLoggedInUser(empName);
 closePinLoginOverlay();
-if (serverRole === 'temp_stock_count' || isTempStockCountUser()) {
+const wantStockCount = Boolean(window._pendingStockCountAfterPin);
+window._pendingStockCountAfterPin = false;
+if (serverRole === 'temp_stock_count' || isTempStockCountUser() || (wantStockCount && isAdminUser(empName))) {
   if (typeof openStoreStockCountView === 'function') openStoreStockCountView();
   else switchView('store-stock-count');
 } else {

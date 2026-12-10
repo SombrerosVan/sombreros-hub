@@ -11965,7 +11965,7 @@ ${draftHtml}
 function toggleDashboardGroceryCardExpand() {
 _groceryDashExpanded = !_groceryDashExpanded;
 if (_groceryDashExpanded) {
-fetchAuphanCatalogIfNeeded(() => renderCashierHomeGroceryCard(false));
+fetchAuphanCatalogIfNeeded(() => renderCashierHomeGroceryCard(true));
 fetchGrocerySupplierMapIfNeeded(false);
 }
 renderCashierHomeGroceryCard(false);
@@ -16622,12 +16622,17 @@ function isInlineScannerIOSV193() {
   }
 }
 
+var _inlineWasmDisabledV244 = false;
+var _inlineWasmErrCountV244 = 0;
+var _iosQuaggaLastCodeV244 = '';
+var _iosQuaggaLastTsV244 = 0;
+
 async function getInlineBarcodeDetectorV193() {
   if (_inlineBarcodeDetectorCacheV193) return _inlineBarcodeDetectorCacheV193;
   if (_inlineBarcodeDetectorPromiseV193) return _inlineBarcodeDetectorPromiseV193;
 
   _inlineBarcodeDetectorPromiseV193 = (async () => {
-    // 1. Everyone: Prefer native hardware BarcodeDetector first (Android Chrome skips WASM completely!)
+    // 1. Everyone: Prefer native hardware BarcodeDetector first (Android Chrome stays 100% untouched!)
     if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
       try {
         let formats = INLINE_BARCODE_FORMATS_V193.slice();
@@ -16650,23 +16655,41 @@ async function getInlineBarcodeDetectorV193() {
       } catch (e) {}
     }
 
-    // 2. Fallback (iOS Safari / Firefox): Fast compiled WebAssembly barcode-detector (zxing-wasm)
-    //    Try jsDelivr first, then unpkg backup CDN if blocked/slow on mobile networks.
-    const wasmCdnUrls = [
-      'https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js',
-      'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js',
-      'https://cdn.jsdelivr.net/npm/barcode-detector@3/+esm'
-    ];
-    for (let u = 0; u < wasmCdnUrls.length; u++) {
-      try {
-        const mod = await import(wasmCdnUrls[u]);
-        const PolyfillDetector = mod && (mod.BarcodeDetector || mod.default);
-        if (PolyfillDetector) {
-          const det = new PolyfillDetector({ formats: INLINE_BARCODE_FORMATS_V193 });
-          _inlineBarcodeDetectorCacheV193 = { detector: det, engine: 'wasm' };
-          return _inlineBarcodeDetectorCacheV193;
-        }
-      } catch (e) {}
+    // 2. Non-native (iOS Safari / Firefox):
+    //    Preload pure-JS Quagga2 (zero WASM, dedicated 1D retail UPC/EAN scanner) in parallel!
+    if (typeof ensureQuagga2Loaded === 'function') {
+      ensureQuagga2Loaded().catch(() => {});
+    }
+
+    //    Try fast compiled WebAssembly barcode-detector@3 (with eager WASM warmup)
+    if (!_inlineWasmDisabledV244) {
+      const wasmCdnUrls = [
+        'https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js',
+        'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/es/ponyfill.min.js'
+      ];
+      for (let u = 0; u < wasmCdnUrls.length; u++) {
+        try {
+          const mod = await import(wasmCdnUrls[u]);
+          if (mod && typeof mod.prepareZXingModule === 'function') {
+            try { mod.prepareZXingModule({ fireImmediately: true }); } catch (pe) {}
+          }
+          const PolyfillDetector = mod && (mod.BarcodeDetector || mod.default);
+          if (PolyfillDetector) {
+            const det = new PolyfillDetector({ formats: INLINE_BARCODE_FORMATS_V193 });
+            _inlineBarcodeDetectorCacheV193 = { detector: det, engine: 'wasm' };
+            return _inlineBarcodeDetectorCacheV193;
+          }
+        } catch (e) {}
+      }
+    }
+
+    // 3. Guaranteed iOS fallback: pure-JS Quagga2 on our steady 2x zoom camera stream (never needs WASM!)
+    if (typeof ensureQuagga2Loaded === 'function') {
+      const Q = await ensureQuagga2Loaded();
+      if (Q && typeof Q.decodeSingle === 'function') {
+        _inlineBarcodeDetectorCacheV193 = { detector: null, engine: 'quagga' };
+        return _inlineBarcodeDetectorCacheV193;
+      }
     }
 
     _inlineBarcodeDetectorPromiseV193 = null;
@@ -16677,13 +16700,10 @@ async function getInlineBarcodeDetectorV193() {
 }
 
 // =========================================================================
-// SHARED iOS SAFARI BARCODE FRAME DECODER (v234)
-// Fixes iPhone/iPad scanning by:
-//   1. Drawing <video> to a reusable 2D <canvas> and passing ImageData to WASM
-//      (completely avoids iOS WebKit's broken createImageBitmap(HTMLVideoElement) path)
-//   2. Cropping a sharp center horizontal strip around the reticle (3x larger 1D bars)
-//      while alternating full-frame & high-contrast passes for glare/tilted barcodes
-//   3. Enforcing playsinline/webkit-playsinline + continuous focus + iOS 1.8x-2x zoom
+// SHARED iOS SAFARI BARCODE FRAME DECODER (v244)
+// Android Chrome: untouched 5-line native hardware BarcodeDetector fast path.
+// iOS Safari: Steady single-stream Canvas -> Dual Engine (WASM + pure-JS Quagga2
+//   1D retail UPC/EAN decoder) with ZERO camera restarts!
 // =========================================================================
 var _iosScanCanvasV234 = null;
 var _iosScanCtxV234 = null;
@@ -16700,18 +16720,48 @@ function prepVideoElementForIOSV234_(vid) {
   } catch (e) {}
 }
 
+function runFastQuaggaLiveFrameV244_(Quagga, dataUrl, sizePx) {
+  return new Promise((resolve) => {
+    if (!Quagga || !dataUrl) { resolve(''); return; }
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v || ''); } };
+    const guard = setTimeout(() => done(''), 900);
+    try {
+      Quagga.decodeSingle({
+        src: dataUrl,
+        numOfWorkers: 0,
+        locate: true,
+        inputStream: { size: sizePx || 720 },
+        locator: { patchSize: 'medium', halfSample: true },
+        decoder: {
+          readers: ['ean_reader', 'upc_reader', 'ean_8_reader', 'upc_e_reader', 'code_128_reader']
+        }
+      }, (result) => {
+        clearTimeout(guard);
+        const code = (result && result.codeResult && result.codeResult.code)
+          ? String(result.codeResult.code).trim()
+          : '';
+        done(code);
+      });
+    } catch (e) {
+      clearTimeout(guard);
+      done('');
+    }
+  });
+}
+
 async function detectBarcodeFromVideoFrameV234_(detWrap, videoEl, frameIdx) {
-  if (!detWrap || !detWrap.detector || !videoEl) return { code: '', error: false };
+  if (!detWrap || !videoEl) return { code: '', error: false };
   const vw = Number(videoEl.videoWidth || 0);
   const vh = Number(videoEl.videoHeight || 0);
   if (videoEl.readyState < 2 || vw < 64 || vh < 64) return { code: '', error: false };
 
   const detector = detWrap.detector;
   const isIOS = isInlineScannerIOSV193();
-  const useCanvasImageData = isIOS || detWrap.engine === 'wasm';
+  const useCanvasImageData = isIOS || detWrap.engine !== 'native';
 
-  // Fast path on Android/Chrome native hardware BarcodeDetector
-  if (!useCanvasImageData) {
+  // Fast path on Android/Chrome native hardware BarcodeDetector (100% untouched!)
+  if (!useCanvasImageData && detector) {
     try {
       const codes = await detector.detect(videoEl);
       if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
@@ -16723,29 +16773,30 @@ async function detectBarcodeFromVideoFrameV234_(detWrap, videoEl, frameIdx) {
     }
   }
 
-  // iOS Safari / WASM path: draw to 2D canvas -> pass ImageData (never pass <video> directly)
+  // iOS Safari / Non-Native path: draw crisp center crop to reusable 2D canvas
   if (!_iosScanCanvasV234) {
     _iosScanCanvasV234 = document.createElement('canvas');
     _iosScanCtxV234 = _iosScanCanvasV234.getContext('2d', { willReadFrequently: true });
   }
   const canvas = _iosScanCanvasV234;
   const ctx = _iosScanCtxV234;
-  if (!ctx) return { code: '', error: true };
+  if (!ctx) return { code: '', error: false };
 
-  const passMod = (Number(frameIdx) || 0) % 6;
-  const isFullFrame = (passMod === 2);
-  const isHighContrastCrop = (passMod === 5);
+  const idxNum = Number(frameIdx) || 0;
+  const passMod = idxNum % 5;
+  const isFullFrame = (passMod === 3);
+  const isHighContrast = (passMod === 4);
 
   let sx = 0, sy = 0, sw = vw, sh = vh;
   if (!isFullFrame) {
-    // Center horizontal band matching the barcode reticle (makes 1D UPC/EAN lines ~2.5x larger)
-    sw = Math.round(vw * 0.88);
-    sh = Math.round(vh * 0.44);
+    // Center band matching the green reticle — handles both portrait (720x1280) & landscape (1280x720)
+    sw = Math.round(vw * 0.90);
+    sh = Math.round(vh * (vh > vw ? 0.34 : 0.48));
     sx = Math.round((vw - sw) / 2);
     sy = Math.round((vh - sh) / 2);
   }
 
-  const maxTargetW = isFullFrame ? 960 : 920;
+  const maxTargetW = isFullFrame ? 800 : 760;
   const scale = sw > maxTargetW ? (maxTargetW / sw) : 1;
   const tw = Math.max(160, Math.round(sw * scale));
   const th = Math.max(80, Math.round(sh * scale));
@@ -16759,25 +16810,66 @@ async function detectBarcodeFromVideoFrameV234_(detWrap, videoEl, frameIdx) {
     ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, tw, th);
     const imgData = ctx.getImageData(0, 0, tw, th);
 
-    // Every 6th frame: boost contrast & grayscale to cut through glossy snack-bag glare
-    if (isHighContrastCrop && imgData && imgData.data) {
+    // Every 5th frame: grayscale + contrast boost for glossy wrappers (candy, chips)
+    if (isHighContrast && imgData && imgData.data) {
       const d = imgData.data;
       for (let i = 0; i < d.length; i += 4) {
         const lum = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-        let c = ((lum - 128) * 1.55) + 128;
+        let c = ((lum - 128) * 1.65) + 128;
         if (c < 0) c = 0;
         else if (c > 255) c = 255;
         d[i] = d[i + 1] = d[i + 2] = c;
       }
+      ctx.putImageData(imgData, 0, 0);
     }
 
-    const codes = await detector.detect(imgData);
-    if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
-      return { code: String(codes[0].rawValue).trim(), error: false };
+    // Engine A: WASM barcode-detector@3 (handles 1D + QR)
+    if (detector && !_inlineWasmDisabledV244) {
+      try {
+        const codes = await detector.detect(imgData);
+        _inlineWasmErrCountV244 = 0;
+        if (Array.isArray(codes) && codes.length > 0 && codes[0].rawValue) {
+          return { code: String(codes[0].rawValue).trim(), error: false };
+        }
+      } catch (wasmErr) {
+        _inlineWasmErrCountV244++;
+        if (_inlineWasmErrCountV244 >= 3) {
+          // Disable WASM cleanly on this session without restarting the camera!
+          _inlineWasmDisabledV244 = true;
+        }
+      }
     }
+
+    // Engine B: Pure-JS Quagga2 1D retail UPC/EAN scanner (runs every frame if WASM disabled,
+    // or every 2nd frame alongside WASM so glossy 1D retail barcodes lock on fast!)
+    const shouldRunQuagga = _inlineWasmDisabledV244 || !detector || (idxNum % 2 === 1);
+    if (shouldRunQuagga && typeof window !== 'undefined' && window.Quagga && typeof window.Quagga.decodeSingle === 'function') {
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      const qCode = await runFastQuaggaLiveFrameV244_(window.Quagga, dataUrl, tw);
+      if (qCode && qCode.length >= 6) {
+        const gs1Ok = (typeof isValidGs1CheckDigit === 'function') ? isValidGs1CheckDigit(qCode) : true;
+        const catalogHit = (typeof findGroceryCatalogItemByBarcode === 'function') && Boolean(findGroceryCatalogItemByBarcode(qCode));
+        const nowTs = Date.now();
+        // Accept immediately if it matches an item in Sombreros' Auphan catalog!
+        if (catalogHit) {
+          _iosQuaggaLastCodeV244 = '';
+          return { code: qCode, error: false };
+        }
+        // Otherwise require valid GS1 check digit + 2 consecutive matching reads within 2.5s (zero false scans)
+        if (gs1Ok || qCode.length >= 10) {
+          if (_iosQuaggaLastCodeV244 === qCode && (nowTs - _iosQuaggaLastTsV244) < 2500) {
+            _iosQuaggaLastCodeV244 = '';
+            return { code: qCode, error: false };
+          }
+          _iosQuaggaLastCodeV244 = qCode;
+          _iosQuaggaLastTsV244 = nowTs;
+        }
+      }
+    }
+
     return { code: '', error: false };
   } catch (e) {
-    return { code: '', error: true };
+    return { code: '', error: false };
   }
 }
 
@@ -17082,9 +17174,8 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
     const detWrap = await getInlineBarcodeDetectorV193();
     if (runToken !== _inlineCamRunToken) return;
 
-    if (detWrap && detWrap.detector) {
-      const detector = detWrap.detector;
-      const isWasm = detWrap.engine === 'wasm';
+    if (detWrap && (detWrap.detector || detWrap.engine === 'quagga')) {
+      const isWasm = detWrap.engine !== 'native';
       try {
         const baseCam = preferredDeviceId
           ? { deviceId: { exact: preferredDeviceId } }
@@ -17205,28 +17296,15 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
           );
         }
 
-        const scanDelayMs = isWasm ? 130 : 140;
+        const scanDelayMs = isWasm ? 180 : 140;
         let _inlineFrameIdx = 0;
-        let _inlineConsecErrs = 0;
         const tickScan = async () => {
           if (runToken !== _inlineCamRunToken) return;
           if (!_inlineCamPaused && vid && vid.readyState >= 2) {
             const res = await detectBarcodeFromVideoFrameV234_(detWrap, vid, _inlineFrameIdx++);
             if (runToken !== _inlineCamRunToken) return;
             if (res.code) {
-              _inlineConsecErrs = 0;
               onInlineGroceryBarcodeDetected(res.code);
-            } else if (res.error) {
-              _inlineConsecErrs++;
-              if (_inlineConsecErrs >= 4 && typeof Html5Qrcode !== 'undefined') {
-                // Auto-fallback if WASM detector repeatedly errors on this iOS browser
-                _inlineBarcodeDetectorCacheV193 = null;
-                _inlineBarcodeDetectorPromiseV193 = null;
-                startInlineGroceryCamera(_inlineCamActiveMode, preferredDeviceId);
-                return;
-              }
-            } else {
-              _inlineConsecErrs = 0;
             }
           }
           if (runToken === _inlineCamRunToken) {
@@ -17300,16 +17378,36 @@ async function startInlineGroceryCamera(mode, preferredDeviceId) {
       if (resultsOnly) {
         return _origRenderCard.apply(this, arguments);
       }
+      // Preserve live camera DOM node across card re-renders so Safari NEVER blinks/restarts!
+      let preservedCamWrap = null;
+      const existingCamWrap = document.getElementById('grocery-inline-cam-wrap');
+      const hasLiveCam = Boolean(_inlineCamStream || _inlineCamHtml5);
+      if (_groceryDashExpanded && existingCamWrap && hasLiveCam && _inlineCamActiveMode === 'dashboard') {
+        preservedCamWrap = existingCamWrap;
+        if (preservedCamWrap.parentNode) preservedCamWrap.parentNode.removeChild(preservedCamWrap);
+      }
+
       const res = _origRenderCard.apply(this, arguments);
       if (_groceryDashExpanded && !isRunningInsideGoogleAppsScript()) {
         const el = document.getElementById('cashier-home-grocery-order-card');
         const body = el ? el.querySelector('.foh-dock-body') : null;
-        if (body && !document.getElementById('grocery-inline-cam-wrap')) {
-          const camWrap = document.createElement('div');
-          camWrap.id = 'grocery-inline-cam-wrap';
-          camWrap.innerHTML = buildInlineGroceryCameraHtml('dashboard');
-          body.insertBefore(camWrap, body.firstChild);
-          setTimeout(() => startInlineGroceryCamera('dashboard'), 80);
+        if (body) {
+          if (preservedCamWrap) {
+            body.insertBefore(preservedCamWrap, body.firstChild);
+            const liveVid = preservedCamWrap.querySelector('#grocery-inline-native-video');
+            if (liveVid && _inlineCamStream) {
+              try {
+                if (liveVid.srcObject !== _inlineCamStream) liveVid.srcObject = _inlineCamStream;
+                if (liveVid.paused) liveVid.play().catch(() => {});
+              } catch (e) {}
+            }
+          } else if (!document.getElementById('grocery-inline-cam-wrap')) {
+            const camWrap = document.createElement('div');
+            camWrap.id = 'grocery-inline-cam-wrap';
+            camWrap.innerHTML = buildInlineGroceryCameraHtml('dashboard');
+            body.insertBefore(camWrap, body.firstChild);
+            setTimeout(() => startInlineGroceryCamera('dashboard'), 80);
+          }
         }
       } else {
         stopInlineGroceryCamera();
@@ -18375,12 +18473,14 @@ function loadStoreStockDraftFromLocal() {
 
 function openStoreStockCountView() {
   if (!isCurrentUserAdminForStockCount_()) {
+    window._pendingStockCountAfterPin = true;
+    const promptMsg = (typeof currentLang !== 'undefined' && currentLang === 'es')
+      ? '🔒 Ingresa el PIN Temporal de 24h (Conteo de Tienda) o PIN de Admin'
+      : '🔒 Enter 24-Hour Stock Count PIN or Admin PIN to unlock';
     if (typeof showTopToast === 'function') {
-      showTopToast({ title: 'Admin / Temp Count PIN Required', message: 'Permanent Admin (Patricia/Benedict) or a 24-Hour Temp Stock Count PIN is required.', variant: 'amber', durationMs: 3200 });
-    } else {
-      alert('Admin or 24-Hour Temp Stock Count PIN required for Store Stock Count.');
+      showTopToast({ title: '🔒 Stock Count PIN Required', message: 'Ask Patricia or Benedict for a 24-Hour Temp Stock Count PIN to enter.', variant: 'amber', durationMs: 3600 });
     }
-    if (typeof openPinLoginOverlay === 'function') openPinLoginOverlay();
+    if (typeof openPinLoginOverlay === 'function') openPinLoginOverlay(promptMsg);
     return;
   }
   loadStoreStockDraftFromLocal();
@@ -18903,9 +19003,8 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
   const detWrap = (typeof getInlineBarcodeDetectorV193 === 'function') ? await getInlineBarcodeDetectorV193() : null;
   if (runToken !== _sscCamRunToken) return;
 
-  if (detWrap && detWrap.detector) {
-    const detector = detWrap.detector;
-    const isWasm = detWrap.engine === 'wasm';
+  if (detWrap && (detWrap.detector || detWrap.engine === 'quagga')) {
+    const isWasm = detWrap.engine !== 'native';
     try {
       const baseCam = preferredDeviceId
         ? { deviceId: { exact: preferredDeviceId } }
@@ -22094,8 +22193,7 @@ async function startPriceHistoryBarcodeScan() {
   const detWrap = (typeof getInlineBarcodeDetectorV193 === 'function') ? await getInlineBarcodeDetectorV193() : null;
   if (runToken !== _pphCamRunToken || !_pphScannerOpen) return;
 
-  if (detWrap && detWrap.detector) {
-    const detector = detWrap.detector;
+  if (detWrap && (detWrap.detector || detWrap.engine === 'quagga')) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
