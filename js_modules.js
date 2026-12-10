@@ -18383,6 +18383,183 @@ function resetStoreStockZonesToDefault() {
   }
 }
 
+const SOMBREROS_SSC_ZONE_MAP_KEY = 'sombreros_ssc_zone_map_v1';
+var _sscDragZoneFromIdx = -1;
+
+function getStoreStockZoneMapUrl() {
+  try {
+    return String(safeStorageGet(SOMBREROS_SSC_ZONE_MAP_KEY, '') || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+function saveStoreStockZoneMapUrl(dataUrl, skipCloudSave) {
+  const clean = String(dataUrl || '').trim();
+  safeStorageSet(SOMBREROS_SSC_ZONE_MAP_KEY, clean);
+  updateStoreStockZoneMapUI_();
+  if (!skipCloudSave && typeof saveSombrerosState === 'function') {
+    saveSombrerosState(true);
+  }
+}
+
+function updateStoreStockZoneMapUI_() {
+  const url = getStoreStockZoneMapUrl();
+  const mapBtn = document.getElementById('ssc-zone-map-btn');
+  if (mapBtn) mapBtn.style.display = url ? 'inline-flex' : 'none';
+
+  const prevWrap = document.getElementById('settings-ssc-map-preview-wrap');
+  const prevImg = document.getElementById('settings-ssc-map-preview-img');
+  const rmBtn = document.getElementById('settings-ssc-map-remove-btn');
+  if (prevWrap && prevImg) {
+    if (url) {
+      prevImg.src = url;
+      prevWrap.style.display = 'block';
+    } else {
+      prevImg.removeAttribute('src');
+      prevWrap.style.display = 'none';
+    }
+  }
+  if (rmBtn) rmBtn.style.display = url ? 'inline-flex' : 'none';
+}
+
+function handleStoreStockZoneMapUpload(evt) {
+  const file = evt && evt.target && evt.target.files ? evt.target.files[0] : null;
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const maxDim = 1400;
+      let w = img.width || 1200;
+      let h = img.height || 800;
+      if (w > maxDim || h > maxDim) {
+        const scale = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+      }
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      let outUrl = c.toDataURL('image/jpeg', 0.80);
+      if (outUrl.length > 260000) {
+        outUrl = c.toDataURL('image/jpeg', 0.65);
+      }
+      saveStoreStockZoneMapUrl(outUrl, false);
+      if (typeof showTopToast === 'function') {
+        showTopToast({ title: '✓ Zone Map Uploaded', message: 'Staff can now tap 🗺 Zone Map on Store Stock Count.', variant: 'procedure', durationMs: 3000 });
+      }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+  if (evt && evt.target) evt.target.value = '';
+}
+
+function removeStoreStockZoneMap() {
+  saveStoreStockZoneMapUrl('', false);
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: 'Zone Map Removed', message: 'Removed the store zone map image.', variant: 'amber', durationMs: 2200 });
+  }
+}
+
+function openStoreStockZoneMapModal() {
+  const url = getStoreStockZoneMapUrl();
+  if (!url) {
+    showInfo('No store zone map uploaded yet. Upload one in App Settings → Store Stock Count Controls.');
+    return;
+  }
+  const ov = document.getElementById('ssc-zone-map-lightbox');
+  const img = document.getElementById('ssc-map-lb-img');
+  const leg = document.getElementById('ssc-map-lb-legend');
+  if (!ov || !img) return;
+  img.src = url;
+  if (leg) {
+    const zones = getStoreStockZonesList();
+    leg.innerHTML = zones.map((z, i) => {
+      const isCur = z === _sscActiveZone;
+      return `<span style="font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; background:${isCur ? 'rgba(32,227,178,0.16)' : 'var(--bg-layer-2)'}; border:1px solid ${isCur ? 'var(--brand-teal)' : 'var(--card-border)'}; color:${isCur ? 'var(--brand-teal)' : 'var(--text-secondary)'};">${i + 1}. ${escapeCashOutHtml(z)}</span>`;
+    }).join('');
+  }
+  ov.style.display = 'flex';
+}
+
+function closeStoreStockZoneMapModal() {
+  const ov = document.getElementById('ssc-zone-map-lightbox');
+  if (ov) ov.style.display = 'none';
+}
+
+function moveStoreStockZoneInSettings(idx, delta) {
+  const list = getStoreStockZonesList();
+  const target = idx + Number(delta || 0);
+  if (idx < 0 || idx >= list.length || target < 0 || target >= list.length) return;
+  const moved = list.splice(idx, 1)[0];
+  list.splice(target, 0, moved);
+  saveStoreStockZonesList(list, false);
+}
+
+function onSscZoneDragStart(evt, idx) {
+  if (evt && evt.target && evt.target.tagName === 'INPUT') {
+    evt.preventDefault();
+    return;
+  }
+  _sscDragZoneFromIdx = idx;
+  try {
+    evt.dataTransfer.effectAllowed = 'move';
+    evt.dataTransfer.setData('text/plain', String(idx));
+  } catch (e) {}
+  if (evt && evt.currentTarget) evt.currentTarget.style.opacity = '0.45';
+}
+
+function onSscZoneDragOver(evt) {
+  if (evt) {
+    evt.preventDefault();
+    if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'move';
+    if (evt.currentTarget) {
+      evt.currentTarget.style.borderColor = 'var(--brand-teal)';
+      evt.currentTarget.style.background = 'rgba(32,227,178,0.10)';
+    }
+  }
+}
+
+function onSscZoneDragLeave(evt) {
+  if (evt && evt.currentTarget) {
+    evt.currentTarget.style.borderColor = 'transparent';
+    evt.currentTarget.style.background = 'transparent';
+  }
+}
+
+function onSscZoneDrop(evt, toIdx) {
+  if (evt) {
+    evt.preventDefault();
+    if (evt.currentTarget) {
+      evt.currentTarget.style.borderColor = 'transparent';
+      evt.currentTarget.style.background = 'transparent';
+    }
+  }
+  const fromIdx = _sscDragZoneFromIdx;
+  _sscDragZoneFromIdx = -1;
+  if (fromIdx < 0 || fromIdx === toIdx) return;
+  const list = getStoreStockZonesList();
+  if (fromIdx >= list.length || toIdx < 0 || toIdx >= list.length) return;
+  const moved = list.splice(fromIdx, 1)[0];
+  list.splice(toIdx, 0, moved);
+  saveStoreStockZonesList(list, false);
+}
+
+function onSscZoneDragEnd(evt) {
+  _sscDragZoneFromIdx = -1;
+  if (evt && evt.currentTarget) {
+    evt.currentTarget.style.opacity = '1';
+    evt.currentTarget.style.borderColor = 'transparent';
+    evt.currentTarget.style.background = 'transparent';
+  }
+}
+
 function renderStoreStockCountSettingsUI() {
   const c = getStoreStockCountBackendConfig();
   const wEl = document.getElementById('settings-ssc-allow-write');
@@ -18398,12 +18575,29 @@ function renderStoreStockCountSettingsUI() {
   if (zListEl) {
     const zones = getStoreStockZonesList();
     zListEl.innerHTML = zones.map((z, idx) => `
-      <div style="display:flex; align-items:center; gap:6px;">
-        <input type="text" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 9px; font-size:12px; font-weight:700; flex:1;" value="${escapeCashOutHtml(z)}" onchange="renameStoreStockZoneInSettings(${idx}, this.value)">
+      <div class="ssc-zone-drag-row" draggable="true"
+           ondragstart="onSscZoneDragStart(event, ${idx})"
+           ondragover="onSscZoneDragOver(event)"
+           ondragleave="onSscZoneDragLeave(event)"
+           ondrop="onSscZoneDrop(event, ${idx})"
+           ondragend="onSscZoneDragEnd(event)"
+           style="display:flex; align-items:center; gap:5px; padding:2px 3px; border:1.5px dashed transparent; border-radius:9px; transition:border-color 0.12s ease, background-color 0.12s ease;">
+        <span title="Drag to reorder" style="cursor:grab; user-select:none; color:var(--text-muted); font-size:15px; padding:2px 5px; line-height:1; flex-shrink:0;">⠿</span>
+        <span style="font-size:10.5px; font-weight:800; color:var(--text-muted); min-width:18px; text-align:right; flex-shrink:0;">${idx + 1}.</span>
+        <input type="text" class="notes-box"
+               style="min-height:32px; margin-bottom:0; padding:4px 9px; font-size:12px; font-weight:700; flex:1;"
+               value="${escapeCashOutHtml(z)}"
+               onmousedown="const r=this.closest('.ssc-zone-drag-row'); if(r) r.setAttribute('draggable','false');"
+               onblur="const r=this.closest('.ssc-zone-drag-row'); if(r) r.setAttribute('draggable','true');"
+               onmouseup="const r=this.closest('.ssc-zone-drag-row'); if(r) r.setAttribute('draggable','true');"
+               onchange="renameStoreStockZoneInSettings(${idx}, this.value)">
+        <button type="button" onclick="moveStoreStockZoneInSettings(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move up" style="width:26px; height:28px; border-radius:7px; border:1px solid var(--card-border); background:var(--bg-layer-2); color:var(--text-main); font-size:11px; font-weight:900; cursor:${idx === 0 ? 'default' : 'pointer'}; opacity:${idx === 0 ? '0.32' : '1'};">↑</button>
+        <button type="button" onclick="moveStoreStockZoneInSettings(${idx}, 1)" ${idx === zones.length - 1 ? 'disabled' : ''} title="Move down" style="width:26px; height:28px; border-radius:7px; border:1px solid var(--card-border); background:var(--bg-layer-2); color:var(--text-main); font-size:11px; font-weight:900; cursor:${idx === zones.length - 1 ? 'default' : 'pointer'}; opacity:${idx === zones.length - 1 ? '0.32' : '1'};">↓</button>
         <button type="button" class="trash-btn" style="width:28px; height:28px; font-size:12px;" title="Remove zone" onclick="removeStoreStockZoneInSettings(${idx})">✕</button>
       </div>
     `).join('');
   }
+  updateStoreStockZoneMapUI_();
 }
 
 function updateStoreStockCountSetting(key, val) {
@@ -18496,6 +18690,7 @@ function refreshStoreStockCountUi() {
   populateStoreStockZoneSelect();
   loadStoreStockDraftFromLocal();
   if (typeof updateStoreStockZoneCommitUI_ === 'function') updateStoreStockZoneCommitUI_();
+  if (typeof updateStoreStockZoneMapUI_ === 'function') updateStoreStockZoneMapUI_();
   const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
   const isPermAdm = isPermanentAdminForStockCount_();
   const rolePill = document.getElementById('ssc-role-pill');

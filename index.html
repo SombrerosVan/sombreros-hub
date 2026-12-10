@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=244">
-  <link rel="stylesheet" href="styles.css?v=244">
+  <link rel="manifest" href="manifest.json?v=245">
+  <link rel="stylesheet" href="styles.css?v=245">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +147,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v244</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v245</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -1373,6 +1373,21 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
 </div>
 <div style="height: 100px;"></div>
 </div>
+<div id="ssc-zone-map-lightbox" class="exp-lightbox-overlay" style="z-index:9920;" onclick="if (event.target === this) closeStoreStockZoneMapModal();">
+<div class="exp-lightbox-card" style="max-width:min(820px, 96vw); align-items:stretch; max-height:92vh; overflow-y:auto;">
+<div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+<div>
+<div style="font-size:16px; font-weight:900; color:var(--text-main);">🗺 Store Counting Zones Map</div>
+<div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Match the aisle number or area on the map before tapping <strong>✓ Commit to Aisle</strong>.</div>
+</div>
+<button type="button" onclick="closeStoreStockZoneMapModal()" class="exp-icon-btn" aria-label="Close">
+<svg class="exp-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+</button>
+</div>
+<img id="ssc-map-lb-img" class="exp-lightbox-img" style="max-height:66vh; width:100%; object-fit:contain;" alt="Store Counting Zone Map">
+<div id="ssc-map-lb-legend" style="display:flex; flex-wrap:wrap; gap:6px; padding-top:4px;"></div>
+</div>
+</div>
 <div id="exp-photo-lightbox" class="exp-lightbox-overlay" onclick="if (event.target === this) closeExpirationPhotoLightbox();">
 <div class="exp-lightbox-card">
 <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;">
@@ -1575,7 +1590,10 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
     </select>
     <button type="button" id="ssc-zone-commit-btn" class="btn btn-green" style="flex:none; padding:7px 13px; font-size:11.5px; border-radius:8px; white-space:nowrap;" onclick="toggleStoreStockZoneCommit()">✓ Commit to Aisle</button>
   </div>
-  <button type="button" id="ssc-uncounted-toggle-btn" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; font-weight:800;" onclick="toggleStoreStockUncountedDrawer()">Uncounted: —</button>
+  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+    <button type="button" id="ssc-zone-map-btn" class="co-subtle-toggle-btn" style="display:none; padding:5px 10px; font-size:11px; font-weight:800; border-color:#38BDF8; color:#38BDF8;" onclick="openStoreStockZoneMapModal()">🗺 Zone Map</button>
+    <button type="button" id="ssc-uncounted-toggle-btn" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; font-weight:800;" onclick="toggleStoreStockUncountedDrawer()">Uncounted: —</button>
+  </div>
 </div>
 <div id="ssc-uncounted-drawer" style="display:none; margin-bottom:10px; padding:10px 11px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:11px;"></div>
 
@@ -2159,7 +2177,7 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
       <div>
         <div style="font-size:12px; font-weight:800; color:var(--text-main);">Store Counting Zones (Aisles &amp; Sections)</div>
-        <div style="font-size:10.5px; color:var(--text-muted);">Rename, add, or remove the sections shown in the Store Stock Count dropdown.</div>
+        <div style="font-size:10.5px; color:var(--text-muted);">Drag <strong>⠿</strong> (or tap <strong>↑ / ↓</strong> on mobile) to reorder, rename, add, or remove sections in the Store Stock Count dropdown.</div>
       </div>
       <button type="button" class="co-subtle-toggle-btn" style="padding:4px 8px; font-size:10.5px;" onclick="resetStoreStockZonesToDefault()">↻ Reset Defaults</button>
     </div>
@@ -2167,6 +2185,25 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
     <div style="display:flex; gap:6px; align-items:center;">
       <input type="text" id="settings-ssc-new-zone-input" class="notes-box" style="min-height:34px; margin-bottom:0; padding:6px 9px; font-size:12px; flex:1;" placeholder="New zone name (e.g., Front Counter, Freezer, Tortillas)..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); addNewStoreStockZoneInSettings(); }">
       <button type="button" class="btn btn-primary" style="flex:none; padding:7px 12px; font-size:11.5px;" onclick="addNewStoreStockZoneInSettings()">+ Add Zone</button>
+    </div>
+  </div>
+  <div style="padding:10px 12px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+      <div>
+        <div style="font-size:12px; font-weight:800; color:var(--text-main);">🗺 Store Counting Zone Map (Visual Key for Staff)</div>
+        <div style="font-size:10.5px; color:var(--text-muted);">Upload a screenshot of your store floor plan (e.g. from Miro) so staff can tap <strong>🗺 Zone Map</strong> right next to the aisle dropdown.</div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <label class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px; cursor:pointer;">
+          📤 Upload Map Image
+          <input type="file" id="settings-ssc-map-file" accept="image/*" style="display:none;" onchange="handleStoreStockZoneMapUpload(event)">
+        </label>
+        <button type="button" id="settings-ssc-map-remove-btn" class="co-subtle-toggle-btn" style="display:none; padding:5px 9px; font-size:11px; color:var(--red-zone); border-color:rgba(239,68,68,0.4);" onclick="removeStoreStockZoneMap()">Remove</button>
+      </div>
+    </div>
+    <div id="settings-ssc-map-preview-wrap" style="display:none; margin-top:8px;">
+      <img id="settings-ssc-map-preview-img" alt="Store Counting Zone Map" onclick="openStoreStockZoneMapModal()" style="width:100%; max-height:220px; object-fit:contain; border-radius:9px; border:1px solid var(--card-border); background:#0B1220; cursor:zoom-in; display:block;">
+      <div style="font-size:10.5px; color:var(--brand-teal); margin-top:4px; font-weight:700;">✓ Live for all staff on Store Stock Count (tap image to preview full size)</div>
     </div>
   </div>
 </div>
@@ -2257,8 +2294,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=244"></script>
-<script src="js_ops.js?v=244"></script>
-<script src="js_modules.js?v=244"></script>
+<script src="js_core.js?v=245"></script>
+<script src="js_ops.js?v=245"></script>
+<script src="js_modules.js?v=245"></script>
 </body>
 </html>
