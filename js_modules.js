@@ -19507,25 +19507,44 @@ function renderStoreStockCountTable() {
   }).join('');
 }
 
-function exportStoreStockItemsToCsv(itemsList, fileLabel) {
+function buildAuphanImportCsvRows_(itemsList, unitOverride) {
   const list = Array.isArray(itemsList) ? itemsList : [];
-  if (!list.length) { showInfo('No counted products to export.'); return; }
-  const escCsv = (v) => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
-  const rows = [['Store Zone', 'Product ID', 'SKU / Barcode', 'Product Name', 'Category', 'POS Stock', 'Counted Qty', 'Variance']];
+  const rows = [['SKU', 'Unit', 'Quantity']];
   list.forEach(it => {
-    const delta = (it.previousStock !== null && it.previousStock !== undefined) ? Math.round((Number(it.countedQty) - Number(it.previousStock)) * 100) / 100 : '';
-    rows.push([it.zone || '', it.productId || '', it.sku || '', it.product || '', it.category || '', it.previousStock !== null && it.previousStock !== undefined ? it.previousStock : '', it.countedQty, delta]);
+    if (!it) return;
+    const rawSku = String(it.sku || it.barcode || it.productId || it.product || '').trim();
+    if (!rawSku) return;
+    const unitVal = (unitOverride !== undefined && unitOverride !== null)
+      ? String(unitOverride).trim()
+      : String(it.auphanUnit || '').trim();
+    const qtyVal = Number(it.countedQty);
+    rows.push([rawSku, unitVal, isFinite(qtyVal) ? qtyVal : 0]);
   });
-  const csv = rows.map(r => r.map(escCsv).join(',')).join('\r\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  return rows;
+}
+
+function triggerCsvDownload_(csvText, fileName) {
+  const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = (fileLabel || ('Sombreros_Store_Stock_Count_' + getLocalDateKey())) + '.csv';
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+function exportStoreStockItemsToCsv(itemsList, fileLabel) {
+  const list = Array.isArray(itemsList) ? itemsList : [];
+  if (!list.length) { showInfo('No counted products to export.'); return; }
+  const escCsv = (v) => {
+    const s = String(v === undefined || v === null ? '' : v);
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  const rows = buildAuphanImportCsvRows_(list, '');
+  const csv = rows.map(r => r.map(escCsv).join(',')).join('\r\n');
+  triggerCsvDownload_(csv, (fileLabel || ('Sombreros_Auphan_Stock_Import_' + getLocalDateKey())) + '.csv');
 }
 
 function exportStoreStockDraftCsv() {
