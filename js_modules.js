@@ -18667,6 +18667,10 @@ function loadStoreStockDraftFromLocal() {
 
 function openStoreStockCountView() {
   if (!isCurrentUserAdminForStockCount_()) {
+    const curStaff = String(currentLoggedInUser || '').trim();
+    if (curStaff && curStaff !== 'Temp Admin' && curStaff !== 'Locked' && !(typeof isTempStockCountUser === 'function' && isTempStockCountUser())) {
+      window._sscPreviousCashierName = curStaff;
+    }
     window._pendingStockCountAfterPin = true;
     const promptMsg = (typeof currentLang !== 'undefined' && currentLang === 'es')
       ? '🔒 Ingresa el PIN Temporal de 24h (Conteo de Tienda) o PIN de Admin'
@@ -19682,6 +19686,10 @@ function addStoreStockCountRow(skipDupPrompt) {
     }
   }
 
+  const whoCounted = (typeof getEffectiveStockCounterDisplayName_ === 'function')
+    ? getEffectiveStockCounterDisplayName_()
+    : (currentLoggedInUser || 'Staff');
+
   if (draftIdx >= 0) {
     sscDraftItems[draftIdx].countedQty = Math.round((Number(sscDraftItems[draftIdx].countedQty || 0) + countedQty) * 100) / 100;
     const prevZones = Array.isArray(sscDraftItems[draftIdx].zones) && sscDraftItems[draftIdx].zones.length
@@ -19690,6 +19698,12 @@ function addStoreStockCountRow(skipDupPrompt) {
     if (!prevZones.includes(currentZone)) prevZones.push(currentZone);
     sscDraftItems[draftIdx].zones = prevZones;
     sscDraftItems[draftIdx].zone = prevZones.join(' + ');
+    const prevStaffList = Array.isArray(sscDraftItems[draftIdx].countedByList) && sscDraftItems[draftIdx].countedByList.length
+      ? sscDraftItems[draftIdx].countedByList
+      : (sscDraftItems[draftIdx].countedBy ? [sscDraftItems[draftIdx].countedBy] : []);
+    if (whoCounted && !prevStaffList.includes(whoCounted)) prevStaffList.push(whoCounted);
+    sscDraftItems[draftIdx].countedByList = prevStaffList;
+    sscDraftItems[draftIdx].countedBy = prevStaffList.join(' + ');
     if (previousStock !== null && sscDraftItems[draftIdx].previousStock === null) {
       sscDraftItems[draftIdx].previousStock = previousStock;
     }
@@ -19702,10 +19716,12 @@ function addStoreStockCountRow(skipDupPrompt) {
       category: category,
       zone: currentZone,
       zones: [currentZone],
+      countedBy: whoCounted,
+      countedByList: [whoCounted],
       previousStock: previousStock,
       countedQty: countedQty
     });
-    if (banner) banner.textContent = '✓ Added ' + (product || sku) + ' (' + countedQty + ') → ' + currentZone;
+    if (banner) banner.textContent = '✓ Added ' + (product || sku) + ' (' + countedQty + ') → ' + currentZone + ' · by ' + whoCounted;
   }
 
   if (skuEl) skuEl.value = '';
@@ -19785,6 +19801,9 @@ function renderStoreStockCountTable() {
     const zoneBadge = it.zone
       ? `<span style="font-size:10px; font-weight:800; color:var(--brand-teal); background:rgba(20,184,166,0.12); border:1px solid rgba(20,184,166,0.32); padding:1px 7px; border-radius:999px;">📍 ${escapeCashOutHtml(it.zone)}</span>`
       : '';
+    const staffBadge = it.countedBy
+      ? `<span style="font-size:10px; font-weight:800; color:#38BDF8; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.32); padding:1px 7px; border-radius:999px;">👤 ${escapeCashOutHtml(it.countedBy)}</span>`
+      : '';
 
     return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:5px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
@@ -19795,7 +19814,7 @@ function renderStoreStockCountTable() {
         </div>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11px; color:var(--text-muted);">
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${zoneBadge}<span>${metaParts.join(' · ') || 'Manual entry'}</span></div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${zoneBadge}${staffBadge}<span>${metaParts.join(' · ') || 'Manual entry'}</span></div>
         ${deltaPill}
       </div>
     </div>`;
@@ -19876,9 +19895,9 @@ function renderStoreStockCountHistory() {
       <details style="margin-top:6px;">
         <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)</summary>
         <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:180px; overflow-y:auto;">
-          ${items.map(it => `<div style="display:flex; justify-content:space-between; gap:8px; font-size:11.5px; padding:2px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
-            <span>${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span></span>
-            <strong style="color:var(--brand-teal);">${it.countedQty}${it.previousStock !== null && it.previousStock !== undefined ? ' <span style="color:var(--text-muted); font-weight:500;">(POS ' + it.previousStock + ')</span>' : ''}</strong>
+          ${items.map(it => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:11.5px; padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+            <span style="min-width:0; flex:1;">${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span>${it.zone ? ` <span style="font-size:10px; color:var(--brand-teal);">· 📍 ${escapeCashOutHtml(it.zone)}</span>` : ''}${it.countedBy ? ` <span style="font-size:10px; color:#38BDF8;">· 👤 ${escapeCashOutHtml(it.countedBy)}</span>` : ''}</span>
+            <strong style="color:var(--brand-teal); white-space:nowrap;">${it.countedQty}${it.previousStock !== null && it.previousStock !== undefined ? ' <span style="color:var(--text-muted); font-weight:500;">(POS ' + it.previousStock + ')</span>' : ''}</strong>
           </div>`).join('')}
         </div>
       </details>
@@ -19939,8 +19958,12 @@ function submitStoreStockCountBatch(forceConfirmOutliers) {
   }
 
   if (banner) banner.textContent = dryRun ? 'Validating count (Dry Run)…' : 'Saving store stock count…';
+  const whoSubmitted = (typeof getEffectiveStockCounterDisplayName_ === 'function')
+    ? getEffectiveStockCounterDisplayName_()
+    : (currentLoggedInUser || 'Staff');
   callAppsScriptApi('pushStoreStockCount', {
     items: sscDraftItems,
+    countedBy: whoSubmitted,
     dryRun: dryRun,
     confirmOutliers: confirmOutliers,
     maxSingleQty: maxSingleQty,

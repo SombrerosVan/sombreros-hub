@@ -69,12 +69,21 @@ function saveStoredAuthSession(sessObj) {
 function isTempStockCountUser() {
   try {
     const s = getStoredAuthSession();
-    if (s && (s.role === 'temp_stock_count' || s.isTempAdminPin)) return true;
+    if (s && (s.role === 'temp_stock_count' || s.isTempAdminPin || s.allowedView === 'store-stock-count')) return true;
   } catch (e) {}
   const cur = String(currentLoggedInUser || '').trim();
   if (!cur) return false;
   if (employeeRoles && employeeRoles[cur] === 'temp_stock_count') return true;
   return cur.indexOf('Temp Admin') === 0 || cur.indexOf('Temp Stock') === 0;
+}
+
+function getEffectiveStockCounterDisplayName_() {
+  const prev = String(window._sscPreviousCashierName || '').trim();
+  const cur = String(currentLoggedInUser || '').trim();
+  if (isTempStockCountUser()) {
+    return prev ? (prev + ' (Temp Count)') : 'Temp Stock Counter';
+  }
+  return cur || prev || 'Staff';
 }
 
 function applyTempStockScopeUI() {
@@ -85,9 +94,16 @@ function applyTempStockScopeUI() {
   if (adminPanels) adminPanels.style.display = isTemp ? 'none' : '';
   const admCtrl = document.getElementById('ssc-admin-controls');
   if (admCtrl) admCtrl.style.display = isTemp ? 'none' : 'flex';
+  const counterLabel = getEffectiveStockCounterDisplayName_();
   const rolePill = document.getElementById('ssc-role-pill');
   if (rolePill) {
-    rolePill.textContent = isTemp ? 'Temp Stock Counter (24h Scoped)' : (isAdminUser(currentLoggedInUser) ? 'Admin (Direct Access)' : 'Staff');
+    rolePill.textContent = isTemp ? (counterLabel + ' · 24h Scoped') : (isAdminUser(currentLoggedInUser) ? 'Admin (Direct Access)' : 'Staff');
+  }
+  if (isTemp) {
+    const hName = document.getElementById('header-user-name');
+    const sName = document.getElementById('studio-user-name');
+    if (hName) hName.innerText = counterLabel;
+    if (sName) sName.innerText = counterLabel;
   }
   document.querySelectorAll('.menu-item, .rail-nav-btn, .menu-quick-pill-btn').forEach(el => {
     const id = el.id || '';
@@ -1804,6 +1820,7 @@ msg.innerText = currentLang === 'es'
 return;
 }
 window._pendingStockCountAfterPin = false;
+window._pendingStockCountAfterPin = false;
 const overlay = document.getElementById('pin-login-overlay');
 if (overlay) overlay.style.display = 'none';
 }
@@ -1857,18 +1874,23 @@ if (stored && stored === target) return emp;
 return null;
 }
 function completeAuthenticatedSignIn(empName, serverRole) {
-if (serverRole) {
-employeeRoles[empName] = serverRole;
+const isTempNow = (serverRole === 'temp_stock_count' || empName === 'Temp Admin' || String(empName || '').indexOf('Temp Stock') === 0);
+if (isTempNow) {
+  employeeRoles[empName] = 'temp_stock_count';
+} else if (serverRole) {
+  employeeRoles[empName] = serverRole;
+  window._sscPreviousCashierName = '';
 }
 isUserAuthenticated = true;
 setLoggedInUser(empName);
-closePinLoginOverlay();
 const wantStockCount = Boolean(window._pendingStockCountAfterPin);
-window._pendingStockCountAfterPin = false;
-if (serverRole === 'temp_stock_count' || isTempStockCountUser() || (wantStockCount && isAdminUser(empName))) {
+closePinLoginOverlay();
+if (isTempNow || isTempStockCountUser() || (wantStockCount && isAdminUser(empName))) {
+  if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
   if (typeof openStoreStockCountView === 'function') openStoreStockCountView();
   else switchView('store-stock-count');
 } else {
+  if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
   switchView('home');
 }
 if (!(typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript())) {
@@ -1898,6 +1920,10 @@ return;
 }
 const optimisticEmp = findEmployeeByPin(attemptPin);
 const msg = document.getElementById('pin-status-msg');
+const prevLoggedUser = String(currentLoggedInUser || '').trim();
+if (prevLoggedUser && prevLoggedUser !== 'Temp Admin' && prevLoggedUser !== 'Locked' && !isTempStockCountUser()) {
+  window._sscPreviousCashierName = prevLoggedUser;
+}
 if (optimisticEmp) {
 // Instant visual unlock from cached roster while server mints the 12h session token in background
 completeAuthenticatedSignIn(optimisticEmp, getUserRoleType(optimisticEmp));
@@ -1912,8 +1938,9 @@ verifyPinAgainstServer(attemptPin, {}).then(res => {
 _pinVerifyInFlight = false;
 if (res && res.ok && res.token && res.user) {
 saveStoredAuthSession(res);
-if (!optimisticEmp || currentLoggedInUser !== res.user) {
-completeAuthenticatedSignIn(res.user, res.role);
+const resIsTemp = Boolean(res.isTempAdminPin || res.role === 'temp_stock_count');
+if (!optimisticEmp || currentLoggedInUser !== res.user || resIsTemp) {
+completeAuthenticatedSignIn(res.user, resIsTemp ? 'temp_stock_count' : res.role);
 } else if (res.role) {
 employeeRoles[res.user] = res.role;
 }
