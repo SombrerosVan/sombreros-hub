@@ -22795,7 +22795,10 @@ function renderMarginIntelView() {
         <div class="section-title" style="margin:0;">Pricing &amp; Margin Intelligence</div>
         <div style="font-size:11.5px; color:var(--text-muted);">Spot products losing money, catch gradual supplier price creep, and protect store margins.</div>
       </div>
-      <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${_miSyncProgress.active ? 'disabled' : ''} onclick="syncMarginIntelPosPricesFast(true)">${_miSyncProgress.active ? '⏳ Syncing…' : '↻ Sync POS Prices'}</button>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        ${_saReturnToProductName ? `<button type="button" class="co-subtle-toggle-btn active-chip" style="padding:6px 11px; font-size:11px;" onclick="const pn=_saReturnToProductName; _saReturnToProductName=''; openProductAnalyticsFor(pn);">← Back to ${escapeCashOutHtml(_saReturnToProductName)}</button>` : ''}
+        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${_miSyncProgress.active ? 'disabled' : ''} onclick="syncMarginIntelPosPricesFast(true)">${_miSyncProgress.active ? '⏳ Syncing…' : '↻ Sync POS Prices'}</button>
+      </div>
     </div>
 
     ${progressBannerHtml}
@@ -23938,7 +23941,203 @@ function renderStoreAnalyticsChart_(data) {
   });
 }
 
-function renderProductAnalyticsCharts_(res, protFillings) {
+function var _saInlinePphChart = null;
+var _saReturnToProductName = '';
+
+function renderInlineProductSupplierCostFromData_(res, fallbackItem) {
+  const kpiEl = document.getElementById('sa-inline-pph-kpi');
+  const canvas = document.getElementById('sa-inline-pph-canvas');
+  const emptyEl = document.getElementById('sa-inline-pph-empty');
+  const tableEl = document.getElementById('sa-inline-pph-table');
+  if (!kpiEl || !canvas) return;
+
+  const curRetail = Number((res && res.currentRetailPrice) || (fallbackItem && fallbackItem.retailPrice) || 0);
+  const serverPts = (res && Array.isArray(res.points)) ? res.points : [];
+  const localPts = (typeof collectLocalPricePointsForItem_ === 'function') ? collectLocalPricePointsForItem_(fallbackItem) : [];
+
+  const seen = new Set();
+  const merged = [];
+  serverPts.concat(localPts).forEach(p => {
+    if (!p || !p.dateKey) return;
+    const sig = String(p.dateKey) + '|' + Number(p.supplierCost || 0).toFixed(2);
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    merged.push(p);
+  });
+
+  const fallbackAvgCost = Number((res && res.currentAvgCost) || (fallbackItem && fallbackItem.avgCost) || 0);
+  if (merged.length === 0 && fallbackAvgCost > 0) {
+    merged.push({
+      dateKey: getLocalDateKey(),
+      supplierCost: Math.round(fallbackAvgCost * 100) / 100,
+      retailPrice: curRetail > 0 ? curRetail : null,
+      supplier: (fallbackItem && fallbackItem.supplier) || 'POS Current Cost',
+      qty: 1
+    });
+  }
+
+  const series = (typeof bucketPriceHistoryPoints_ === 'function')
+    ? bucketPriceHistoryPoints_(merged, 'invoice', curRetail)
+    : merged.map(p => ({ label: String(p.dateKey || '').slice(5), supplierCost: Number(p.supplierCost || 0), retailPrice: curRetail > 0 ? curRetail : null, supplier: p.supplier || '' }));
+  const validCosts = series.filter(s => s && s.supplierCost !== null && Number(s.supplierCost) > 0);
+
+  if (!validCosts.length) {
+    if (_saInlinePphChart) { try { _saInlinePphChart.destroy(); } catch (e) {} _saInlinePphChart = null; }
+    canvas.style.display = 'none';
+    if (tableEl) tableEl.innerHTML = '';
+    kpiEl.innerHTML = '';
+    if (emptyEl) {
+      emptyEl.style.display = 'block';
+      emptyEl.innerHTML = `No supplier invoice unit costs found for <strong>${escapeCashOutHtml((fallbackItem && fallbackItem.product) || '')}</strong> in the last 180 days.` +
+        (curRetail > 0 ? ` Current POS retail price: <strong>$${curRetail.toFixed(2)}</strong>.` : '');
+    }
+    return;
+  }
+
+  if (emptyEl) emptyEl.style.display = 'none';
+  canvas.style.display = 'block';
+
+  const firstCost = Number(validCosts[0].supplierCost);
+  const latestCost = Number(validCosts[validCosts.length - 1].supplierCost);
+  const deltaPct = firstCost > 0 ? Math.round(((latestCost - firstCost) / firstCost) * 1000) / 10 : 0;
+  const cfg = (typeof getMarginThresholdsConfig === 'function') ? getMarginThresholdsConfig() : { criticalPct: 10, lowPct: 22, spikePct: 15 };
+  const isSpike = deltaPct >= cfg.spikePct;
+  const marginPct = (curRetail > 0 && latestCost > 0)
+    ? Math.round(((curRetail - latestCost) / curRetail) * 1000) / 10
+    : null;
+  const isNegative = marginPct !== null && marginPct < 0;
+  const marginCol = marginPct === null ? 'var(--text-muted)'
+    : (isNegative || marginPct <= cfg.criticalPct ? 'var(--brand-red)' : (marginPct <= cfg.lowPct ? 'var(--amber-zone)' : 'var(--green-zone)'));
+
+  kpiEl.innerHTML = `
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; padding:7px 9px;">
+      <div style="font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">First Cost (${escapeCashOutHtml(validCosts[0].label)})</div>
+      <div style="font-size:14px; font-weight:900; color:var(--text-main); margin-top:2px;">$${firstCost.toFixed(2)}</div>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid ${isSpike ? 'var(--brand-red)' : 'var(--card-border)'}; border-radius:8px; padding:7px 9px;">
+      <div style="font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Latest Supplier Cost</div>
+      <div style="font-size:14px; font-weight:900; color:${isSpike ? 'var(--brand-red)' : 'var(--amber-zone)'}; margin-top:2px;">$${latestCost.toFixed(2)} <span style="font-size:10.5px;">(${deltaPct >= 0 ? '+' : ''}${deltaPct}%)</span></div>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; padding:7px 9px;">
+      <div style="font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Our Retail Price</div>
+      <div style="font-size:14px; font-weight:900; color:var(--brand-teal); margin-top:2px;">${curRetail > 0 ? ('$' + curRetail.toFixed(2)) : 'Not set'}</div>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid ${isNegative ? 'var(--brand-red)' : 'var(--card-border)'}; border-radius:8px; padding:7px 9px;">
+      <div style="font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Gross Margin</div>
+      <div style="font-size:14px; font-weight:900; color:${marginCol}; margin-top:2px;">${marginPct !== null ? (marginPct.toFixed(1) + '%') : '—'}</div>
+    </div>
+  `;
+
+  if (tableEl) {
+    const rev = merged.slice().sort((a, b) => String(b.dateKey).localeCompare(String(a.dateKey)));
+    const latestCostRow = rev[0];
+    const olderCostRows = rev.slice(1, 20);
+    const renderCostRow = (pt) => `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:7px; font-size:11.5px;">
+        <div>
+          <strong style="color:var(--text-main); font-family:monospace;">${escapeCashOutHtml(pt.dateKey)}</strong>
+          <span style="color:var(--text-muted); margin-left:6px;">${escapeCashOutHtml(pt.supplier || 'Cash Purchases')}</span>
+          ${pt.qty ? `<span style="color:var(--text-muted); margin-left:5px;">· Qty ${pt.qty}</span>` : ''}
+        </div>
+        <strong style="color:var(--amber-zone);">$${Number(pt.supplierCost || 0).toFixed(2)}</strong>
+      </div>`;
+    tableEl.innerHTML = rev.length > 0 ? `
+      <div style="margin-top:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+          <span style="font-size:10.5px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Latest Invoice Cost (${rev.length} total)</span>
+          ${olderCostRows.length > 0 ? `<button type="button" class="co-subtle-toggle-btn" style="padding:2px 8px; font-size:10.5px;" onclick="const el=document.getElementById('sa-inline-pph-older'); if(el){ const op=el.style.display==='flex'; el.style.display=op?'none':'flex'; this.textContent=op?'Show ${olderCostRows.length} Earlier ▾':'Hide Earlier ▴'; }">Show ${olderCostRows.length} Earlier ▾</button>` : ''}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px;">${renderCostRow(latestCostRow)}</div>
+        ${olderCostRows.length > 0 ? `<div id="sa-inline-pph-older" style="display:none; flex-direction:column; gap:4px; margin-top:4px; max-height:160px; overflow-y:auto;">${olderCostRows.map(renderCostRow).join('')}</div>` : ''}
+      </div>` : '';
+  }
+
+  if (typeof Chart === 'undefined') return;
+  if (_saInlinePphChart) { try { _saInlinePphChart.destroy(); } catch (e) {} _saInlinePphChart = null; }
+
+  const datasets = [{
+    label: 'Supplier Unit Cost ($)',
+    data: series.map(s => s.supplierCost),
+    borderColor: '#F59E0B',
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    borderWidth: 2.3,
+    pointRadius: 4,
+    pointHoverRadius: 6,
+    tension: 0.25,
+    spanGaps: true,
+    fill: true
+  }];
+  const retailSeries = series.map(s => (s.retailPrice && s.retailPrice > 0) ? s.retailPrice : null);
+  if (retailSeries.some(v => v !== null && v > 0)) {
+    datasets.push({
+      label: 'Our Retail Price ($)',
+      data: retailSeries,
+      borderColor: '#14B8A6',
+      backgroundColor: 'rgba(20, 184, 166, 0.10)',
+      borderWidth: 2.3,
+      borderDash: [6, 4],
+      pointRadius: 3,
+      tension: 0.15,
+      spanGaps: true,
+      fill: false
+    });
+  }
+
+  _saInlinePphChart = new Chart(canvas.getContext('2d'), {
+    type: 'line',
+    data: { labels: series.map(s => s.label), datasets: datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { color: '#CBD5E1', font: { size: 10.5, weight: '700' } } } },
+      scales: {
+        x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: 'rgba(148, 163, 184, 0.12)' } },
+        y: {
+          beginAtZero: false,
+          ticks: { color: '#94A3B8', font: { size: 10 }, callback: (val) => '$' + Number(val).toFixed(2) },
+          grid: { color: 'rgba(148, 163, 184, 0.12)' }
+        }
+      }
+    }
+  });
+}
+
+function refreshInlineProductSupplierCost_(prodName, sku, forceRefresh) {
+  if (!prodName) return;
+  const kpiEl = document.getElementById('sa-inline-pph-kpi');
+  if (kpiEl && !kpiEl.innerHTML.trim()) {
+    kpiEl.innerHTML = `<div style="grid-column:1/-1; font-size:11.5px; color:var(--brand-teal); font-weight:700; padding:4px 0;">⏳ Loading supplier invoice cost history…</div>`;
+  }
+  const fbItem = { product: prodName, sku: sku || '' };
+  const cKey = 'inline::' + String(prodName).toLowerCase() + '::180';
+  if (!forceRefresh && _pphServerCache[cKey]) {
+    renderInlineProductSupplierCostFromData_(_pphServerCache[cKey], fbItem);
+    return;
+  }
+  callAppsScriptApi('getProductPriceHistory', {
+    product: prodName,
+    sku: sku || '',
+    preferFreshProduce: (typeof isBareFreshProduceQueryV214_ === 'function') ? isBareFreshProduceQueryV214_(prodName) : false,
+    daysBack: 180,
+    forceRefresh: Boolean(forceRefresh)
+  }, function(res) {
+    if (res && res.ok) _pphServerCache[cKey] = res;
+    renderInlineProductSupplierCostFromData_(res || { ok: true, points: [] }, fbItem);
+  });
+}
+
+function openSupplierCostFullTabForProduct_(prodName, sku) {
+  _saReturnToProductName = String(prodName || '');
+  openMarginIntelView('graph');
+  setTimeout(function() {
+    if (typeof selectQuickProductPresetForGraph === 'function') {
+      selectQuickProductPresetForGraph(sku || prodName);
+    }
+  }, 140);
+}
+
+renderProductAnalyticsCharts_(res, protFillings) {
   const hCanvas = document.getElementById('sa-prod-hourly-canvas');
   if (hCanvas && typeof Chart !== 'undefined' && Array.isArray(res.hourly)) {
     if (_saDetailHourlyChart) { try { _saDetailHourlyChart.destroy(); } catch (e) {} }
@@ -24095,6 +24294,10 @@ function renderProductAnalyticsCharts_(res, protFillings) {
         }
       }
     });
+  }
+
+  if (res && res.product) {
+    refreshInlineProductSupplierCost_(res.product, res.sku || '', false);
   }
 }
 
@@ -24283,7 +24486,7 @@ function renderStoreAnalyticsView() {
               <div style="font-size:16px; font-weight:900; color:var(--text-main);">${escapeCashOutHtml(detRes.product)}</div>
               <div style="font-size:11px; color:var(--text-muted);">${escapeCashOutHtml(detRes.startDate)}${detRes.endDate !== detRes.startDate ? (' to ' + escapeCashOutHtml(detRes.endDate)) : ''}${detRes.category ? (' · ' + escapeCashOutHtml(detRes.category)) : ''}${detRes.supplier ? (' · ' + escapeCashOutHtml(detRes.supplier)) : ''}${detRes.currentStock !== null && detRes.currentStock !== undefined ? (' · Stock: ' + detRes.currentStock) : ''}</div>
             </div>
-            <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px; border-color:var(--amber-zone); color:var(--amber-zone);" onclick="openMarginIntelView('graph'); setTimeout(function(){ if(typeof selectQuickProductPresetForGraph==='function') selectQuickProductPresetForGraph('${escProd}'); }, 120);">📈 Supplier Cost History ➔</button>
+            <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px; border-color:var(--amber-zone); color:var(--amber-zone);" onclick="const el=document.getElementById('sa-inline-supplier-cost-card'); if(el){ el.scrollIntoView({behavior:'smooth', block:'start'}); }">📈 Supplier Cost History ↓</button>
           </div>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
@@ -24329,30 +24532,54 @@ function renderStoreAnalyticsView() {
         ${(() => {
           const recs = Array.isArray(detRes.receivingEntries) ? detRes.receivingEntries : [];
           const rSum = detRes.receivingSummary || {};
-          const recRowsHtml = recs.length > 0
-            ? recs.slice(0, 20).map(r => `
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid var(--green-zone); border-radius:8px; font-size:12px;">
-                  <div>
-                    <strong style="color:var(--text-main);">${escapeCashOutHtml(r.dateKey)}</strong>
-                    <span style="color:var(--brand-teal); font-weight:700; margin-left:7px;">${escapeCashOutHtml(r.supplier)}</span>
-                  </div>
-                  <div style="white-space:nowrap;">
-                    <strong style="color:var(--green-zone);">+${r.qty}</strong>
-                    ${r.unitCost > 0 ? `<span style="color:var(--text-muted); margin-left:7px;">@ $${Number(r.unitCost).toFixed(2)}</span><strong style="color:var(--text-main); margin-left:7px;">($${Number(r.totalCost || 0).toFixed(2)})</strong>` : ''}
-                  </div>
-                </div>`).join('')
-            : '<div style="font-size:12px; color:var(--text-muted); padding:6px 0;">No Auphan receiving deliveries found for this product in the last 90 days.</div>';
-          return `<div class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid var(--green-zone);">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          const renderRecRow = (r) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid var(--green-zone); border-radius:8px; font-size:12px;">
               <div>
-                <div style="font-size:13px; font-weight:800; color:var(--text-main);">📦 Delivery / Receiving History (Last 90 Days)</div>
-                <div style="font-size:11px; color:var(--text-muted);">${rSum.totalDeliveries > 0 ? `${rSum.totalDeliveries} deliveries · +${rSum.totalQtyReceived} total received · $${Number(rSum.totalSpend || 0).toFixed(2)} total spend · Last: ${escapeCashOutHtml(rSum.lastDeliveryDate)} (+${rSum.lastDeliveryQty} from ${escapeCashOutHtml(rSum.lastSupplier)})` : 'Deliveries logged in Auphan POS Receiving.'}</div>
+                <strong style="color:var(--text-main);">${escapeCashOutHtml(r.dateKey)}</strong>
+                <span style="color:var(--brand-teal); font-weight:700; margin-left:7px;">${escapeCashOutHtml(r.supplier)}</span>
               </div>
+              <div style="white-space:nowrap;">
+                <strong style="color:var(--green-zone);">+${r.qty}</strong>
+                ${r.unitCost > 0 ? `<span style="color:var(--text-muted); margin-left:7px;">@ $${Number(r.unitCost).toFixed(2)}</span><strong style="color:var(--text-main); margin-left:7px;">($${Number(r.totalCost || 0).toFixed(2)})</strong>` : ''}
+              </div>
+            </div>`;
+          const latestHtml = recs.length > 0
+            ? renderRecRow(recs[0])
+            : '<div style="font-size:12px; color:var(--text-muted); padding:4px 0;">No Auphan receiving deliveries found for this product in the last 90 days.</div>';
+          const olderRecs = recs.slice(1, 25);
+          const olderHtml = olderRecs.length > 0 ? `
+            <div id="sa-rec-older-list" style="display:none; flex-direction:column; gap:5px; margin-top:5px;">
+              ${olderRecs.map(renderRecRow).join('')}
+            </div>` : '';
+          return `<div class="history-card" style="padding:12px 13px; margin-bottom:12px; border-left:4px solid var(--green-zone);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+              <div>
+                <div style="font-size:13px; font-weight:800; color:var(--text-main);">📦 Last Delivery &amp; Receiving</div>
+                <div style="font-size:11px; color:var(--text-muted);">${rSum.totalDeliveries > 0 ? `Last: ${escapeCashOutHtml(rSum.lastDeliveryDate)} (+${rSum.lastDeliveryQty} from ${escapeCashOutHtml(rSum.lastSupplier)}) · ${rSum.totalDeliveries} deliveries (+${rSum.totalQtyReceived}) in 90d` : 'Deliveries logged in Auphan POS Receiving.'}</div>
+              </div>
+              ${olderRecs.length > 0 ? `<button type="button" id="sa-rec-expand-btn" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="const box=document.getElementById('sa-rec-older-list'); if(box){ const open=box.style.display==='flex'; box.style.display=open?'none':'flex'; this.textContent=open?'Show Earlier (${olderRecs.length}) ▾':'Hide Earlier ▴'; }">Show Earlier (${olderRecs.length}) ▾</button>` : ''}
             </div>
-            <div style="display:flex; flex-direction:column; gap:5px;">${recRowsHtml}</div>
+            <div style="display:flex; flex-direction:column; gap:5px;">${latestHtml}</div>
+            ${olderHtml}
           </div>`;
         })()}
         ${tacoPieHtml}
+        <div id="sa-inline-supplier-cost-card" class="history-card" style="padding:13px; margin-bottom:12px; border-left:4px solid var(--amber-zone);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div>
+              <div style="font-size:13px; font-weight:800; color:var(--text-main);">📈 Supplier Cost vs. Retail Price History</div>
+              <div style="font-size:11px; color:var(--text-muted);">Tracks supplier unit cost across Auphan receiving invoices vs. current POS retail price &amp; margin for <strong>${escapeCashOutHtml(detRes.product)}</strong>.</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="refreshInlineProductSupplierCost_('${escProd}', '${escapeCashOutHtml(detRes.sku || '').replace(/'/g, "\'")}', true)">↻ Refresh Cost</button>
+              <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px; border-color:#38BDF8; color:#38BDF8;" onclick="openSupplierCostFullTabForProduct_('${escProd}', '${escapeCashOutHtml(detRes.sku || '').replace(/'/g, "\'")}')">Full Margin Tab ➔</button>
+            </div>
+          </div>
+          <div id="sa-inline-pph-kpi" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:7px; margin-bottom:9px;"></div>
+          <div id="sa-inline-pph-empty" style="display:none; padding:10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; font-size:12px; color:var(--text-muted); margin-bottom:8px;"></div>
+          <div style="position:relative; height:210px; width:100%;"><canvas id="sa-inline-pph-canvas"></canvas></div>
+          <div id="sa-inline-pph-table"></div>
+        </div>
       `;
     }
 
