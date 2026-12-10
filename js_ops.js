@@ -3213,6 +3213,13 @@ dismissProcedureToastById(null);
 }
 if (isUserAuthenticated && currentLoggedInUser) {
 applyRoleVisibility(currentLoggedInUser);
+if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) {
+if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
+const sscView = document.getElementById('view-store-stock-count');
+if (sscView && !sscView.classList.contains('active') && typeof switchView === 'function') {
+switchView('store-stock-count');
+}
+}
 }
 if (typeof updateNotificationBellBadges === 'function') updateNotificationBellBadges();
 const activeViewIsCashOut = Boolean(document.getElementById('view-cashout') && document.getElementById('view-cashout').classList.contains('active'));

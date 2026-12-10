@@ -1898,8 +1898,10 @@ hasCompletedInitialCloudSync = false;
 pullSombrerosStateFromCloud(false);
 }
 setTimeout(() => {
+if (!isTempNow && !(typeof isTempStockCountUser === 'function' && isTempStockCountUser())) {
 if (typeof triggerSideMenuBounceHint === 'function') triggerSideMenuBounceHint();
 if (typeof maybeLaunchFirstTimeTour === 'function') maybeLaunchFirstTimeTour(empName);
+}
 showProcedureUpdateToastIfUnread();
 }, 350);
 }
@@ -2017,7 +2019,7 @@ const menu = document.getElementById('sideMenu');
 if (menu) menu.classList.remove('open');
 }
 function switchView(viewName) {
-if (typeof isTempStockCountUser === 'function' && isTempStockCountUser() && viewName !== 'store-stock-count') {
+if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) {
   viewName = 'store-stock-count';
 } else if (isUserAuthenticated && currentLoggedInUser && !isAdminUser(currentLoggedInUser)) {
   const _roleNow = getUserRoleType(currentLoggedInUser);
