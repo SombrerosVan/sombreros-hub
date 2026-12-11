@@ -3755,8 +3755,9 @@ window.flushPendingNtfyPushes = function() {
 function triggerAdminNotificationAlert(category, details) {
 if (typeof isTrainingPracticeMode !== 'undefined' && isTrainingPracticeMode) return;
 addAdminNotificationItem(category, details);
-if (!adminNotifyConfig || adminNotifyConfig.enabled === false) return;
 const catKey = category || 'order';
+const isLocalAdmin = typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser);
+if (isLocalAdmin && adminNotifyConfig && adminNotifyConfig.enabled === false && catKey !== 'test') return;
 const emailMap = {
   order: adminNotifyConfig.notifyOrders !== false,
   cashout: Boolean(adminNotifyConfig.notifyCashOuts),
@@ -3781,8 +3782,8 @@ const pushMap = {
   cost_spike: adminNotifyConfig.pushCostSpike !== false,
   test: true
 };
-const sendEmailAlert = emailMap[catKey] !== undefined ? emailMap[catKey] : true;
-const sendPushAlert = pushMap[catKey] !== undefined ? pushMap[catKey] : true;
+const sendEmailAlert = isLocalAdmin ? (emailMap[catKey] !== undefined ? emailMap[catKey] : true) : true;
+const sendPushAlert = isLocalAdmin ? (pushMap[catKey] !== undefined ? pushMap[catKey] : true) : true;
 if (!sendEmailAlert && !sendPushAlert) return;
 const emails = (adminNotifyConfig.alertEmails || '').trim();
 const webhookUrl = (adminNotifyConfig.pushWebhookUrl || '').trim();
