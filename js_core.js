@@ -1752,6 +1752,9 @@ const roleLabel = isKitchenOrManagementRole(name)
 : (currentLang === 'es' ? 'Caja (FOH)' : 'Cashier');
 kpi1Val.innerText = `${name} • ${roleLabel}`;
 }
+if (typeof cashRegisterCountMode !== 'undefined') {
+cashRegisterCountMode = null;
+}
 if (typeof cashierHomeCashOutExpanded !== 'undefined') {
 cashierHomeCashOutExpanded = null;
 cashierHomeCashOutUserToggled = false;
@@ -2024,7 +2027,7 @@ if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) {
 } else if (isUserAuthenticated && currentLoggedInUser && !isAdminUser(currentLoggedInUser)) {
   const _roleNow = getUserRoleType(currentLoggedInUser);
   const _adminOnlyViews = ['audit-vault', 'margin-intel', 'store-analytics', 'checklist-history', 'store-stock-count'];
-  const _kitchenOnlyViews = ['count', 'order', 'review', 'boh-single', 'recipes', 'stock-trends', 'catering'];
+  const _kitchenOnlyViews = ['stock-trends', 'catering'];
   const _cashierOnlyViews = ['foh-veggies', 'foh-single', 'cashout', 'expiration'];
   if (_adminOnlyViews.includes(viewName)) {
     viewName = 'home';
@@ -3580,7 +3583,7 @@ const coSubText = todayDone
 ? (currentLang === 'es' ? `Enviado hoy (${todayDone.submittedTime}) · Sobre $${Number(todayDone.envelopeCash || 0).toFixed(2)}` : `Submitted at ${todayDone.submittedTime} · Envelope $${Number(todayDone.envelopeCash || 0).toFixed(2)}`)
 : (isClosingReady
 ? (currentLang === 'es' ? '1. Retira Net Cash · 2. Cuenta fondo $300 · 3. Envía' : '1. Pull Net Cash · 2. Count $300 float · 3. Submit')
-: (currentLang === 'es' ? 'Se abre solo a las 7:30 PM o al terminar el paso 24 · Toca para abrir antes' : 'Auto-opens at 7:30 PM or after Step 24 · Tap to open early'));
+: (currentLang === 'es' ? 'Conteo de Apertura ($300), Cambio de Turno (POS) y Corte de Cierre · Toca para abrir' : 'Morning Float ($300), Shift Handover (POS) & Closing Cash-Out · Tap to open'));
 coHomeCard.innerHTML = `
 <div class="foh-dock-card ${isCoOpen ? 'is-open' : ''}" style="border-left: 3.5px solid ${coBorder};">
 <button type="button" class="foh-dock-header" onclick="toggleInlineCashierHomeCashOut()">

@@ -26,8 +26,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=248">
-  <link rel="stylesheet" href="styles.css?v=248">
+  <link rel="manifest" href="manifest.json?v=250">
+  <link rel="stylesheet" href="styles.css?v=250">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +147,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v248</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v250</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -169,7 +169,7 @@ Practice safely — nothing you tap or submit will be saved or sent.
 <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
 <span data-i18n="nav_home">Home Dashboard</span>
 </button>
-<div class="role-kitchen-only">
+<div>
 <div class="menu-divider"></div>
 <div class="menu-section-label" data-i18n="sec_boh">Kitchen & Back of House</div>
 <button type="button" class="menu-item" id="nav-count" onclick="startNewSession(); closeMenuDrawer();">
@@ -297,19 +297,19 @@ Practice safely — nothing you tap or submit will be saved or sent.
 <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
 <span data-i18n="rail_dashboard">Dashboard</span>
 </button>
-<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-count" onclick="startNewSession()" title="Daily Inventory Count">
+<button type="button" class="rail-nav-btn" id="rail-count" onclick="startNewSession()" title="Daily Inventory Count">
 <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/></svg>
 <span data-i18n="rail_count">Daily Count</span>
 </button>
-<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-order" onclick="goToManualOrder()" title="Kitchen Order Form">
+<button type="button" class="rail-nav-btn" id="rail-order" onclick="goToManualOrder()" title="Kitchen Order Form">
 <svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 1.9-1.4L22 7H6"/></svg>
 <span data-i18n="rail_purchase">Purchase</span>
 </button>
-<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-boh-single" onclick="switchView('boh-single')" title="BOH Containers Count & Order">
+<button type="button" class="rail-nav-btn" id="rail-boh-single" onclick="switchView('boh-single')" title="BOH Containers Count & Order">
 <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg>
 <span data-i18n="rail_containers">Containers</span>
 </button>
-<button type="button" class="rail-nav-btn role-kitchen-only" id="rail-recipes" onclick="switchView('recipes')" title="House Recipes (Chef & Admin)">
+<button type="button" class="rail-nav-btn" id="rail-recipes" onclick="switchView('recipes')" title="House Recipes (Chef & Admin)">
 <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>
 <span data-i18n="rail_recipes">Recipes</span>
 </button>
@@ -984,6 +984,18 @@ Cashier Cash-Out Form
 </div>
 <div id="co-panel-form-parking">
 <div id="co-panel-form">
+<div id="co-register-mode-bar" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; padding:6px; margin-bottom:12px;">
+<button type="button" id="co-regmode-morning" class="mode-switch-btn" onclick="setCashRegisterCountMode('morning')" style="padding:9px 6px; font-size:11.5px; line-height:1.25;">
+☀️ <span id="co-regmode-lbl-morning">Morning Float</span>
+</button>
+<button type="button" id="co-regmode-handover" class="mode-switch-btn" onclick="setCashRegisterCountMode('handover')" style="padding:9px 6px; font-size:11.5px; line-height:1.25;">
+🌆 <span id="co-regmode-lbl-handover">Shift Handover</span>
+</button>
+<button type="button" id="co-regmode-eod" class="mode-switch-btn active-order" onclick="setCashRegisterCountMode('eod')" style="padding:9px 6px; font-size:11.5px; line-height:1.25;">
+🌙 <span id="co-regmode-lbl-eod">End-of-Day Cash-Out</span>
+</button>
+</div>
+<div id="co-check-mode-banner" style="display:none; background:rgba(56,189,248,0.10); border:1.5px solid rgba(56,189,248,0.45); border-left:4px solid #38BDF8; border-radius:12px; padding:10px 13px; margin-bottom:12px; font-size:12px; color:var(--text-main); line-height:1.4;"></div>
 <div class="co-step-card" id="co-card-1-take" style="border-left:4px solid var(--green-zone);">
 <div class="co-compact-row">
 <div style="min-width:0;">
@@ -1069,6 +1081,7 @@ Pulled a different amount?
 </div>
 <span id="co-float-counter-pill" class="co-var-pill co-var-muted" style="font-size:12px;">$0.00 / $300.00</span>
 </div>
+<div id="co-prev-float-ref-bar" style="display:none; background:var(--bg-dark); border:1px solid rgba(32,227,178,0.42); border-radius:10px; padding:9px 11px; margin-bottom:10px;"></div>
 <div id="co-step2-nav-hint" style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">
 Type 2 digits (e.g. <strong>05</strong> or <strong>12</strong>) to auto-jump to the next box, or tap Next.
 </div>
@@ -1226,7 +1239,20 @@ Explain any float over/short, supply paid-out receipt inside the envelope, or an
 </div>
 </div>
 </div>
-<div class="co-step-card" style="padding:13px 16px; border-left:4px solid var(--brand-red);">
+<div class="co-step-card" id="co-check-verify-footer" style="display:none; padding:13px 16px; border-left:4px solid #38BDF8;">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+<div style="min-width:0; flex:1;">
+<div id="co-check-verify-status" style="font-size:12.5px; font-weight:800; color:var(--text-main);">Verification Check Only — Not submitted to back-end</div>
+<div id="co-check-verify-sub" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Saves a local timestamped check on this register so both shifts know the till was counted.</div>
+</div>
+<div style="display:flex; gap:7px; flex-wrap:wrap;">
+<button type="button" onclick="resetCashOutFormInputs()" class="co-subtle-toggle-btn" style="padding:8px 11px;">Clear</button>
+<button type="button" id="co-confirm-check-btn" class="btn btn-primary" style="flex:none; padding:10px 18px; font-size:12.5px;" onclick="confirmRegisterVerificationCheck()">✓ Confirm Till Count</button>
+</div>
+</div>
+<div id="co-today-checks-log" style="margin-top:9px; padding-top:8px; border-top:1px solid var(--separator-color); display:none; font-size:11px; color:var(--text-secondary);"></div>
+</div>
+<div class="co-step-card" id="co-eod-submit-footer" style="padding:13px 16px; border-left:4px solid var(--brand-red);">
 <label class="sop-checkbox-item" style="border-bottom:none; padding:2px 0 10px 0;">
 <input type="checkbox" id="co-no-suspended-chk">
 <span id="co-lbl-no-suspended" style="font-weight:700; color:var(--text-main);">Float is $300.00, Suspended Invoices = 0 &amp; date + Cash Out / Clover printouts inside envelope</span>
@@ -2294,8 +2320,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=248"></script>
-<script src="js_ops.js?v=248"></script>
-<script src="js_modules.js?v=248"></script>
+<script src="js_core.js?v=250"></script>
+<script src="js_ops.js?v=250"></script>
+<script src="js_modules.js?v=250"></script>
 </body>
 </html>

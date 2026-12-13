@@ -5994,8 +5994,8 @@ function renderRecipesView() {
 const container = document.getElementById('recipes-cards-container');
 if (!container) return;
 const roleType = getUserRoleType(currentLoggedInUser);
-if (roleType === 'cashier') {
-container.innerHTML = `<div class="history-card" style="color:var(--text-muted); font-size:13px;">Recipes are restricted to Kitchen & Admin staff.</div>`;
+if (roleType === 'temp_stock_count') {
+container.innerHTML = `<div class="history-card" style="color:var(--text-muted); font-size:13px;">Recipes are not available during temporary stock count sessions.</div>`;
 return;
 }
 const query = (document.getElementById('recipes-search-input')?.value || '').trim().toLowerCase();
@@ -6940,6 +6940,260 @@ let cashOutCustomTakeOpen = false;
 let cashOutManualDrawerOpen = false;
 let cashOutCard1Expanded = false;
 let cashOutCard3Expanded = false;
+let cashRegisterCountMode = null; // 'morning' | 'handover' | 'eod'
+const SOMBREROS_TILL_CHECKS_KEY = 'sombreros_till_checks_v1';
+
+function getDefaultRegisterCountModeByClock() {
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const todayKey = getLocalDateKey();
+  const todayDone = (cashOutEntries || []).some(e => e.dateKey === todayKey);
+  const eveMod = (typeof trainingModules !== 'undefined') ? trainingModules.find(m => m.category === 'caja_evening') : null;
+  const preDone = (typeof isEveningChecklistReadyForCashOut === 'function') ? isEveningChecklistReadyForCashOut(eveMod) : false;
+  if (!todayDone && (mins >= 1170 || mins < 240 || preDone)) return 'eod';
+  if (mins < 870) return 'morning';   // Before 2:30 PM -> Morning Float Check
+  if (mins < 1170) return 'handover'; // 2:30 PM – 7:29 PM -> Evening Shift Handover Check
+  return 'eod';
+}
+
+function getLatestPreviousClosingFloatEntry() {
+  const list = Array.isArray(cashOutEntries) ? cashOutEntries : [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e) continue;
+    if (typeof hasRecordedFloatDenoms === 'function' && hasRecordedFloatDenoms(e)) return e;
+    if (e.denomCounts && typeof e.denomCounts === 'object' && Object.values(e.denomCounts).some(v => Number(v || 0) > 0)) return e;
+    if (Number(e.coinRollsTotal || 0) > 0) return e;
+  }
+  return null;
+}
+
+function prefillDenomsFromPreviousClosing(silent) {
+  const prev = getLatestPreviousClosingFloatEntry();
+  if (!prev) {
+    if (!silent) showInfo(currentLang === 'es' ? 'No hay un conteo de cierre previo guardado todavía.' : 'No previous closing float breakdown found yet.');
+    return false;
+  }
+  const dc = prev.denomCounts || {};
+  CASHOUT_FLOAT_DENOMS.forEach(d => {
+    const inp = document.getElementById('co-qty-' + d.id);
+    if (inp) {
+      const q = parseInt(dc[d.id], 10) || 0;
+      inp.value = q > 0 ? String(q) : '';
+    }
+  });
+  cashOutCoinRollCountsDraft = { '2': 0, '1': 0, '025': 0, '010': 0, '005': 0 };
+  if (prev.coinRollCounts && typeof prev.coinRollCounts === 'object') {
+    CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
+      cashOutCoinRollCountsDraft[sp.id] = Math.max(0, parseInt(prev.coinRollCounts[sp.id], 10) || 0);
+    });
+  } else if (Number(prev.coinRollsTotal || 0) > 0) {
+    // Reconstruct roll counts greedily if older entry only saved total roll dollars
+    let rem = Math.round(Number(prev.coinRollsTotal || 0));
+    CANADIAN_COIN_ROLL_SPECS.forEach(sp => {
+      const cnt = Math.floor(rem / sp.rollDollars);
+      if (cnt > 0) {
+        cashOutCoinRollCountsDraft[sp.id] = cnt;
+        rem -= cnt * sp.rollDollars;
+      }
+    });
+  }
+  renderCoinRollsDraftChips();
+  recalcCashOutForm();
+  return true;
+}
+
+function renderPreviousFloatReferenceBar() {
+  const bar = document.getElementById('co-prev-float-ref-bar');
+  if (!bar) return;
+  const mode = cashRegisterCountMode || 'eod';
+  if (mode !== 'morning') {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  const prev = getLatestPreviousClosingFloatEntry();
+  if (!prev) {
+    bar.style.display = 'block';
+    bar.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted);">
+      ${currentLang === 'es' ? 'No hay conteo previo de cierre guardado — cuenta los billetes y monedas de la caja (meta $300.00).' : 'No previous closing breakdown saved yet — count the bills &amp; coins in the drawer (target $300.00).'}
+    </div>`;
+    return;
+  }
+  const summaryTxt = (typeof getEntryFloatSummaryText === 'function')
+    ? getEntryFloatSummaryText(prev)
+    : fmtCad(prev.remainingFloat || 300);
+  bar.style.display = 'block';
+  bar.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+      <span style="font-size:11px; font-weight:800; color:var(--brand-teal);">
+        📋 ${currentLang === 'es' ? 'Pre-cargado del cierre anterior' : 'Pre-loaded from last close'} (${escapeCashOutHtml(prev.dateKey || '')} · ${escapeCashOutHtml(prev.cashier || 'Staff')})
+      </span>
+      <div style="display:flex; gap:5px;">
+        <button type="button" onclick="prefillDenomsFromPreviousClosing(false)" class="co-subtle-toggle-btn active-chip" style="padding:3px 8px; font-size:10.5px;">↻ ${currentLang === 'es' ? 'Recargar' : 'Reload'}</button>
+        <button type="button" onclick="resetCashOutFormInputs()" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;">${currentLang === 'es' ? 'Limpiar' : 'Clear'}</button>
+      </div>
+    </div>
+    <div style="font-size:11.5px; color:var(--text-secondary); line-height:1.35;">${escapeCashOutHtml(summaryTxt)}</div>
+  `;
+}
+
+function getTodayRegisterVerificationLogs() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_TILL_CHECKS_KEY, '');
+    const all = raw ? JSON.parse(raw) : [];
+    const todayK = getLocalDateKey();
+    return Array.isArray(all) ? all.filter(x => x && x.dateKey === todayK) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function renderTodayRegisterVerificationLogs() {
+  const box = document.getElementById('co-today-checks-log');
+  if (!box) return;
+  const logs = getTodayRegisterVerificationLogs();
+  if (!logs.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  box.style.display = 'block';
+  box.innerHTML = logs.map(l => {
+    const diffNum = Number(l.diff || 0);
+    const diffCol = Math.abs(diffNum) <= 0.5 ? 'var(--green-zone)' : 'var(--amber-zone)';
+    const modeLbl = l.mode === 'morning'
+      ? (currentLang === 'es' ? '☀️ Apertura' : '☀️ Morning Float')
+      : (currentLang === 'es' ? '🌆 Cambio de Turno' : '🌆 Shift Handover');
+    return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:3px 0;">
+      <span><strong>${modeLbl}</strong> · ${escapeCashOutHtml(l.staff || 'Staff')} (${escapeCashOutHtml(l.time || '')})</span>
+      <span style="font-weight:800; color:${diffCol};">${fmtCad(l.counted)} / ${fmtCad(l.expected)} (${diffNum === 0 ? 'Exact ✓' : (diffNum > 0 ? '+' : '') + fmtCad(diffNum)})</span>
+    </div>`;
+  }).join('');
+}
+
+function confirmRegisterVerificationCheck() {
+  const mode = cashRegisterCountMode || 'morning';
+  const n = getCashOutFormNumbers();
+  if (n.remainingFloat <= 0) {
+    showInfo(currentLang === 'es' ? 'Cuenta los billetes y monedas en caja antes de confirmar.' : 'Count the bills & coins in the register before confirming.');
+    return;
+  }
+  const posCash = n.posExpectedCash !== '' ? Number(n.posExpectedCash) : 0;
+  const expectedTarget = mode === 'handover'
+    ? Math.round((CASHOUT_FLOAT_AMOUNT + posCash - n.paidOutsTotal) * 100) / 100
+    : CASHOUT_FLOAT_AMOUNT;
+  const diff = Math.round((n.remainingFloat - expectedTarget) * 100) / 100;
+  const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const rec = {
+    id: 'chk_' + Date.now(),
+    dateKey: getLocalDateKey(),
+    time: timeStr,
+    mode: mode,
+    staff: currentLoggedInUser || 'Staff',
+    counted: n.remainingFloat,
+    expected: expectedTarget,
+    posCash: posCash,
+    diff: diff
+  };
+  try {
+    const raw = safeStorageGet(SOMBREROS_TILL_CHECKS_KEY, '');
+    const all = raw ? JSON.parse(raw) : [];
+    all.unshift(rec);
+    safeStorageSet(SOMBREROS_TILL_CHECKS_KEY, JSON.stringify(all.slice(0, 60)));
+  } catch (e) {}
+  renderTodayRegisterVerificationLogs();
+  if (typeof showTopToast === 'function') {
+    const absD = Math.abs(diff);
+    showTopToast({
+      title: absD <= 0.5
+        ? (currentLang === 'es' ? '✓ Caja Verificada y Cuadrada' : '✓ Till Count Verified & Balanced')
+        : (currentLang === 'es' ? '⚠ Verificación Guardada (Con Diferencia)' : '⚠ Till Check Logged (Variance Noted)'),
+      message: `${fmtCad(n.remainingFloat)} vs ${fmtCad(expectedTarget)} (${diff === 0 ? 'Exact' : (diff > 0 ? '+' : '') + fmtCad(diff)}) — ${currentLang === 'es' ? 'Solo verificación local' : 'Verification only, not sent to back-end'}.`,
+      variant: absD <= 0.5 ? 'ordered' : 'amber',
+      durationMs: 3600
+    });
+  }
+}
+
+function setCashRegisterCountMode(mode, skipPrefill) {
+  const prevMode = cashRegisterCountMode;
+  cashRegisterCountMode = mode || getDefaultRegisterCountModeByClock();
+  const m = cashRegisterCountMode;
+
+  const bM = document.getElementById('co-regmode-morning');
+  const bH = document.getElementById('co-regmode-handover');
+  const bE = document.getElementById('co-regmode-eod');
+  if (bM) bM.className = 'mode-switch-btn ' + (m === 'morning' ? 'active-count' : '');
+  if (bH) bH.className = 'mode-switch-btn ' + (m === 'handover' ? 'active-count' : '');
+  if (bE) bE.className = 'mode-switch-btn ' + (m === 'eod' ? 'active-order' : '');
+
+  const banner = document.getElementById('co-check-mode-banner');
+  const card1 = document.getElementById('co-card-1-take');
+  const card3 = document.getElementById('co-card-3-finish');
+  const checkFooter = document.getElementById('co-check-verify-footer');
+  const eodFooter = document.getElementById('co-eod-submit-footer');
+  const step2Lbl = document.getElementById('co-step2-lbl');
+
+  if (m === 'morning') {
+    if (banner) {
+      banner.style.display = 'block';
+      banner.innerHTML = currentLang === 'es'
+        ? '<strong>☀️ Verificación de Fondo Matutino ($300.00):</strong> Pre-cargado con los billetes y monedas del cierre anterior. Confirma que la caja tiene <strong>$300.00</strong> (no envía nada al back-end).'
+        : '<strong>☀️ Morning Opening Float Check ($300.00):</strong> Pre-loaded with the bills &amp; coins left by the last closer. Double-check the drawer matches <strong>$300.00</strong> (verification only — nothing sent to back-end).';
+    }
+    if (card1) card1.style.display = 'none';
+    if (card3) card3.style.display = 'none';
+    if (checkFooter) checkFooter.style.display = 'block';
+    if (eodFooter) eodFooter.style.display = 'none';
+    if (step2Lbl) step2Lbl.innerText = currentLang === 'es' ? 'Verificar Fondo Inicial ($300.00)' : 'Verify Opening Float ($300.00)';
+
+    if (!skipPrefill && prevMode !== 'morning') {
+      prefillDenomsFromPreviousClosing(true);
+    }
+  } else if (m === 'handover') {
+    if (banner) {
+      banner.style.display = 'block';
+      banner.innerHTML = currentLang === 'es'
+        ? '<strong>🌆 Verificación de Cambio de Turno (Tarde):</strong> Suma el fondo inicial de <strong>$300.00 + Ventas en Efectivo del POS</strong> para verificar que la caja cuadre al empezar tu turno (no envía nada al back-end).'
+        : '<strong>🌆 Evening Shift Handover Check:</strong> Compares the cash drawer against <strong>$300.00 Float + Live POS Cash Sales</strong> (<em>Sales Close by Station / Net Cash Excl. Foreign $</em>) so you can verify the till at shift start (not sent to back-end).';
+    }
+    if (card1) card1.style.display = 'block';
+    if (card3) card3.style.display = 'none';
+    if (checkFooter) checkFooter.style.display = 'block';
+    if (eodFooter) eodFooter.style.display = 'none';
+    const s1Lbl = document.getElementById('co-step1-lbl');
+    const c1Sub = document.getElementById('co-card1-mini-sub');
+    if (s1Lbl) s1Lbl.innerText = currentLang === 'es' ? 'Ventas Efectivo POS (Sales Close by Station)' : 'POS Cash Sales (Sales Close by Station)';
+    if (c1Sub) c1Sub.innerText = currentLang === 'es' ? 'Se suma a los $300.00 de fondo para calcular el total esperado en caja' : 'Added to $300.00 opening float to check expected cash in drawer';
+    if (step2Lbl) step2Lbl.innerText = currentLang === 'es' ? 'Contar Todo el Efectivo en Caja' : 'Count Full Cash Register Drawer';
+
+    // Clear pre-loaded morning counts when switching into handover so evening cashier counts fresh
+    if (!skipPrefill && prevMode === 'morning') {
+      resetCashOutFormInputs();
+    }
+    fetchAuphanEodSummaryForCashOut(false);
+  } else {
+    if (banner) banner.style.display = 'none';
+    if (card1) card1.style.display = 'block';
+    if (card3) card3.style.display = 'block';
+    if (checkFooter) checkFooter.style.display = 'none';
+    if (eodFooter) eodFooter.style.display = 'block';
+    const s1Lbl = document.getElementById('co-step1-lbl');
+    const c1Sub = document.getElementById('co-card1-mini-sub');
+    if (s1Lbl) s1Lbl.innerText = currentLang === 'es' ? 'Net Cash Excl. Foreign $ (Retiro Sobre)' : 'Net Cash Excl. Foreign $ (Take Out)';
+    if (c1Sub) c1Sub.innerText = currentLang === 'es' ? 'Del reporte de Auphan (Non Cash Tips ya descontados)' : 'From Auphan Cash Out Report (Non Cash Tips already deducted)';
+    if (step2Lbl) step2Lbl.innerText = currentLang === 'es' ? 'Contar Fondo Restante de $300.00' : 'Count Remaining $300.00 Float';
+
+    if (!skipPrefill && prevMode === 'morning') {
+      resetCashOutFormInputs();
+    }
+  }
+
+  renderPreviousFloatReferenceBar();
+  renderTodayRegisterVerificationLogs();
+  recalcCashOutForm();
+}
 function fmtCad(num) {
 const n = Number(num || 0);
 const sign = n < 0 ? '-' : '';
@@ -7181,6 +7435,10 @@ renderAdminCashOutReconciliation();
 } else {
 setCard1Expanded(false);
 setCard3Expanded(false);
+if (!cashRegisterCountMode) {
+cashRegisterCountMode = getDefaultRegisterCountModeByClock();
+}
+setCashRegisterCountMode(cashRegisterCountMode, false);
 renderCashOutPaidOutRows();
 recalcCashOutForm();
 updateCard3QuickBadges();
@@ -7211,6 +7469,10 @@ cashOutInlineMountedOnce = true;
 setCard1Expanded(false);
 setCard3Expanded(false);
 }
+if (!cashRegisterCountMode) {
+cashRegisterCountMode = getDefaultRegisterCountModeByClock();
+}
+setCashRegisterCountMode(cashRegisterCountMode, false);
 renderCashOutPaidOutRows();
 recalcCashOutForm();
 updateCard3QuickBadges();
@@ -7568,27 +7830,43 @@ if (targetValEl) {
 targetValEl.innerText = hasTakeValue ? fmtCad(n.envelopeCash) : '—';
 targetValEl.style.color = (n.targetCashTake !== '' && n.targetCashTake < 0) ? 'var(--amber-zone)' : 'var(--green-zone)';
 }
+const modeNow = cashRegisterCountMode || 'eod';
+const posCashNow = n.posExpectedCash !== '' ? Number(n.posExpectedCash) : 0;
+const expectedDrawerTarget = (modeNow === 'handover')
+  ? Math.round((CASHOUT_FLOAT_AMOUNT + posCashNow - n.paidOutsTotal) * 100) / 100
+  : CASHOUT_FLOAT_AMOUNT;
+const targetLabelStr = fmtCad(expectedDrawerTarget);
+const modeSubject = modeNow === 'handover'
+  ? (currentLang === 'es' ? 'Caja ($300 + POS)' : 'Drawer ($300 + POS)')
+  : (modeNow === 'morning'
+      ? (currentLang === 'es' ? 'Fondo Inicial' : 'Opening Float')
+      : (currentLang === 'es' ? 'Fondo Restante' : 'Remaining Float'));
+
 const floatPill = document.getElementById('co-float-counter-pill');
 const matchBox = document.getElementById('co-live-match-box');
 if (n.remainingFloat <= 0) {
 if (floatPill) {
 floatPill.className = 'co-var-pill co-var-muted';
-floatPill.innerText = '$0.00 / $300.00';
+floatPill.innerText = `$0.00 / ${targetLabelStr}`;
 }
 if (matchBox) {
 matchBox.style.borderColor = 'var(--card-border)';
 matchBox.style.background = 'var(--bg-dark)';
-matchBox.innerHTML = currentLang === 'es'
-? 'Cuenta los billetes, monedas sueltas y rollos restantes en caja — meta: <strong style="color:var(--text-main);">$300.00</strong>.'
-: 'Count the remaining bills, loose coins &amp; coin rolls — target is <strong style="color:var(--text-main);">$300.00</strong>.';
+matchBox.innerHTML = modeNow === 'handover'
+  ? (currentLang === 'es'
+      ? `Cuenta todo el efectivo en caja — meta esperada: <strong style="color:var(--text-main);">${targetLabelStr}</strong> ($300.00 fondo + ${fmtCad(posCashNow)} POS).`
+      : `Count all cash currently in the register — expected total is <strong style="color:var(--text-main);">${targetLabelStr}</strong> ($300.00 float + ${fmtCad(posCashNow)} POS cash).`)
+  : (currentLang === 'es'
+      ? 'Cuenta los billetes, monedas sueltas y rollos en caja — meta: <strong style="color:var(--text-main);">$300.00</strong>.'
+      : 'Count the bills, loose coins &amp; coin rolls in the drawer — target is <strong style="color:var(--text-main);">$300.00</strong>.');
 }
 } else {
-const fDiff = n.floatDiff;
+const fDiff = Math.round((n.remainingFloat - expectedDrawerTarget) * 100) / 100;
 const absF = Math.abs(fDiff);
 const cls = absF <= 0.50 ? 'co-var-green' : (absF <= 10 ? 'co-var-amber' : 'co-var-red');
 if (floatPill) {
 floatPill.className = `co-var-pill ${cls}`;
-floatPill.innerText = `${fmtCad(n.remainingFloat)} / $300.00`;
+floatPill.innerText = `${fmtCad(n.remainingFloat)} / ${targetLabelStr}`;
 }
 if (matchBox) {
 if (absF <= 0.50) {
@@ -7596,7 +7874,7 @@ matchBox.style.borderColor = 'var(--green-zone)';
 matchBox.style.background = 'rgba(16,185,129,0.12)';
 matchBox.innerHTML = `
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-<strong style="color:var(--green-zone);">✓ ${currentLang === 'es' ? 'Fondo Exacto en $300.00 — ¡Todo Cuadra!' : 'Remaining Float Matches $300.00 — Balanced!'}</strong>
+<strong style="color:var(--green-zone);">✓ ${modeSubject} ${currentLang === 'es' ? `Exacto en ${targetLabelStr} — ¡Todo Cuadra!` : `Matches ${targetLabelStr} — Balanced!`}</strong>
 <span class="co-var-pill co-var-green">${fDiff === 0 ? '$0.00' : (fDiff > 0 ? '+' : '') + fmtCad(fDiff)}</span>
 </div>`;
 } else {
@@ -7608,7 +7886,7 @@ matchBox.style.borderColor = col;
 matchBox.style.background = bg;
 matchBox.innerHTML = `
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-<span style="color:${col}; font-weight:800;">⚠ Float ${word} by ${fmtCad(absF)} (${fmtCad(n.remainingFloat)} vs. $300.00)</span>
+<span style="color:${col}; font-weight:800;">⚠ ${modeSubject} ${word} by ${fmtCad(absF)} (${fmtCad(n.remainingFloat)} vs. ${targetLabelStr})</span>
 <span class="co-var-pill ${cls}">${fDiff > 0 ? '+' : ''}${fmtCad(fDiff)}</span>
 </div>`;
 }
