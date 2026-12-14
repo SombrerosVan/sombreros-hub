@@ -18546,7 +18546,7 @@ function renderStoreStockAisleProgressStrip() {
     if (isSel) {
       styleExtra += ' box-shadow:0 0 0 1.5px var(--brand-teal); font-weight:900;';
     }
-    const escZ = z.replace(/\/g, '\\').replace(/'/g, "\'");
+    const escZ = String(z || '').replace(/\\/g, '\\\\').replace(/'/g, \"\\'\");
     const shortDt = stRec && (stRec.shortDateLabel || formatReadableOrdinalDate_(stRec.dateKey, true));
     const pillSuffix = shortDt ? ` <span style="opacity:0.85; font-size:9.5px;">(${escapeCashOutHtml(shortDt)})</span>` : '';
     const titleTip = z + (stRec ? (' — ' + stRec.status + ' by ' + stRec.by + (stRec.dateLabel ? ' on ' + stRec.dateLabel : '')) : ' (not started)');
