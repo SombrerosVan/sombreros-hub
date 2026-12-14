@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; window.scrollTo(0, 0); } catch (e) {}</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Sombreros Kitchen & Operations Hub</title>
@@ -26,8 +27,8 @@
     <meta name="theme-color" content="#0B1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.json?v=259">
-  <link rel="stylesheet" href="styles.css?v=259">
+  <link rel="manifest" href="manifest.json?v=260">
+  <link rel="stylesheet" href="styles.css?v=260">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -147,7 +148,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v259</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v260</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -1597,6 +1598,7 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
     <div style="font-size:11.5px; color:var(--text-muted);">Scan a barcode or search a product, enter the physical count, and tap ✓.</div>
   </div>
   <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+    <button type="button" id="ssc-top-load-all-photos-btn" onclick="loadAllPhotosAcrossStoreStockBatches()" style="font-size:11px; font-weight:800; padding:4px 11px; border-radius:999px; background:rgba(56,189,248,0.14); border:1.5px solid #38BDF8; color:#38BDF8; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;">📷 Load All Photos</button>
     <span id="ssc-role-pill" style="font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px; background:rgba(20,184,166,0.14); border:1px solid var(--brand-teal); color:var(--brand-teal);">Admin</span>
     <span id="ssc-mode-pill" style="display:none; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px; background:rgba(245,158,11,0.14); border:1px solid var(--amber-zone); color:var(--amber-zone);"></span>
   </div>
@@ -1723,7 +1725,7 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
     <div style="font-size:13px; font-weight:800; color:var(--text-main);">Recent Count Batches</div>
     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-      <button type="button" id="ssc-top-load-all-photos-btn" class="co-subtle-toggle-btn" style="padding:4px 10px; font-size:11px; font-weight:800; border-color:#38BDF8; color:#38BDF8;" onclick="loadAllPhotosAcrossStoreStockBatches()">📷 Load All Photos</button>
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 10px; font-size:11px; font-weight:800; border-color:#38BDF8; color:#38BDF8;" onclick="loadAllPhotosAcrossStoreStockBatches()">📷 Load Missing Photos</button>
       <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="refreshStoreStockCountHistoryFromCloud()">↻ Sync</button>
     </div>
   </div>
@@ -1795,14 +1797,29 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
 <span class="slider"></span>
 </label>
 </div>
+<div class="item-row">
+<div class="item-info">
+<span class="item-name">Help Tips &amp; Button Tooltips</span>
+<span class="item-unit">Show or hide hover tips &amp; quick-help badges across buttons and menus</span>
+</div>
+<label class="toggle-switch">
+<input type="checkbox" id="settings-user-tips-toggle" checked onchange="toggleUserTips(this.checked)">
+<span class="slider"></span>
+</label>
+</div>
 <div class="item-row" style="margin-bottom:0;">
 <div class="item-info">
 <span class="item-name">Quick App Walkthrough Tour</span>
-<span class="item-unit">Replay the guided tour for your role at any time.</span>
+<span class="item-unit">Replay the guided tour on demand (never auto-pops unless reset by Admin).</span>
 </div>
+<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+<button type="button" onclick="cleanupAnchoredTourBubble(); if(currentLoggedInUser){ tourCompletedUsers[currentLoggedInUser]=true; saveSombrerosState(); } showTopToast({title:'✓ Tour Dismissed', message:'Guided tour turned off for your profile.', variant:'ordered', durationMs:2200});" style="background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--text-muted); padding: 7px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
+Dismiss
+</button>
 <button type="button" onclick="startUserQuickTour(currentLoggedInUser, true)" style="background: var(--bg-layer-2); border: 1px solid var(--brand-teal); color: var(--brand-teal); padding: 7px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;">
 ▶ Replay Tour
 </button>
+</div>
 </div>
 </div>
 </div>
@@ -2335,8 +2352,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=259"></script>
-<script src="js_ops.js?v=259"></script>
-<script src="js_modules.js?v=259"></script>
+<script src="js_core.js?v=260"></script>
+<script src="js_ops.js?v=260"></script>
+<script src="js_modules.js?v=260"></script>
 </body>
 </html>

@@ -5577,16 +5577,24 @@ function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete, forceRefres
   };
 
   const prodName = String(item.product || item.auphanProduct || item.name || '').trim();
-  if (keys.digits && keys.digits.length >= 8) {
-    fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(keys.digits)}.json?fields=image_front_url,image_url,image_front_small_url,image_small_url`)
-      .then(r => r.ok ? r.json() : null)
+  const fetchJsonWithRetry_ = (urlStr) => {
+    return fetch(urlStr).then(r => {
+      if (r.status === 429 || r.status === 503) {
+        return sleepSscPhotoMs_(1250).then(() => fetch(urlStr)).then(r2 => r2.ok ? r2.json() : null);
+      }
+      return r.ok ? r.json() : null;
+    }).catch(() => null);
+  };
+
+  if (keys.digits && keys.digits.length >= 8 && keys.digits.length <= 14) {
+    fetchJsonWithRetry_(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(keys.digits)}.json?fields=image_front_url,image_url,image_front_small_url,image_small_url`)
       .then(d => {
         const directUrl = (d && d.status === 1 && d.product) ? extractProductImageUrlFromOffProduct_(d.product) : '';
         if (directUrl) {
           done(directUrl, 'Barcode');
           return null;
         }
-        return searchOpenFoodFactsByNamePromise_(prodName);
+        return sleepSscPhotoMs_(300).then(() => searchOpenFoodFactsByNamePromise_(prodName));
       })
       .then(nameUrl => {
         if (nameUrl !== null && nameUrl !== undefined) {
@@ -5669,18 +5677,32 @@ function requestStoreStockItemPhoto(batchIdx, itemIdx) {
 }
 
 var _sscGlobalPhotoProgress = { done: 0, total: 0, active: false };
+var _sscPhotoQueueSleepMs = 550;
+
+function sleepSscPhotoMs_(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 function updateSscTopLoadAllPhotosBtn_() {
   const btn = document.getElementById('ssc-top-load-all-photos-btn');
   if (!btn) return;
   if (_sscGlobalPhotoProgress && _sscGlobalPhotoProgress.active) {
-    btn.innerHTML = `<span class="ssc-thumb-spinner" style="width:11px; height:11px; vertical-align:-1px; margin-right:5px;"></span>Loading ${_sscGlobalPhotoProgress.done} / ${_sscGlobalPhotoProgress.total}…`;
+    btn.innerHTML = `<span class="ssc-thumb-spinner" style="width:11px; height:11px; vertical-align:-1px;"></span> Loading ${_sscGlobalPhotoProgress.done} / ${_sscGlobalPhotoProgress.total}…`;
   } else {
     btn.textContent = '📷 Load All Photos';
   }
 }
 
 function loadAllPhotosAcrossStoreStockBatches() {
+  if (_sscGlobalPhotoProgress && _sscGlobalPhotoProgress.active) {
+    showTopToast({
+      title: '⏳ Already Loading Photos',
+      message: `Progress: ${_sscGlobalPhotoProgress.done} of ${_sscGlobalPhotoProgress.total} items checked…`,
+      variant: 'ordered',
+      durationMs: 2200
+    });
+    return;
+  }
   const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
   if (!list.length) {
     showInfo('No submitted stock count batches loaded yet.');
@@ -5719,35 +5741,47 @@ function loadAllPhotosAcrossStoreStockBatches() {
 
   if (typeof showTopToast === 'function') {
     showTopToast({
-      title: '🔎 Loading All ' + queueItems.length + ' Product Photos…',
-      message: 'Spinning wheels show items being searched. Hover any loaded thumbnail to zoom in.',
+      title: '🔎 Loading ' + queueItems.length + ' Product Photos…',
+      message: 'Fetching sequentially to avoid rate-limits. Hover any loaded thumbnail to enlarge it.',
       variant: 'ordered',
       durationMs: 3200
     });
   }
 
-  let cursor = 0;
-  const concurrency = 4;
-  function runNextGlobalWorker() {
-    if (cursor >= queueItems.length) return;
-    const entry = queueItems[cursor++];
-    delete _auphanPhotoLookupInFlight[entry.fk];
-    fetchAuphanPhotoFromOpenFoodFacts(entry.it, true, function() {
-      _sscGlobalPhotoProgress.done = Math.min(_sscGlobalPhotoProgress.total, _sscGlobalPhotoProgress.done + 1);
-      if (_sscGlobalPhotoProgress.done >= _sscGlobalPhotoProgress.total) {
-        _sscGlobalPhotoProgress.active = false;
-      }
+  (async function runSequentialGlobalPhotoQueue() {
+    let foundCount = 0;
+    for (let i = 0; i < queueItems.length; i++) {
+      const entry = queueItems[i];
+      delete _auphanPhotoLookupInFlight[entry.fk];
+      const foundUrl = await new Promise(resolve => {
+        fetchAuphanPhotoFromOpenFoodFacts(entry.it, true, u => resolve(u || ''), false);
+      });
+      if (foundUrl) foundCount++;
+      _sscGlobalPhotoProgress.done = i + 1;
       updateSscTopLoadAllPhotosBtn_();
       renderStoreStockCountHistory();
-      runNextGlobalWorker();
-    }, false);
-  }
-  for (let w = 0; w < Math.min(concurrency, queueItems.length); w++) {
-    runNextGlobalWorker();
-  }
+      if (i + 1 < queueItems.length) {
+        await sleepSscPhotoMs_(_sscPhotoQueueSleepMs);
+      }
+    }
+    _sscGlobalPhotoProgress.active = false;
+    updateSscTopLoadAllPhotosBtn_();
+    renderStoreStockCountHistory();
+    if (typeof showTopToast === 'function') {
+      showTopToast({
+        title: '✓ Photo Sync Complete',
+        message: `Loaded ${foundCount} product photo(s) across ${queueItems.length} item(s).`,
+        variant: 'ordered',
+        durationMs: 3200
+      });
+    }
+  })();
 }
 
 function loadPhotosForBatchItems(batchIdx) {
+  const curProg = _sscBatchPhotoProgress[batchIdx];
+  if (curProg && curProg.active) return;
+
   const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
   const b = list[batchIdx];
   if (!b || !Array.isArray(b.items) || !b.items.length) return;
@@ -5787,32 +5821,44 @@ function loadPhotosForBatchItems(batchIdx) {
 
   if (typeof showTopToast === 'function') {
     showTopToast({
-      title: '🔎 Loading ' + queueItems.length + ' Product Photo(s)…',
-      message: 'Spinning wheels show items being searched. Hover any loaded thumbnail to enlarge it.',
+      title: '🔎 Loading ' + queueItems.length + ' Batch Photo(s)…',
+      message: 'Fetching sequentially so Open Food Facts does not rate-limit requests.',
       variant: 'ordered',
       durationMs: 3000
     });
   }
 
-  let cursor = 0;
-  const concurrency = 4;
-  function runNextWorker() {
-    if (cursor >= queueItems.length) return;
-    const entry = queueItems[cursor++];
-    delete _auphanPhotoLookupInFlight[entry.fk];
-    fetchAuphanPhotoFromOpenFoodFacts(entry.it, true, function() {
+  (async function runSequentialBatchPhotoQueue() {
+    let foundCount = 0;
+    for (let i = 0; i < queueItems.length; i++) {
+      const entry = queueItems[i];
+      delete _auphanPhotoLookupInFlight[entry.fk];
+      const foundUrl = await new Promise(resolve => {
+        fetchAuphanPhotoFromOpenFoodFacts(entry.it, true, u => resolve(u || ''), hasSelected);
+      });
+      if (foundUrl) foundCount++;
       const prog = _sscBatchPhotoProgress[batchIdx];
       if (prog) {
-        prog.done = Math.min(prog.total, prog.done + 1);
-        if (prog.done >= prog.total) prog.active = false;
+        prog.done = i + 1;
       }
       renderStoreStockCountHistory(batchIdx);
-      runNextWorker();
-    }, hasSelected);
-  }
-  for (let w = 0; w < Math.min(concurrency, queueItems.length); w++) {
-    runNextWorker();
-  }
+      if (i + 1 < queueItems.length) {
+        await sleepSscPhotoMs_(_sscPhotoQueueSleepMs);
+      }
+    }
+    if (_sscBatchPhotoProgress[batchIdx]) {
+      _sscBatchPhotoProgress[batchIdx].active = false;
+    }
+    renderStoreStockCountHistory(batchIdx);
+    if (typeof showTopToast === 'function') {
+      showTopToast({
+        title: '✓ Batch Photos Finished',
+        message: `Found ${foundCount} photo(s) out of ${queueItems.length} checked item(s).`,
+        variant: 'ordered',
+        durationMs: 3000
+      });
+    }
+  })();
 }
 
 // =========================================================================
@@ -20512,6 +20558,12 @@ function exportSubmittedStockBatchCsv(batchIdx) {
 
 var _sscReassignSelection = {}; // { [batchIdx]: { anchor: number|null, selected: Set<number> } }
 var _sscBatchPaneHeights = {};  // { [batchIdx]: number (px) }
+var _sscBatchZoomLevel = 1;     // 1 = 36px, 2 = 54px, 3 = 74px
+
+function setSscBatchZoomLevel(lvl) {
+  _sscBatchZoomLevel = Math.max(1, Math.min(3, Number(lvl) || 1));
+  renderStoreStockCountHistory();
+}
 
 function ensureSscBatchSelObj_(batchIdx) {
   if (!_sscReassignSelection[batchIdx]) {
@@ -20737,6 +20789,12 @@ function renderStoreStockCountHistory(keepOpenIdx) {
             <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10px; border-color:#38BDF8; color:#38BDF8;" onclick="loadPhotosForBatchItems(${idx})">${(_sscBatchPhotoProgress[idx] && _sscBatchPhotoProgress[idx].active) ? ('<span class="ssc-thumb-spinner" style="width:10px; height:10px; vertical-align:-1px; margin-right:4px;"></span>Loading ' + _sscBatchPhotoProgress[idx].done + '/' + _sscBatchPhotoProgress[idx].total + '…') : (selCount > 0 ? ('📷 Load Photos (' + selCount + ' Checked)') : '📷 Load Batch Photos')}</button>
             <button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="selectAllSscBatchItems(${idx}, ${items.length})">Select All (${items.length})</button>
             ${(selCount > 0 || selObj.anchor !== null) ? `<button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="clearSscBatchRangeSelection(${idx})">Clear Selection</button>` : ''}
+            <div style="display:inline-flex; align-items:center; gap:4px; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:7px; padding:2px 6px;" title="Zoom thumbnails &amp; text size">
+              <button type="button" onclick="setSscBatchZoomLevel(${Math.max(1, _sscBatchZoomLevel - 1)})" style="background:none; border:none; color:var(--text-main); font-weight:900; font-size:11px; cursor:pointer; padding:0 3px;">−</button>
+              <input type="range" min="1" max="3" step="1" value="${_sscBatchZoomLevel}" onchange="setSscBatchZoomLevel(this.value)" style="width:46px; accent-color:#38BDF8; cursor:pointer; margin:0;">
+              <button type="button" onclick="setSscBatchZoomLevel(${Math.min(3, _sscBatchZoomLevel + 1)})" style="background:none; border:none; color:var(--text-main); font-weight:900; font-size:11px; cursor:pointer; padding:0 3px;">+</button>
+              <span style="font-size:9.5px; font-weight:800; color:#38BDF8;">${_sscBatchZoomLevel === 3 ? '2×' : (_sscBatchZoomLevel === 2 ? '1.5×' : '1×')}</span>
+            </div>
           </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -20764,7 +20822,7 @@ function renderStoreStockCountHistory(keepOpenIdx) {
       <details data-batch-idx="${idx}" style="margin-top:6px;" ${isOpen ? 'open' : ''}>
         <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)${isPermAdm ? ' · Select & Fix Aisles' : ''}</summary>
         ${adminReassignBar}
-        <div id="ssc-batch-pane-${idx}" data-batch-idx="${idx}" class="ssc-batch-scroll-pane" style="height:${paneH}px; max-height:none;">
+        <div id="ssc-batch-pane-${idx}" data-batch-idx="${idx}" class="ssc-batch-scroll-pane ${_sscBatchZoomLevel === 3 ? 'ssc-zoom-lg' : (_sscBatchZoomLevel === 2 ? 'ssc-zoom-md' : 'ssc-zoom-sm')}" style="height:${paneH}px; max-height:none;">
           ${items.map((it, iIdx) => {
             const isChecked = selSet.has(iIdx);
             const rowBg = isChecked ? 'rgba(56,189,248,0.14)' : 'transparent';
@@ -20777,8 +20835,8 @@ function renderStoreStockCountHistory(keepOpenIdx) {
             const escImgUrl = encodeJsSingleQuoteAttr_(savedThumbUrl);
             const escProdTitle = encodeJsSingleQuoteAttr_(it.product || it.sku || '');
             const thumbHtml = savedThumbUrl
-              ? `<button type="button" onmouseenter="showSscThumbHoverPreview(event, '${escImgUrl}', '${escProdTitle}')" onmousemove="moveSscThumbHoverPreview(event)" onmouseleave="hideSscThumbHoverPreview()" onclick="event.stopPropagation(); hideSscThumbHoverPreview(); openAuphanVisualLightboxByKey((function(){const rk='av_'+(++_auphanVisualLookupSeq); _auphanVisualLookupRegistry[rk]=${JSON.stringify(it).replace(/</g,'\\u003c')}; return rk;})())" title="Hover to enlarge · Click to search Google or replace photo" style="flex:none; width:36px; height:36px; padding:0; border-radius:7px; border:1.5px solid var(--brand-teal); background:#FFFFFF; overflow:hidden; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;"><img src="${escapeCashOutHtml(savedThumbUrl)}" alt="" style="width:100%; height:100%; object-fit:contain;"></button>`
-              : `<button type="button" onclick="event.stopPropagation(); requestStoreStockItemPhoto(${idx}, ${iIdx})" title="${isLookingUp ? 'Searching for product photo…' : 'Click to load product photo'}" style="flex:none; width:36px; height:36px; padding:0; border-radius:7px; border:1.5px dashed ${isLookingUp ? '#38BDF8' : 'var(--card-border)'}; background:var(--bg-layer-2); color:var(--text-main); font-size:13px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${isLookingUp ? '<span class="ssc-thumb-spinner"></span>' : '📷'}</button>`;
+              ? `<button type="button" onmouseenter="showSscThumbHoverPreview(event, '${escImgUrl}', '${escProdTitle}')" onmousemove="moveSscThumbHoverPreview(event)" onmouseleave="hideSscThumbHoverPreview()" onclick="event.stopPropagation(); hideSscThumbHoverPreview(); openAuphanVisualLightboxByKey((function(){const rk='av_'+(++_auphanVisualLookupSeq); _auphanVisualLookupRegistry[rk]=${JSON.stringify(it).replace(/</g,'\\u003c')}; return rk;})())" class="ssc-row-thumb-btn" title="Hover to enlarge · Click to search Google or replace photo" style="flex:none; width:36px; height:36px; padding:0; border-radius:7px; border:1.5px solid var(--brand-teal); background:#FFFFFF; overflow:hidden; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;"><img src="${escapeCashOutHtml(savedThumbUrl)}" alt="" style="width:100%; height:100%; object-fit:contain;"></button>`
+              : `<button type="button" onclick="event.stopPropagation(); requestStoreStockItemPhoto(${idx}, ${iIdx})" class="ssc-row-thumb-btn" title="${isLookingUp ? 'Searching for product photo…' : 'Click to load product photo'}" style="flex:none; width:36px; height:36px; padding:0; border-radius:7px; border:1.5px dashed ${isLookingUp ? '#38BDF8' : 'var(--card-border)'}; background:var(--bg-layer-2); color:var(--text-main); font-size:13px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${isLookingUp ? '<span class="ssc-thumb-spinner"></span>' : '📷'}</button>`;
             const selControls = isPermAdm
               ? `<div style="display:flex; align-items:center; gap:4px; flex:none;">
                   <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="handleSscBatchRowClick(${idx}, ${iIdx}, event)" title="Check item (Shift+Click to select range, Ctrl/Cmd+Click to toggle)" style="width:15px; height:15px; accent-color:#38BDF8; cursor:pointer; margin:0;">
@@ -20786,7 +20844,7 @@ function renderStoreStockCountHistory(keepOpenIdx) {
                   ${(selObj.anchor !== null && selObj.anchor !== iIdx && !isChecked) ? `<button type="button" onclick="markSscBatchRangeThroughHere(${idx}, ${iIdx}, event)" title="Select everything from #${selObj.anchor + 1} through #${iIdx + 1}" style="padding:2px 5px; border-radius:5px; font-size:9.5px; font-weight:800; cursor:pointer; border:1px dashed #38BDF8; background:transparent; color:#38BDF8;">To #${iIdx + 1}</button>` : ''}
                 </div>`
               : `<span style="font-size:10px; color:var(--text-muted); min-width:22px;">#${iIdx + 1}</span>`;
-            return `<div onclick="${isPermAdm ? `handleSscBatchRowClick(${idx}, ${iIdx}, event)` : ''}" style="display:flex; justify-content:space-between; align-items:center; gap:7px; font-size:11.5px; padding:4px 6px; border-radius:7px; background:${rowBg}; border:${rowBorder}; user-select:none; ${isPermAdm ? 'cursor:pointer;' : ''}">
+            return `<div onclick="${isPermAdm ? `handleSscBatchRowClick(${idx}, ${iIdx}, event)` : ''}" class="ssc-row-item" style="display:flex; justify-content:space-between; align-items:center; gap:7px; font-size:11.5px; padding:4px 6px; border-radius:7px; background:${rowBg}; border:${rowBorder}; user-select:none; ${isPermAdm ? 'cursor:pointer;' : ''}">
               ${selControls}
               ${thumbHtml}
               <span style="min-width:0; flex:1;">${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span>${it.zone ? ` <span style="font-size:10px; color:${it.zoneStatus === 'partial' ? 'var(--amber-zone)' : 'var(--brand-teal)'};">· ${zStIcon}${escapeCashOutHtml(it.zone)}</span>` : ''}${it.countedBy ? ` <span style="font-size:10px; color:#38BDF8;">· 👤 ${escapeCashOutHtml(it.countedBy)}</span>` : ''}</span>

@@ -527,6 +527,8 @@ mPill.style.color = userTipsEnabled ? '#38BDF8' : 'var(--text-muted)';
 mPill.style.borderColor = userTipsEnabled ? '#38BDF8' : 'var(--card-border)';
 mPill.style.background = userTipsEnabled ? 'rgba(56,189,248,0.18)' : 'transparent';
 }
+const setTipsChk = document.getElementById('settings-user-tips-toggle');
+if (setTipsChk) setTipsChk.checked = Boolean(userTipsEnabled);
 saveSombrerosState();
 }
 let auphanConfig = {
@@ -2663,6 +2665,8 @@ if (data.overdueAlertDays) {
 overdueAlertDays = Number(data.overdueAlertDays) || 2;
 const ovInp = document.getElementById('settings-overdue-days');
 if (ovInp) ovInp.value = overdueAlertDays;
+const setTipsChk2 = document.getElementById('settings-user-tips-toggle');
+if (setTipsChk2) setTipsChk2.checked = Boolean(userTipsEnabled);
 if (typeof refreshSettingsProductManagerSummary === 'function') refreshSettingsProductManagerSummary();
 }
 if (data.tourCompletedUsers && typeof data.tourCompletedUsers === 'object') {
@@ -5508,6 +5512,12 @@ let _sombrerosBooted = false;
 function bootSombrerosApp() {
 if (_sombrerosBooted) return;
 _sombrerosBooted = true;
+try {
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+} catch (e) {}
 if (typeof processAutoPairingFromUrl === 'function') processAutoPairingFromUrl();
 const urlParams = new URLSearchParams(window.location.search || '');
 const urlMode = (urlParams.get('mode') || urlParams.get('page') || '').toLowerCase();
