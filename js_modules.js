@@ -18509,7 +18509,7 @@ function renderStoreStockZoneTakenBanner() {
     return;
   }
   const whenStr = stRec.dateLabel || formatReadableOrdinalDate_(stRec.dateKey, false) || '';
-  const escZReset = String(_sscActiveZone || '').replace(/\/g, '\\').replace(/'/g, "\'");
+  const escZReset = String(_sscActiveZone || '').replace(/\\/g, '\\\\').replace(/'/g, \"\\'\");
   const resetLinkHtml = `<button type="button" onclick="resetSingleStoreStockAisleStatus('${escZReset}')" style="margin-left:8px; background:none; border:1px solid currentColor; color:inherit; border-radius:6px; padding:1px 7px; font-size:10.5px; font-weight:800; cursor:pointer;">↻ Reset Aisle</button>`;
   if (stRec.status === 'complete') {
     box.style.display = 'block';
@@ -25681,3 +25681,8 @@ function renderAdminSalesPulseMiniCard() {
     renderAdminMarginSummaryCard._saHooked = true;
   }
 })();
+if (typeof openStoreStockCountView === 'function' && !window.openStoreStockCountView) window.openStoreStockCountView = openStoreStockCountView;
+if (typeof openPinLoginOverlay === 'function' && !window.openPinLoginOverlay) window.openPinLoginOverlay = openPinLoginOverlay;
+if (typeof closePinLoginOverlay === 'function' && !window.closePinLoginOverlay) window.closePinLoginOverlay = closePinLoginOverlay;
+if (typeof switchView === 'function' && !window.switchView) window.switchView = switchView;
+if (typeof bootSombrerosApp === 'function' && !window.bootSombrerosApp) window.bootSombrerosApp = bootSombrerosApp;
