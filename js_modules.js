@@ -5477,11 +5477,27 @@ reader.readAsDataURL(file);
 }
 
 var _auphanPhotoLookupInFlight = {};
+var _sscBatchPhotoProgress = {}; // { [batchIdx]: { done: number, total: number, active: boolean } }
 
 function extractProductImageUrlFromOffProduct_(p) {
   if (!p || typeof p !== 'object') return '';
-  const cand = p.image_front_small_url || p.image_small_url || p.image_front_url || p.image_url || '';
+  // Prefer clean front-facing packshot URLs first over low-res or cropped user photos
+  const cand = p.image_front_url || p.image_url || p.image_front_small_url || p.image_small_url || '';
   return (typeof cand === 'string' && cand.indexOf('http') === 0) ? cand : '';
+}
+
+function scoreOffProductImageMatch_(p, tokens) {
+  if (!p || typeof p !== 'object') return -1;
+  const u = extractProductImageUrlFromOffProduct_(p);
+  if (!u) return -1;
+  let score = 1;
+  if (p.image_front_url) score += 4;
+  else if (p.image_url) score += 2;
+  const hay = ((p.product_name || '') + ' ' + (p.brands || '') + ' ' + (p.generic_name || '')).toLowerCase();
+  tokens.forEach(tok => {
+    if (tok && hay.indexOf(tok) !== -1) score += 3;
+  });
+  return score;
 }
 
 function searchOpenFoodFactsByNamePromise_(prodName) {
@@ -5491,29 +5507,37 @@ function searchOpenFoodFactsByNamePromise_(prodName) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleanName || cleanName.length < 2) return Promise.resolve('');
+  const tokens = cleanName.toLowerCase().split(' ').filter(t => t.length >= 3);
   const q = encodeURIComponent(cleanName);
-  return fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${q}&search_simple=1&action=process&json=1&page_size=4&fields=image_front_small_url,image_small_url,image_front_url,image_url`)
+  return fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${q}&search_simple=1&action=process&json=1&page_size=6&fields=product_name,brands,generic_name,image_front_url,image_url,image_front_small_url,image_small_url`)
     .then(r => r.ok ? r.json() : null)
     .then(d => {
       const list = (d && Array.isArray(d.products)) ? d.products : [];
+      let bestUrl = '';
+      let bestScore = 0;
       for (let i = 0; i < list.length; i++) {
-        const u = extractProductImageUrlFromOffProduct_(list[i]);
-        if (u) return u;
+        const sc = scoreOffProductImageMatch_(list[i], tokens);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestUrl = extractProductImageUrlFromOffProduct_(list[i]);
+        }
       }
-      return '';
+      return bestUrl;
     })
     .catch(() => '');
 }
 
-function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete) {
+function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete, forceRefresh) {
   if (!item) {
     if (typeof onComplete === 'function') onComplete('');
     return;
   }
-  const existingPhoto = getSavedPhotoForAuphanItem(item);
-  if (existingPhoto) {
-    if (typeof onComplete === 'function') onComplete(existingPhoto);
-    return;
+  if (!forceRefresh) {
+    const existingPhoto = getSavedPhotoForAuphanItem(item);
+    if (existingPhoto) {
+      if (typeof onComplete === 'function') onComplete(existingPhoto);
+      return;
+    }
   }
 
   const keys = getAuphanPhotoKeysForItem(item);
@@ -5554,7 +5578,7 @@ function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete) {
 
   const prodName = String(item.product || item.auphanProduct || item.name || '').trim();
   if (keys.digits && keys.digits.length >= 8) {
-    fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(keys.digits)}.json?fields=image_front_small_url,image_small_url,image_front_url,image_url`)
+    fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(keys.digits)}.json?fields=image_front_url,image_url,image_front_small_url,image_small_url`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         const directUrl = (d && d.status === 1 && d.product) ? extractProductImageUrlFromOffProduct_(d.product) : '';
@@ -5577,13 +5601,57 @@ function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete) {
   }
 }
 
+function ensureSscHoverPhotoPreviewEl_() {
+  let el = document.getElementById('ssc-hover-photo-preview');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'ssc-hover-photo-preview';
+    el.innerHTML = '<img id="ssc-hp-img" src="" alt=""><div id="ssc-hp-title" class="ssc-hp-title"></div><div class="ssc-hp-hint">Click thumbnail to swap / search Google</div>';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function showSscThumbHoverPreview(evt, imgUrl, prodTitle) {
+  if (!imgUrl) return;
+  const el = ensureSscHoverPhotoPreviewEl_();
+  const img = document.getElementById('ssc-hp-img');
+  const ttl = document.getElementById('ssc-hp-title');
+  if (img) img.src = imgUrl;
+  if (ttl) ttl.textContent = prodTitle || '';
+  el.style.display = 'block';
+  moveSscThumbHoverPreview(evt);
+}
+
+function moveSscThumbHoverPreview(evt) {
+  const el = document.getElementById('ssc-hover-photo-preview');
+  if (!el || el.style.display === 'none' || !evt) return;
+  const pad = 14;
+  const boxW = 224;
+  const boxH = 250;
+  let x = (evt.clientX || 0) + pad;
+  let y = (evt.clientY || 0) - 40;
+  if (x + boxW > window.innerWidth - 8) x = Math.max(8, (evt.clientX || 0) - boxW - pad);
+  if (y + boxH > window.innerHeight - 8) y = Math.max(8, window.innerHeight - boxH - 8);
+  if (y < 8) y = 8;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+}
+
+function hideSscThumbHoverPreview() {
+  const el = document.getElementById('ssc-hover-photo-preview');
+  if (el) el.style.display = 'none';
+}
+
 function requestStoreStockItemPhoto(batchIdx, itemIdx) {
+  hideSscThumbHoverPreview();
   const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
   const b = list[batchIdx];
   const it = b && Array.isArray(b.items) ? b.items[itemIdx] : null;
   if (!it) return;
   const saved = getSavedPhotoForAuphanItem(it);
   if (saved) {
+    // Already has a photo — open the lightbox so admin can inspect it, search Google Images, or replace it!
     openAuphanVisualLightbox(it);
     return;
   }
@@ -5604,25 +5672,68 @@ function loadPhotosForBatchItems(batchIdx) {
   const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
   const b = list[batchIdx];
   if (!b || !Array.isArray(b.items) || !b.items.length) return;
-  let queued = 0;
-  b.items.forEach((it, iIdx) => {
-    if (queued >= 15) return;
-    if (!getSavedPhotoForAuphanItem(it)) {
-      queued++;
-      setTimeout(() => {
-        fetchAuphanPhotoFromOpenFoodFacts(it, true, function(u) {
-          if (u) renderStoreStockCountHistory(batchIdx);
-        });
-      }, queued * 140);
+
+  const selObj = _sscReassignSelection[batchIdx];
+  const hasSelected = Boolean(selObj && selObj.selected && selObj.selected.size > 0);
+  const targetIndices = hasSelected
+    ? Array.from(selObj.selected).filter(i => i >= 0 && i < b.items.length).sort((a, c) => a - c)
+    : b.items.map((_, i) => i);
+
+  const queueItems = [];
+  targetIndices.forEach(iIdx => {
+    const it = b.items[iIdx];
+    if (!it) return;
+    if (hasSelected || !getSavedPhotoForAuphanItem(it)) {
+      const k = getAuphanPhotoKeysForItem(it);
+      const fk = k.skuKey || k.nameKey || (batchIdx + '_' + iIdx);
+      _auphanPhotoLookupInFlight[fk] = true;
+      queueItems.push({ it, iIdx, fk });
     }
   });
+
+  if (!queueItems.length) {
+    if (typeof showTopToast === 'function') {
+      showTopToast({
+        title: '✓ All Photos Already Loaded',
+        message: 'Every item in this batch already has a saved thumbnail. Hover to zoom or click any thumbnail to swap it.',
+        variant: 'ordered',
+        durationMs: 2800
+      });
+    }
+    return;
+  }
+
+  _sscBatchPhotoProgress[batchIdx] = { done: 0, total: queueItems.length, active: true };
+  renderStoreStockCountHistory(batchIdx);
+
   if (typeof showTopToast === 'function') {
     showTopToast({
-      title: queued > 0 ? ('🔎 Looking up ' + queued + ' photo(s)…') : '✓ All Photos Already Loaded',
-      message: queued > 0 ? 'Thumbnails will appear as matches are found.' : 'Every item in this batch already has a saved thumbnail.',
+      title: '🔎 Loading ' + queueItems.length + ' Product Photo(s)…',
+      message: 'Spinning wheels show items being searched. Hover any loaded thumbnail to enlarge it.',
       variant: 'ordered',
-      durationMs: 2600
+      durationMs: 3000
     });
+  }
+
+  // Process in controlled concurrent workers (4 at a time) so all selected/batch items load reliably
+  let cursor = 0;
+  const concurrency = 4;
+  function runNextWorker() {
+    if (cursor >= queueItems.length) return;
+    const entry = queueItems[cursor++];
+    delete _auphanPhotoLookupInFlight[entry.fk];
+    fetchAuphanPhotoFromOpenFoodFacts(entry.it, true, function() {
+      const prog = _sscBatchPhotoProgress[batchIdx];
+      if (prog) {
+        prog.done = Math.min(prog.total, prog.done + 1);
+        if (prog.done >= prog.total) prog.active = false;
+      }
+      renderStoreStockCountHistory(batchIdx);
+      runNextWorker();
+    }, hasSelected);
+  }
+  for (let w = 0; w < Math.min(concurrency, queueItems.length); w++) {
+    runNextWorker();
   }
 }
 
@@ -20479,7 +20590,7 @@ function renderStoreStockCountHistory(keepOpenIdx) {
               : 'Check items below (Shift+Click to select a block like #1–#50; Ctrl/Cmd+Click to toggle one item)'}
           </div>
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="loadPhotosForBatchItems(${idx})">📷 Load Photos</button>
+            <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10px; border-color:#38BDF8; color:#38BDF8;" onclick="loadPhotosForBatchItems(${idx})">${(_sscBatchPhotoProgress[idx] && _sscBatchPhotoProgress[idx].active) ? ('⏳ Loading ' + _sscBatchPhotoProgress[idx].done + '/' + _sscBatchPhotoProgress[idx].total + '…') : (selCount > 0 ? ('📷 Load Photos (' + selCount + ' Checked)') : '📷 Load All Photos')}</button>
             <button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="selectAllSscBatchItems(${idx}, ${items.length})">Select All (${items.length})</button>
             ${(selCount > 0 || selObj.anchor !== null) ? `<button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="clearSscBatchRangeSelection(${idx})">Clear Selection</button>` : ''}
           </div>
@@ -20519,9 +20630,11 @@ function renderStoreStockCountHistory(keepOpenIdx) {
             const kTmp = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(it) : {};
             const fKeyTmp = kTmp.skuKey || kTmp.nameKey || (idx + '_' + iIdx);
             const isLookingUp = Boolean(_auphanPhotoLookupInFlight && _auphanPhotoLookupInFlight[fKeyTmp]);
+            const escImgUrl = encodeJsSingleQuoteAttr_(savedThumbUrl);
+            const escProdTitle = encodeJsSingleQuoteAttr_(it.product || it.sku || '');
             const thumbHtml = savedThumbUrl
-              ? `<button type="button" onclick="event.stopPropagation(); openAuphanVisualLightboxByKey((function(){const rk='av_'+(++_auphanVisualLookupSeq); _auphanVisualLookupRegistry[rk]=${JSON.stringify(it).replace(/</g,'\u003c')}; return rk;})())" title="View product photo" style="flex:none; width:34px; height:34px; padding:0; border-radius:7px; border:1px solid var(--brand-teal); background:#0F172A; overflow:hidden; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;"><img src="${escapeCashOutHtml(savedThumbUrl)}" alt="" style="width:100%; height:100%; object-fit:cover;"></button>`
-              : `<button type="button" onclick="event.stopPropagation(); requestStoreStockItemPhoto(${idx}, ${iIdx})" title="Click to fetch & show real product photo" style="flex:none; width:34px; height:34px; padding:0; border-radius:7px; border:1px dashed var(--card-border); background:var(--bg-layer-2); color:var(--text-main); font-size:13px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${isLookingUp ? '⏳' : '📷'}</button>`;
+              ? `<button type="button" onmouseenter="showSscThumbHoverPreview(event, '${escImgUrl}', '${escProdTitle}')" onmousemove="moveSscThumbHoverPreview(event)" onmouseleave="hideSscThumbHoverPreview()" onclick="event.stopPropagation(); hideSscThumbHoverPreview(); openAuphanVisualLightboxByKey((function(){const rk='av_'+(++_auphanVisualLookupSeq); _auphanVisualLookupRegistry[rk]=${JSON.stringify(it).replace(/</g,'\u003c')}; return rk;})())" title="Hover to enlarge · Click to search Google or replace photo" style="flex:none; width:36px; height:36px; padding:0; border-radius:7px; border:1.5px solid var(--brand-teal); background:#FFFFFF; overflow:hidden; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;"><img src="${escapeCashOutHtml(savedThumbUrl)}" alt="" style="width:100%; height:100%; object-fit:contain;"></button>`
+              : `<button type="button" onclick="event.stopPropagation(); requestStoreStockItemPhoto(${idx}, ${iIdx})" title="${isLookingUp ? 'Searching for product photo…' : 'Click to load product photo'}" style="flex:none; width:36px; height:36px; padding:0; border-radius:7px; border:1.5px dashed ${isLookingUp ? '#38BDF8' : 'var(--card-border)'}; background:var(--bg-layer-2); color:var(--text-main); font-size:13px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${isLookingUp ? '<span class="ssc-thumb-spinner"></span>' : '📷'}</button>`;
             const selControls = isPermAdm
               ? `<div style="display:flex; align-items:center; gap:4px; flex:none;">
                   <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); handleSscBatchRowClick(${idx}, ${iIdx}, event)" title="Check item (Shift+Click to select range, Ctrl/Cmd+Click to toggle)" style="width:15px; height:15px; accent-color:#38BDF8; cursor:pointer; margin:0;">

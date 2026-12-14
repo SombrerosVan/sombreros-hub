@@ -4262,3 +4262,53 @@ body.studio-shell:not(.dark-studio) .chk-weekly-surface {
   background: linear-gradient(180deg, rgba(147, 51, 234, 0.08) 0%, rgba(147, 51, 234, 0.02) 100%) !important;
   border: 1.5px solid rgba(147, 51, 234, 0.38) !important;
 }
+
+
+@keyframes sscSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.ssc-thumb-spinner {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(56, 189, 248, 0.25);
+  border-top-color: #38BDF8;
+  border-radius: 50%;
+  animation: sscSpin 0.7s linear infinite;
+}
+#ssc-hover-photo-preview {
+  position: fixed;
+  z-index: 99999;
+  display: none;
+  pointer-events: none;
+  background: #0B1220;
+  border: 1.5px solid #38BDF8;
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+  width: 220px;
+  text-align: center;
+}
+#ssc-hover-photo-preview img {
+  width: 196px;
+  height: 196px;
+  object-fit: contain;
+  background: #FFFFFF;
+  border-radius: 8px;
+  display: block;
+  margin: 0 auto 6px auto;
+}
+#ssc-hover-photo-preview .ssc-hp-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #F8FAFC;
+  line-height: 1.25;
+  word-break: break-word;
+}
+#ssc-hover-photo-preview .ssc-hp-hint {
+  font-size: 9.5px;
+  color: #38BDF8;
+  margin-top: 3px;
+  font-weight: 700;
+}
