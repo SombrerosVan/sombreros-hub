@@ -10825,9 +10825,27 @@ const addDrawerHtml = _prodMgrAddDrawerOpen ? `
 </div>
 </div>
 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
-<div style="width:68px;">
-<label style="display:block; font-size:10px; font-weight:700; color:var(--text-muted); margin-bottom:2px;">Emoji</label>
-<input type="text" id="prodmgr-new-emoji" value="📦" class="notes-box" style="min-height:34px; margin-bottom:0; padding:5px; font-size:15px; text-align:center;">
+<div style="min-width:130px;">
+<label style="display:block; font-size:10px; font-weight:700; color:var(--text-muted); margin-bottom:2px;">Emoji (Pick or Type)</label>
+<div style="display:flex; gap:4px; align-items:center;">
+<input type="text" id="prodmgr-new-emoji" value="📦" class="notes-box" style="width:46px; min-height:34px; margin-bottom:0; padding:4px; font-size:15px; text-align:center;">
+<select onchange="if(this.value){ const el=document.getElementById('prodmgr-new-emoji'); if(el) el.value=this.value; this.value=''; }" style="height:34px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); border-radius:8px; font-size:12px; padding:0 6px; cursor:pointer;" title="Quick emoji swatches">
+<option value="">Pick…</option>
+<option value="🌮">🌮 Taco</option>
+<option value="🍱">🍱 Box</option>
+<option value="🍲">🍲 Pot/Bowl</option>
+<option value="🥣">🥣 Cup/Bowl</option>
+<option value="🥤">🥤 Drink Cup</option>
+<option value="🥡">🥡 Takeout</option>
+<option value="🫙">🫙 Jar</option>
+<option value="🛍️">🛍️ Bag</option>
+<option value="🍴">🍴 Utensils</option>
+<option value="🧤">🧤 Gloves</option>
+<option value="🧻">🧻 Paper/Roll</option>
+<option value="🟢">🟢 Tape/Label</option>
+<option value="📦">📦 Case/Box</option>
+</select>
+</div>
 </div>
 <div style="flex:1; min-width:110px;">
 <label style="display:block; font-size:10px; font-weight:700; color:var(--text-muted); margin-bottom:2px;">Unit (e.g. Cases, Packs, kg)</label>
@@ -10874,7 +10892,7 @@ const aupPillHtml = aupName
 return `<div style="padding:10px 12px; background:${hidden ? 'rgba(239,68,68,0.05)' : 'var(--bg-dark)'}; border:1px solid ${hidden ? 'rgba(239,68,68,0.35)' : 'var(--card-border)'}; border-left:3.5px solid ${hidden ? 'var(--red-zone)' : 'var(--brand-teal)'}; border-radius:10px; margin-bottom:7px; opacity:${hidden ? '0.78' : '1'};">
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
 <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0;">
-<span style="font-size:15px;">${escapeCashOutHtml(e.emoji)}</span>
+<button type="button" onclick="openItemEmojiPickerModal('${escRaw}')" title="Click to pick or change emoji for this item" style="display:inline-flex; align-items:center; gap:4px; background:var(--bg-layer-2); border:1px solid var(--brand-teal); border-radius:8px; padding:3px 8px; font-size:14px; cursor:pointer; color:var(--text-main);"><span>${escapeCashOutHtml(e.emoji)}</span><span style="font-size:9.5px; font-weight:800; color:var(--brand-teal);">Emoji</span></button>
 <strong style="font-size:13px; color:var(--text-main);">${escapeCashOutHtml(staffVal || baseLabel)}</strong>
 <span style="font-size:9.5px; font-weight:800; padding:1px 7px; border-radius:999px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-secondary);">${escapeCashOutHtml(e.catLabel)}</span>
 ${e.isCustom ? `<span style="font-size:9.5px; font-weight:800; padding:1px 7px; border-radius:999px; background:rgba(16,185,129,0.14); color:var(--green-zone);">Custom</span>` : ''}
@@ -26288,3 +26306,169 @@ if (typeof openPinLoginOverlay === 'function' && !window.openPinLoginOverlay) wi
 if (typeof closePinLoginOverlay === 'function' && !window.closePinLoginOverlay) window.closePinLoginOverlay = closePinLoginOverlay;
 if (typeof switchView === 'function' && !window.switchView) window.switchView = switchView;
 if (typeof bootSombrerosApp === 'function' && !window.bootSombrerosApp) window.bootSombrerosApp = bootSombrerosApp;
+
+const SOMBREROS_CUSTOM_ITEM_EMOJIS_KEY = 'sombreros_custom_item_emojis_v1';
+const BOH_EMOJI_SWATCHES = [
+  '🌮', '🌯', '🫔', '🍱', '🍲', '🥣', '🥤', '🥡', '🫙', '🛍️',
+  '👜', '🍴', '🔪', '🥄', '🧻', '🧤', '🟢', '📦', '🛢️', '🧂',
+  '🧄', '🧅', '🍅', '🍏', '🌿', '🍋‍🟩', '🌶️', '🫑', '🥩', '🐖',
+  '🍗', '🧀', '🧁', '🍚', '🫘', '🌽', '🫓', '🧽', '🧴', '🏷️'
+];
+var _emojiPickerTargetName = '';
+
+function getSavedCustomItemEmojisMap() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_CUSTOM_ITEM_EMOJIS_KEY, '');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function applySavedCustomEmojisToCatalogs_() {
+  const map = getSavedCustomItemEmojisMap();
+  const keys = Object.keys(map || {});
+  if (!keys.length) return;
+  if (typeof departmentCatalogs === 'object' && departmentCatalogs) {
+    Object.keys(departmentCatalogs).forEach(deptKey => {
+      const arr = departmentCatalogs[deptKey];
+      if (!Array.isArray(arr)) return;
+      arr.forEach(it => {
+        if (it && it.name && map[it.name]) {
+          it.emoji = map[it.name];
+        }
+      });
+    });
+  }
+  if (Array.isArray(customCatalogItems)) {
+    customCatalogItems.forEach(c => {
+      if (c && c.name && map[c.name]) {
+        c.emoji = map[c.name];
+      }
+    });
+  }
+}
+
+function saveItemCustomEmoji(rawItemName, chosenEmoji) {
+  const cleanName = String(rawItemName || '').trim();
+  const cleanEmoji = String(chosenEmoji || '').trim();
+  if (!cleanName || !cleanEmoji) return;
+
+  const map = getSavedCustomItemEmojisMap();
+  map[cleanName] = cleanEmoji;
+  safeStorageSet(SOMBREROS_CUSTOM_ITEM_EMOJIS_KEY, JSON.stringify(map));
+
+  if (typeof departmentCatalogs === 'object' && departmentCatalogs) {
+    Object.keys(departmentCatalogs).forEach(deptKey => {
+      const arr = departmentCatalogs[deptKey];
+      if (!Array.isArray(arr)) return;
+      arr.forEach(it => {
+        if (it && it.name === cleanName) it.emoji = cleanEmoji;
+      });
+    });
+  }
+  if (Array.isArray(customCatalogItems)) {
+    customCatalogItems.forEach(c => {
+      if (c && c.name === cleanName) c.emoji = cleanEmoji;
+    });
+  }
+
+  if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+  if (typeof renderDepartmentOrderView === 'function') {
+    ['boh-single', 'foh-single', 'foh-veggies'].forEach(dk => {
+      if (document.getElementById('view-' + dk)?.classList.contains('active')) {
+        renderDepartmentOrderView(dk);
+      }
+    });
+  }
+  if (document.getElementById('modal-editor-container') && document.getElementById('custom-modal')?.style.display === 'flex') {
+    const mTitle = String(document.getElementById('modal-title')?.innerText || '');
+    if (mTitle.indexOf('Product Names') !== -1 && typeof renderProductCatalogManagerBody === 'function') {
+      renderProductCatalogManagerBody();
+    }
+  }
+  if (typeof showTopToast === 'function') {
+    showTopToast({
+      title: cleanEmoji + ' Emoji Updated',
+      message: cleanName + ' now uses ' + cleanEmoji,
+      variant: 'ordered',
+      durationMs: 2200
+    });
+  }
+}
+
+function selectEmojiSwatchInModal(emojiVal) {
+  const inp = document.getElementById('custom-emoji-picker-input');
+  if (inp) inp.value = emojiVal;
+  if (_emojiPickerTargetName) {
+    saveItemCustomEmoji(_emojiPickerTargetName, emojiVal);
+  }
+}
+
+function openItemEmojiPickerModal(rawItemName) {
+  const cleanName = String(rawItemName || '').trim();
+  if (!cleanName) return;
+  _emojiPickerTargetName = cleanName;
+
+  let currentEmoji = '📦';
+  if (typeof departmentCatalogs === 'object' && departmentCatalogs) {
+    Object.keys(departmentCatalogs).some(dk => {
+      const hit = (departmentCatalogs[dk] || []).find(it => it && it.name === cleanName);
+      if (hit && hit.emoji) { currentEmoji = hit.emoji; return true; }
+      return false;
+    });
+  }
+
+  const swatchesHtml = BOH_EMOJI_SWATCHES.map(em => {
+    const active = (em === currentEmoji);
+    const escEm = em.replace(/'/g, "\\'");
+    return `<button type="button" onclick="selectEmojiSwatchInModal('${escEm}')" style="width:42px; height:42px; border-radius:10px; font-size:20px; display:flex; align-items:center; justify-content:center; cursor:pointer; border:1.5px solid ${active ? 'var(--brand-teal)' : 'var(--card-border)'}; background:${active ? 'rgba(20,184,166,0.18)' : 'var(--bg-dark)'};">${em}</button>`;
+  }).join('');
+
+  const modalEl = document.getElementById('custom-modal');
+  const prevTitle = document.getElementById('modal-title')?.innerText || '';
+  const wasCatalogMgrOpen = modalEl && modalEl.style.display === 'flex' && prevTitle.indexOf('Product Names') !== -1;
+
+  const editorEl = document.getElementById('modal-editor-container');
+  if (editorEl) {
+    const escTarget = cleanName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    editorEl.style.display = 'block';
+    editorEl.innerHTML = `
+      <div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">
+        Item: <strong style="color:var(--text-main);">${escapeCashOutHtml(cleanName)}</strong>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:12px;">
+        <input type="text" id="custom-emoji-picker-input" value="${escapeCashOutHtml(currentEmoji)}" class="notes-box" style="width:68px; min-height:40px; margin-bottom:0; padding:6px; font-size:20px; text-align:center;" placeholder="📦">
+        <span style="font-size:11.5px; color:var(--text-muted); flex:1;">Tap any emoji below to apply right away, or type/paste your own emoji (Win + . or Mac Ctrl + Cmd + Space).</span>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(42px, 1fr)); gap:6px; max-height:240px; overflow-y:auto; padding:4px;">
+        ${swatchesHtml}
+      </div>
+      <div style="margin-top:10px; display:flex; justify-content:flex-end;">
+        <button type="button" onclick="const v=document.getElementById('custom-emoji-picker-input')?.value||''; if(v) saveItemCustomEmoji('${escTarget}', v);" class="btn btn-green" style="padding:7px 14px; font-size:12px; border-radius:8px;">Apply Typed Emoji ✓</button>
+      </div>
+    `;
+  }
+
+  showModal({
+    title: 'Select Emoji for Item',
+    text: '',
+    type: 'custom-editor',
+    wide: false,
+    showCancel: false,
+    confirmLabel: wasCatalogMgrOpen ? 'Back to Items List' : 'Done ✓',
+    onConfirm: function() {
+      if (wasCatalogMgrOpen && typeof openProductCatalogManagerModal === 'function') {
+        setTimeout(() => openProductCatalogManagerModal(_prodMgrFilterCat || 'boh-single', _prodMgrAddDrawerOpen), 40);
+      }
+    }
+  });
+}
+
+(function initCustomItemEmojisOnLoad_() {
+  setTimeout(() => {
+    try { applySavedCustomEmojisToCatalogs_(); } catch (e) {}
+  }, 250);
+})();
