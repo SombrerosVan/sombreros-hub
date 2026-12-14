@@ -18494,6 +18494,20 @@ function populateStoreStockZoneSelect() {
   renderStoreStockZoneTakenBanner();
 }
 
+
+function encodeJsSingleQuoteAttr_(rawStr) {
+  let out = '';
+  const s = String(rawStr || '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i);
+    if (ch === '\\') out += '\\\\';
+    else if (ch === "'") out += '\\x27';
+    else if (ch === '\n' || ch === '\r') out += ' ';
+    else out += ch;
+  }
+  return out;
+}
+
 function renderStoreStockZoneTakenBanner() {
   const box = document.getElementById('ssc-zone-taken-banner');
   if (!box) return;
@@ -18509,7 +18523,7 @@ function renderStoreStockZoneTakenBanner() {
     return;
   }
   const whenStr = stRec.dateLabel || formatReadableOrdinalDate_(stRec.dateKey, false) || '';
-  const escZReset = String(_sscActiveZone || '').replace(/\\/g, '\\\\').replace(/'/g, \"\\'\");
+  const escZReset = encodeJsSingleQuoteAttr_(_sscActiveZone);
   const resetLinkHtml = `<button type="button" onclick="resetSingleStoreStockAisleStatus('${escZReset}')" style="margin-left:8px; background:none; border:1px solid currentColor; color:inherit; border-radius:6px; padding:1px 7px; font-size:10.5px; font-weight:800; cursor:pointer;">↻ Reset Aisle</button>`;
   if (stRec.status === 'complete') {
     box.style.display = 'block';
@@ -18546,7 +18560,7 @@ function renderStoreStockAisleProgressStrip() {
     if (isSel) {
       styleExtra += ' box-shadow:0 0 0 1.5px var(--brand-teal); font-weight:900;';
     }
-    const escZ = String(z || '').replace(/\\/g, '\\\\').replace(/'/g, \"\\'\");
+    const escZ = encodeJsSingleQuoteAttr_(z);
     const shortDt = stRec && (stRec.shortDateLabel || formatReadableOrdinalDate_(stRec.dateKey, true));
     const pillSuffix = shortDt ? ` <span style="opacity:0.85; font-size:9.5px;">(${escapeCashOutHtml(shortDt)})</span>` : '';
     const titleTip = z + (stRec ? (' — ' + stRec.status + ' by ' + stRec.by + (stRec.dateLabel ? ' on ' + stRec.dateLabel : '')) : ' (not started)');
