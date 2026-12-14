@@ -19555,6 +19555,7 @@ let _sscCamStream = null;
 let _sscCamHtml5 = null;
 let _sscCamActive = false;
 let _sscCamPaused = false;
+let _sscCamAwaitingQtySubmit = false;
 let _sscCamTorch = false;
 let _sscCamRunToken = 0;
 let _sscCamRaf = null;
@@ -19573,15 +19574,66 @@ function setStoreStockCamStatus(msg, variant) {
   el.textContent = msg;
 }
 
-function toggleStoreStockCamPause() {
+function syncStoreStockCamPauseButtonsUI_() {
+  const pauseBtn = document.getElementById('ssc-cam-pause-btn');
+  const rescanBtn = document.getElementById('ssc-cam-rescan-btn');
+  const reticle = document.getElementById('ssc-reticle');
+  if (pauseBtn) {
+    pauseBtn.textContent = (!_sscCamActive || _sscCamPaused) ? '▶ Start Scanner' : '⏸ Pause';
+  }
+  if (rescanBtn) {
+    rescanBtn.style.display = (_sscCamAwaitingQtySubmit || _sscCamPaused || !_sscCamActive) ? 'inline-block' : 'none';
+  }
+  if (reticle) {
+    reticle.style.opacity = (_sscCamPaused || _sscCamAwaitingQtySubmit) ? '0.28' : '1';
+  }
+}
+
+function resumeStoreStockScannerNow(clearCurrentInputs) {
+  _sscCamAwaitingQtySubmit = false;
+  _sscCamPaused = false;
+  _sscLastScanCode = '';
+  _sscLastScanAt = 0;
+  if (clearCurrentInputs) {
+    const skuEl = document.getElementById('ssc-sku-input');
+    const prodEl = document.getElementById('ssc-prod-input');
+    const prevEl = document.getElementById('ssc-prev-input');
+    const pidEl = document.getElementById('ssc-prodid-input');
+    const catEl = document.getElementById('ssc-cat-input');
+    const qtyEl = document.getElementById('ssc-qty-input');
+    if (skuEl) skuEl.value = '';
+    if (prodEl) prodEl.value = '';
+    if (prevEl) prevEl.value = '';
+    if (pidEl) pidEl.value = '';
+    if (catEl) catEl.value = '';
+    if (qtyEl) qtyEl.value = '';
+  }
   if (!_sscCamActive) {
     startStoreStockCameraScanner();
     return;
   }
-  _sscCamPaused = !_sscCamPaused;
-  const btn = document.getElementById('ssc-cam-pause-btn');
-  if (btn) btn.textContent = _sscCamPaused ? '▶ Resume' : '⏸ Pause';
-  setStoreStockCamStatus(_sscCamPaused ? '⏸ Scanner paused' : '✓ Live camera ready — tap preview to focus', '');
+  syncStoreStockCamPauseButtonsUI_();
+  setStoreStockCamStatus('✓ Scanner active — point camera at barcode', 'ok');
+}
+
+function clearCurrentStoreStockScanAndResume() {
+  const banner = document.getElementById('ssc-status-banner');
+  if (banner) banner.textContent = 'Cleared — ready to scan next product.';
+  resumeStoreStockScannerNow(true);
+}
+
+function toggleStoreStockCamPause() {
+  if (!_sscCamActive) {
+    resumeStoreStockScannerNow(false);
+    return;
+  }
+  if (_sscCamPaused || _sscCamAwaitingQtySubmit) {
+    resumeStoreStockScannerNow(false);
+    return;
+  }
+  _sscCamPaused = true;
+  syncStoreStockCamPauseButtonsUI_();
+  setStoreStockCamStatus('⏸ Scanner paused — tap ▶ Start Scanner to resume', '');
 }
 
 async function toggleStoreStockCamTorch() {
@@ -19709,12 +19761,18 @@ async function handleStoreStockTapToFocus(evt) {
 }
 
 function onStoreStockBarcodeDetected(rawCode) {
+  if (_sscCamAwaitingQtySubmit || _sscCamPaused) return;
   const clean = String(rawCode || '').trim();
   if (!clean) return;
   const now = Date.now();
   if (clean === _sscLastScanCode && (now - _sscLastScanAt) < 2200) return;
   _sscLastScanCode = clean;
   _sscLastScanAt = now;
+
+  // Lock scanner immediately after a valid scan until user submits quantity (✓) or taps ▶ Scan Again
+  _sscCamAwaitingQtySubmit = true;
+  _sscCamPaused = true;
+  syncStoreStockCamPauseButtonsUI_();
 
   if (typeof playInlineScanBeep === 'function') playInlineScanBeep(true);
   else if (typeof playGroceryBeep === 'function') playGroceryBeep(true);
@@ -19725,7 +19783,7 @@ function onStoreStockBarcodeDetected(rawCode) {
     shell.classList.add('flash-ok');
     setTimeout(() => shell.classList.remove('flash-ok'), 480);
   }
-  setStoreStockCamStatus('✓ Scanned ' + clean, 'ok');
+  setStoreStockCamStatus('🔒 Scanned ' + clean + ' — enter Qty & tap ✓ (scanner paused until submitted)', 'ok');
   lookupStoreStockItemBySku(clean);
 }
 
@@ -19792,7 +19850,8 @@ async function startStoreStockCameraScanner(preferredDeviceId) {
   const runToken = ++_sscCamRunToken;
   shell.style.display = '';
   _sscCamPaused = false;
-  if (pauseBtn) pauseBtn.textContent = '⏸ Pause';
+  _sscCamAwaitingQtySubmit = false;
+  syncStoreStockCamPauseButtonsUI_();
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStoreStockCamStatus('Camera unavailable — use handheld scanner or search box below.', 'warn');
@@ -19964,6 +20023,7 @@ function stopStoreStockCameraScanner() {
   _sscCamRunToken++;
   _sscCamActive = false;
   _sscCamPaused = false;
+  _sscCamAwaitingQtySubmit = false;
   _sscCamTorch = false;
   if (_sscCamRaf) {
     try { clearTimeout(_sscCamRaf); cancelAnimationFrame(_sscCamRaf); } catch (e) {}
@@ -20419,6 +20479,18 @@ function addStoreStockCountRow(skipDupPrompt) {
   if (searchEl) searchEl.focus();
   saveStoreStockDraftToLocal();
   renderStoreStockCountTable();
+
+  // Automatically re-enable barcode scanning now that this item's quantity has been submitted!
+  if (_sscCamAwaitingQtySubmit || _sscCamPaused) {
+    _sscCamAwaitingQtySubmit = false;
+    _sscCamPaused = false;
+    _sscLastScanCode = '';
+    _sscLastScanAt = 0;
+    syncStoreStockCamPauseButtonsUI_();
+    if (_sscCamActive) {
+      setStoreStockCamStatus('✓ Saved! Scanner active — scan next product', 'ok');
+    }
+  }
 }
 
 function updateStoreStockRowQty(idx, nextVal) {
