@@ -20196,15 +20196,61 @@ function exportSubmittedStockBatchCsv(batchIdx) {
   exportStoreStockItemsToCsv(b.items, 'Sombreros_StockCount_' + (b.dateKey || getLocalDateKey()) + '_' + (b.id || batchIdx));
 }
 
-var _sscReassignSelection = {}; // { [batchIdx]: { start: number|null, end: number|null } }
+var _sscReassignSelection = {}; // { [batchIdx]: { anchor: number|null, selected: Set<number> } }
 
-function toggleSscBatchRangePoint(batchIdx, itemIdx) {
-  const cur = _sscReassignSelection[batchIdx] || { start: null, end: null };
-  if (cur.start === null || (cur.start !== null && cur.end !== null)) {
-    _sscReassignSelection[batchIdx] = { start: itemIdx, end: null };
-  } else {
-    _sscReassignSelection[batchIdx] = { start: cur.start, end: itemIdx };
+function ensureSscBatchSelObj_(batchIdx) {
+  if (!_sscReassignSelection[batchIdx]) {
+    _sscReassignSelection[batchIdx] = { anchor: null, selected: new Set() };
   }
+  return _sscReassignSelection[batchIdx];
+}
+
+function handleSscBatchRowClick(batchIdx, itemIdx, evt) {
+  const selObj = ensureSscBatchSelObj_(batchIdx);
+  const shiftKey = Boolean(evt && evt.shiftKey);
+  const ctrlKey = Boolean(evt && (evt.ctrlKey || evt.metaKey));
+
+  if (shiftKey && selObj.anchor !== null) {
+    const lo = Math.min(selObj.anchor, itemIdx);
+    const hi = Math.max(selObj.anchor, itemIdx);
+    for (let i = lo; i <= hi; i++) {
+      selObj.selected.add(i);
+    }
+  } else if (ctrlKey) {
+    if (selObj.selected.has(itemIdx)) {
+      selObj.selected.delete(itemIdx);
+    } else {
+      selObj.selected.add(itemIdx);
+      selObj.anchor = itemIdx;
+    }
+  } else {
+    // Normal click on checkbox or index badge: toggle this item & set anchor for Shift-click ranges
+    if (selObj.selected.has(itemIdx)) {
+      selObj.selected.delete(itemIdx);
+    } else {
+      selObj.selected.add(itemIdx);
+    }
+    selObj.anchor = itemIdx;
+  }
+  renderStoreStockCountHistory(batchIdx);
+}
+
+function markSscBatchRangeThroughHere(batchIdx, targetIdx) {
+  const selObj = ensureSscBatchSelObj_(batchIdx);
+  const startIdx = selObj.anchor !== null ? selObj.anchor : 0;
+  const lo = Math.min(startIdx, targetIdx);
+  const hi = Math.max(startIdx, targetIdx);
+  for (let i = lo; i <= hi; i++) {
+    selObj.selected.add(i);
+  }
+  renderStoreStockCountHistory(batchIdx);
+}
+
+function selectAllSscBatchItems(batchIdx, totalCount) {
+  const selObj = ensureSscBatchSelObj_(batchIdx);
+  selObj.selected = new Set();
+  for (let i = 0; i < totalCount; i++) selObj.selected.add(i);
+  selObj.anchor = totalCount > 0 ? 0 : null;
   renderStoreStockCountHistory(batchIdx);
 }
 
@@ -20229,34 +20275,34 @@ function applySscBatchRangeAisleReassign(batchIdx) {
     return;
   }
 
-  const sel = _sscReassignSelection[batchIdx] || { start: null, end: null };
-  let lo = 0;
-  let hi = b.items.length - 1;
-  if (sel.start !== null) {
-    lo = sel.end !== null ? Math.min(sel.start, sel.end) : sel.start;
-    hi = sel.end !== null ? Math.max(sel.start, sel.end) : sel.start;
+  const selObj = _sscReassignSelection[batchIdx];
+  const indices = (selObj && selObj.selected && selObj.selected.size > 0)
+    ? Array.from(selObj.selected).filter(i => i >= 0 && i < b.items.length).sort((a, c) => a - c)
+    : b.items.map((_, i) => i);
+
+  if (!indices.length) {
+    showInfo('Select at least one counted product first.');
+    return;
   }
 
-  let updatedCount = 0;
-  for (let i = lo; i <= hi; i++) {
-    if (!b.items[i]) continue;
+  indices.forEach(i => {
+    if (!b.items[i]) return;
     b.items[i].zone = selZone;
     b.items[i].zones = [selZone];
     b.items[i].zoneStatus = selStatus;
-    updatedCount++;
-  }
+  });
   if (!b.zoneStatuses || typeof b.zoneStatuses !== 'object') b.zoneStatuses = {};
   b.zoneStatuses[selZone] = selStatus;
   b.updatedAt = Date.now();
 
-  // Also update today's live aisle status map so the top bar & dropdown reflect the corrected aisle
+  const firstItem = b.items[indices[0]] || {};
   const zMap = getStoreStockZoneStatusesMap();
   zMap[selZone] = {
     status: selStatus === 'partial' ? 'partial' : 'complete',
-    by: (b.items[lo] && b.items[lo].countedBy) || b.staff || 'Admin',
+    by: firstItem.countedBy || b.staff || 'Admin',
     dateKey: b.dateKey || getLocalDateKey(),
     time: b.time || '',
-    itemCount: updatedCount,
+    itemCount: indices.length,
     updatedAt: Date.now()
   };
   saveStoreStockZoneStatusesMap(zMap, true);
@@ -20272,8 +20318,8 @@ function applySscBatchRangeAisleReassign(batchIdx) {
   renderStoreStockCountHistory(batchIdx);
   if (typeof showTopToast === 'function') {
     showTopToast({
-      title: '✓ Aisle Updated (' + updatedCount + ' items)',
-      message: 'Assigned items #' + (lo + 1) + '–#' + (hi + 1) + ' to ' + selZone + ' (' + (selStatus === 'partial' ? 'Partial' : 'Completed') + ').',
+      title: '✓ Aisle Updated (' + indices.length + ' items)',
+      message: 'Assigned ' + indices.length + ' item(s) to ' + selZone + ' (' + (selStatus === 'partial' ? 'Partial' : 'Completed') + ').',
       variant: 'procedure',
       durationMs: 3400
     });
@@ -20294,18 +20340,23 @@ function renderStoreStockCountHistory(keepOpenIdx) {
   box.innerHTML = list.slice(0, 20).map((b, idx) => {
     const items = Array.isArray(b.items) ? b.items : [];
     const totalUnits = Math.round(items.reduce((s, it) => s + (Number(it.countedQty) || 0), 0) * 100) / 100;
-    const sel = _sscReassignSelection[idx] || { start: null, end: null };
-    const hasRange = sel.start !== null;
-    const lo = hasRange ? (sel.end !== null ? Math.min(sel.start, sel.end) : sel.start) : 0;
-    const hi = hasRange ? (sel.end !== null ? Math.max(sel.start, sel.end) : sel.start) : (items.length - 1);
-    const isOpen = (keepOpenIdx === idx) || hasRange;
+    const selObj = _sscReassignSelection[idx] || { anchor: null, selected: new Set() };
+    const selSet = selObj.selected || new Set();
+    const selCount = selSet.size;
+    const isOpen = (keepOpenIdx === idx) || (selCount > 0) || (selObj.anchor !== null);
 
     const adminReassignBar = isPermAdm && items.length > 0 ? `
       <div style="margin-top:8px; padding:9px 10px; background:var(--card-bg); border:1px solid rgba(56,189,248,0.4); border-radius:9px;">
-        <div style="font-size:11px; font-weight:800; color:#38BDF8; margin-bottom:5px;">
-          🛠 Fix / Reassign Aisle in Order: ${hasRange
-            ? ('Selected items #' + (lo + 1) + ' to #' + (hi + 1) + ' (' + (hi - lo + 1) + ' item' + (hi === lo ? '' : 's') + ')')
-            : 'Tap a Start item & End item below (or leave unselected to update all ' + items.length + ' items)'}
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
+          <div style="font-size:11px; font-weight:800; color:#38BDF8;">
+            🛠 Select Items in Count Order → Assign Aisle: ${selCount > 0
+              ? ('<strong>' + selCount + '</strong> item' + (selCount === 1 ? '' : 's') + ' checked')
+              : 'Check items below (Shift+Click to select a block like #1–#50; Ctrl/Cmd+Click to toggle one item)'}
+          </div>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="selectAllSscBatchItems(${idx}, ${items.length})">Select All (${items.length})</button>
+            ${(selCount > 0 || selObj.anchor !== null) ? `<button type="button" class="co-subtle-toggle-btn" style="padding:3px 7px; font-size:10px;" onclick="clearSscBatchRangeSelection(${idx})">Clear Selection</button>` : ''}
+          </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <select id="ssc-reassign-zone-${idx}" class="notes-box" style="flex:1; min-width:165px; min-height:33px; margin-bottom:0; padding:4px 8px; font-size:11.5px; font-weight:700;">
@@ -20315,8 +20366,7 @@ function renderStoreStockCountHistory(keepOpenIdx) {
             <option value="complete">✓ Completed Aisle</option>
             <option value="partial">◐ Partial Aisle</option>
           </select>
-          <button type="button" class="btn btn-green" style="flex:none; padding:6px 12px; font-size:11px; border-radius:7px;" onclick="applySscBatchRangeAisleReassign(${idx})">Apply to ${hasRange ? (hi - lo + 1) : items.length} Item(s)</button>
-          ${hasRange ? `<button type="button" class="co-subtle-toggle-btn" style="padding:5px 8px; font-size:10.5px;" onclick="clearSscBatchRangeSelection(${idx})">Clear Range</button>` : ''}
+          <button type="button" class="btn btn-green" style="flex:none; padding:6px 12px; font-size:11px; border-radius:7px;" onclick="applySscBatchRangeAisleReassign(${idx})">Apply to ${selCount > 0 ? selCount : items.length} Item(s)</button>
         </div>
       </div>` : '';
 
@@ -20331,21 +20381,27 @@ function renderStoreStockCountHistory(keepOpenIdx) {
       </div>
       ${b.notes ? `<div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">📝 ${escapeCashOutHtml(b.notes)}</div>` : ''}
       <details style="margin-top:6px;" ${isOpen ? 'open' : ''}>
-        <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)${isPermAdm ? ' · Fix Aisles' : ''}</summary>
+        <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)${isPermAdm ? ' · Select & Fix Aisles' : ''}</summary>
         ${adminReassignBar}
-        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:280px; overflow-y:auto;">
+        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:300px; overflow-y:auto;">
           ${items.map((it, iIdx) => {
-            const inRange = hasRange && iIdx >= lo && iIdx <= hi;
-            const isStart = sel.start === iIdx;
-            const isEnd = sel.end === iIdx;
-            const rowBg = inRange ? 'rgba(56,189,248,0.14)' : 'transparent';
-            const rowBorder = inRange ? '1px solid rgba(56,189,248,0.45)' : '1px solid rgba(255,255,255,0.05)';
+            const isChecked = selSet.has(iIdx);
+            const rowBg = isChecked ? 'rgba(56,189,248,0.14)' : 'transparent';
+            const rowBorder = isChecked ? '1px solid rgba(56,189,248,0.48)' : '1px solid rgba(255,255,255,0.05)';
             const zStIcon = it.zoneStatus === 'partial' ? '◐ ' : (it.zone ? '📍 ' : '');
-            const pickBtn = isPermAdm
-              ? `<button type="button" onclick="toggleSscBatchRangePoint(${idx}, ${iIdx})" style="flex:none; padding:2px 6px; border-radius:6px; font-size:10px; font-weight:800; cursor:pointer; border:1px solid ${inRange ? '#38BDF8' : 'var(--card-border)'}; background:${inRange ? '#38BDF8' : 'var(--bg-layer-2)'}; color:${inRange ? '#07140B' : 'var(--text-muted)'};">${isStart ? 'START' : (isEnd ? 'END' : (inRange ? '✓' : '#' + (iIdx + 1)))}</button>`
+            const thumbHtml = (typeof buildAuphanVisualThumbButtonHtml === 'function')
+              ? buildAuphanVisualThumbButtonHtml(it, true)
+              : '';
+            const selControls = isPermAdm
+              ? `<div style="display:flex; align-items:center; gap:4px; flex:none;">
+                  <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); handleSscBatchRowClick(${idx}, ${iIdx}, event)" title="Check item (Shift+Click to select range, Ctrl/Cmd+Click to toggle)" style="width:15px; height:15px; accent-color:#38BDF8; cursor:pointer; margin:0;">
+                  <button type="button" onclick="event.stopPropagation(); handleSscBatchRowClick(${idx}, ${iIdx}, event)" style="padding:2px 6px; border-radius:6px; font-size:10px; font-weight:800; cursor:pointer; border:1px solid ${isChecked ? '#38BDF8' : 'var(--card-border)'}; background:${isChecked ? '#38BDF8' : 'var(--bg-layer-2)'}; color:${isChecked ? '#07140B' : 'var(--text-muted)'};">#${iIdx + 1}</button>
+                  ${(selObj.anchor !== null && selObj.anchor !== iIdx && !isChecked) ? `<button type="button" onclick="event.stopPropagation(); markSscBatchRangeThroughHere(${idx}, ${iIdx})" title="Select everything from #${selObj.anchor + 1} through #${iIdx + 1}" style="padding:2px 5px; border-radius:5px; font-size:9.5px; font-weight:800; cursor:pointer; border:1px dashed #38BDF8; background:transparent; color:#38BDF8;">To #${iIdx + 1}</button>` : ''}
+                </div>`
               : `<span style="font-size:10px; color:var(--text-muted); min-width:22px;">#${iIdx + 1}</span>`;
-            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:7px; font-size:11.5px; padding:4px 6px; border-radius:7px; background:${rowBg}; border:${rowBorder};">
-              ${pickBtn}
+            return `<div onclick="${isPermAdm ? `handleSscBatchRowClick(${idx}, ${iIdx}, event)` : ''}" style="display:flex; justify-content:space-between; align-items:center; gap:7px; font-size:11.5px; padding:4px 6px; border-radius:7px; background:${rowBg}; border:${rowBorder}; ${isPermAdm ? 'cursor:pointer;' : ''}">
+              ${selControls}
+              ${thumbHtml}
               <span style="min-width:0; flex:1;">${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span>${it.zone ? ` <span style="font-size:10px; color:${it.zoneStatus === 'partial' ? 'var(--amber-zone)' : 'var(--brand-teal)'};">· ${zStIcon}${escapeCashOutHtml(it.zone)}</span>` : ''}${it.countedBy ? ` <span style="font-size:10px; color:#38BDF8;">· 👤 ${escapeCashOutHtml(it.countedBy)}</span>` : ''}</span>
               <strong style="color:var(--brand-teal); white-space:nowrap;">${it.countedQty}${it.previousStock !== null && it.previousStock !== undefined ? ' <span style="color:var(--text-muted); font-weight:500;">(POS ' + it.previousStock + ')</span>' : ''}</strong>
             </div>`;
