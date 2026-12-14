@@ -2622,7 +2622,8 @@ employeeRoles,
 distributorConfig,
 storeStockCountHistory: (typeof storeStockCountHistory !== 'undefined' && Array.isArray(storeStockCountHistory)) ? storeStockCountHistory : [],
 storeStockCountZones: (typeof getStoreStockZonesList === 'function') ? getStoreStockZonesList() : [],
-storeStockCountMapUrl: (typeof getStoreStockZoneMapUrl === 'function') ? getStoreStockZoneMapUrl() : ''
+storeStockCountMapUrl: (typeof getStoreStockZoneMapUrl === 'function') ? getStoreStockZoneMapUrl() : '',
+storeStockZoneStatuses: (typeof getStoreStockZoneStatusesMap === 'function') ? getStoreStockZoneStatusesMap() : {}
 };
 }
 function applyStatePayloadToMemory(data) {
@@ -3107,6 +3108,9 @@ saveStoreStockZonesList(data.storeStockCountZones, true);
 }
 if (typeof data.storeStockCountMapUrl === 'string' && typeof saveStoreStockZoneMapUrl === 'function') {
 saveStoreStockZoneMapUrl(data.storeStockCountMapUrl, true);
+}
+if (data.storeStockZoneStatuses && typeof data.storeStockZoneStatuses === 'object' && typeof mergeStoreStockZoneStatusesFromCloud === 'function') {
+mergeStoreStockZoneStatusesFromCloud(data.storeStockZoneStatuses);
 }
 if (Array.isArray(data.storeStockCountHistory)) {
 window.storeStockCountHistory = data.storeStockCountHistory;

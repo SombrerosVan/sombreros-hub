@@ -18306,14 +18306,162 @@ function getStoreStockZonesList() {
   return SOMBREROS_SSC_ZONES.slice();
 }
 
+const SOMBREROS_SSC_ZONE_STATUS_KEY = 'sombreros_ssc_zone_statuses_v1';
+var _sscZoneCommitStatus = ''; // '' | 'complete' | 'partial'
+
+function getStoreStockZoneStatusesMap() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_SSC_ZONE_STATUS_KEY, '');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function saveStoreStockZoneStatusesMap(mapObj, skipCloudSave) {
+  const clean = (mapObj && typeof mapObj === 'object') ? mapObj : {};
+  safeStorageSet(SOMBREROS_SSC_ZONE_STATUS_KEY, JSON.stringify(clean));
+  populateStoreStockZoneSelect();
+  renderStoreStockAisleProgressStrip();
+  renderStoreStockZoneTakenBanner();
+  if (!skipCloudSave && typeof saveSombrerosState === 'function') {
+    saveSombrerosState(true);
+  }
+}
+
+function mergeStoreStockZoneStatusesFromCloud(incomingMap) {
+  if (!incomingMap || typeof incomingMap !== 'object') return;
+  const cur = getStoreStockZoneStatusesMap();
+  let changed = false;
+  Object.keys(incomingMap).forEach(z => {
+    const inc = incomingMap[z];
+    if (!inc || typeof inc !== 'object') return;
+    const prev = cur[z];
+    if (!prev || Number(inc.updatedAt || 0) >= Number(prev.updatedAt || 0)) {
+      cur[z] = inc;
+      changed = true;
+    }
+  });
+  if (changed) {
+    safeStorageSet(SOMBREROS_SSC_ZONE_STATUS_KEY, JSON.stringify(cur));
+    populateStoreStockZoneSelect();
+    renderStoreStockAisleProgressStrip();
+    renderStoreStockZoneTakenBanner();
+  }
+}
+
+function getOrdinalSuffix_(dayNum) {
+  const n = Math.abs(Number(dayNum) || 0);
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return 'th';
+  const mod10 = n % 10;
+  if (mod10 === 1) return 'st';
+  if (mod10 === 2) return 'nd';
+  if (mod10 === 3) return 'rd';
+  return 'th';
+}
+
+function formatReadableOrdinalDate_(dateKey, shortMonth) {
+  if (!dateKey) return '';
+  const parts = String(dateKey).slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return String(dateKey);
+  const dt = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+  if (isNaN(dt.getTime())) return String(dateKey);
+  const day = dt.getDate();
+  const monthsFull = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mName = (shortMonth ? monthsShort : monthsFull)[dt.getMonth()] || '';
+  return `${day}${getOrdinalSuffix_(day)} ${mName}`;
+}
+
+function getEffectiveZoneStatusRecord(zoneName) {
+  if (!zoneName) return null;
+  const map = getStoreStockZoneStatusesMap();
+  const rec = map[zoneName];
+  if (rec && (rec.status === 'complete' || rec.status === 'partial')) {
+    return Object.assign({}, rec, {
+      dateLabel: formatReadableOrdinalDate_(rec.dateKey, false),
+      shortDateLabel: formatReadableOrdinalDate_(rec.dateKey, true)
+    });
+  }
+  // Fallback: derive most recent status from submitted history batches across dates
+  const hist = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
+  for (let i = 0; i < hist.length; i++) {
+    const b = hist[i];
+    if (!b) continue;
+    const items = Array.isArray(b.items) ? b.items : [];
+    const matching = items.filter(it => String(it.zone || '').split(' + ').map(s => s.trim()).includes(zoneName));
+    if (matching.length > 0) {
+      const zSt = (b.zoneStatuses && b.zoneStatuses[zoneName]) || b.zoneStatus || 'complete';
+      const dk = b.dateKey || '';
+      return {
+        status: zSt === 'partial' ? 'partial' : 'complete',
+        by: matching[0].countedBy || b.staff || 'Staff',
+        dateKey: dk,
+        dateLabel: formatReadableOrdinalDate_(dk, false),
+        shortDateLabel: formatReadableOrdinalDate_(dk, true),
+        time: b.time || '',
+        itemCount: matching.length,
+        updatedAt: Number(b.createdAt || Date.now())
+      };
+    }
+  }
+  return null;
+}
+
+function resetSingleStoreStockAisleStatus(zoneName) {
+  if (!zoneName) return;
+  const map = getStoreStockZoneStatusesMap();
+  if (map[zoneName]) {
+    delete map[zoneName];
+    saveStoreStockZoneStatusesMap(map, false);
+  }
+  if (_sscActiveZone === zoneName) {
+    _sscZoneCommitted = false;
+    _sscZoneCommitStatus = '';
+    updateStoreStockZoneCommitUI_();
+  }
+  if (typeof showTopToast === 'function') {
+    showTopToast({ title: '↻ Aisle Reset', message: zoneName + ' cleared for recount.', variant: 'procedure', durationMs: 2200 });
+  }
+}
+
+function resetStoreStockAisleStatusesPrompt() {
+  const doResetAll = () => {
+    saveStoreStockZoneStatusesMap({}, false);
+    _sscZoneCommitted = false;
+    _sscZoneCommitStatus = '';
+    updateStoreStockZoneCommitUI_();
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: '✓ All Aisles Reset', message: 'Cleared completed & partial aisle markers for a fresh count.', variant: 'procedure', durationMs: 2800 });
+    }
+  };
+  if (typeof showModal === 'function') {
+    showModal({
+      title: 'Reset All Aisle Statuses?',
+      text: 'This clears all Completed (✓) and Partial (◐) aisle markers so your team can start a fresh full-store count. Submitted count history stays saved.',
+      type: 'info',
+      showCancel: true,
+      confirmLabel: 'Reset All Aisles ✓',
+      onConfirm: doResetAll
+    });
+  } else if (window.confirm('Reset all aisle completion markers for a new count?')) {
+    doResetAll();
+  }
+}
+
 function saveStoreStockZonesList(list, skipCloudSave) {
   const clean = (Array.isArray(list) ? list : [])
     .map(z => String(z || '').trim())
     .filter(Boolean);
   if (!clean.length) return;
   safeStorageSet(SOMBREROS_SSC_ZONES_KEY, JSON.stringify(clean));
-  if (!_sscActiveZone || !clean.includes(_sscActiveZone)) {
-    _sscActiveZone = clean[0];
+  if (_sscActiveZone && !clean.includes(_sscActiveZone)) {
+    _sscActiveZone = '';
+    _sscZoneCommitted = false;
+    _sscZoneCommitStatus = '';
   }
   populateStoreStockZoneSelect();
   renderStoreStockCountSettingsUI();
@@ -18326,12 +18474,91 @@ function populateStoreStockZoneSelect() {
   const sel = document.getElementById('ssc-active-zone-select');
   if (!sel) return;
   const zones = getStoreStockZonesList();
-  if (!_sscActiveZone || !zones.includes(_sscActiveZone)) {
-    _sscActiveZone = zones[0];
+  if (_sscActiveZone && !zones.includes(_sscActiveZone)) {
+    _sscActiveZone = '';
+    _sscZoneCommitted = false;
   }
-  sel.innerHTML = zones.map(z =>
-    '<option value="' + escapeCashOutHtml(z) + '"' + (z === _sscActiveZone ? ' selected' : '') + '>' + escapeCashOutHtml(z) + '</option>'
-  ).join('');
+  const placeholderOpt = '<option value=""' + (!_sscActiveZone ? ' selected' : '') + '>-- Choose Aisle / Section First --</option>';
+  const zoneOpts = zones.map(z => {
+    const stRec = getEffectiveZoneStatusRecord(z);
+    const dtTxt = stRec && (stRec.dateLabel || formatReadableOrdinalDate_(stRec.dateKey, false));
+    const suffix = stRec
+      ? (stRec.status === 'complete'
+          ? '  [✓ ' + stRec.by + (dtTxt ? ' · ' + dtTxt : '') + ']'
+          : '  [◐ Partial · ' + stRec.by + (dtTxt ? ' · ' + dtTxt : '') + ']')
+      : '';
+    return '<option value="' + escapeCashOutHtml(z) + '"' + (z === _sscActiveZone ? ' selected' : '') + '>' + escapeCashOutHtml(z + suffix) + '</option>';
+  }).join('');
+  sel.innerHTML = placeholderOpt + zoneOpts;
+  renderStoreStockAisleProgressStrip();
+  renderStoreStockZoneTakenBanner();
+}
+
+function renderStoreStockZoneTakenBanner() {
+  const box = document.getElementById('ssc-zone-taken-banner');
+  if (!box) return;
+  if (!_sscActiveZone) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const stRec = getEffectiveZoneStatusRecord(_sscActiveZone);
+  if (!stRec) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const whenStr = stRec.dateLabel || formatReadableOrdinalDate_(stRec.dateKey, false) || '';
+  const escZReset = String(_sscActiveZone || '').replace(/\/g, '\\').replace(/'/g, "\'");
+  const resetLinkHtml = `<button type="button" onclick="resetSingleStoreStockAisleStatus('${escZReset}')" style="margin-left:8px; background:none; border:1px solid currentColor; color:inherit; border-radius:6px; padding:1px 7px; font-size:10.5px; font-weight:800; cursor:pointer;">↻ Reset Aisle</button>`;
+  if (stRec.status === 'complete') {
+    box.style.display = 'block';
+    box.style.background = 'rgba(16,185,129,0.12)';
+    box.style.border = '1px solid rgba(16,185,129,0.45)';
+    box.style.color = 'var(--green-zone)';
+    box.innerHTML = `✓ <strong>${escapeCashOutHtml(_sscActiveZone)}</strong> was marked <strong>COMPLETED</strong>${whenStr ? ' on <strong>' + escapeCashOutHtml(whenStr) + '</strong>' : ''} by <strong>${escapeCashOutHtml(stRec.by)}</strong>${stRec.time ? ' (' + escapeCashOutHtml(stRec.time) + ')' : ''}${stRec.itemCount ? ' · ' + stRec.itemCount + ' items' : ''}.${resetLinkHtml}`;
+  } else {
+    box.style.display = 'block';
+    box.style.background = 'rgba(245,158,11,0.12)';
+    box.style.border = '1px solid rgba(245,158,11,0.45)';
+    box.style.color = 'var(--amber-zone)';
+    box.innerHTML = `◐ <strong>${escapeCashOutHtml(_sscActiveZone)}</strong> was marked <strong>PARTIAL</strong>${whenStr ? ' on <strong>' + escapeCashOutHtml(whenStr) + '</strong>' : ''} by <strong>${escapeCashOutHtml(stRec.by)}</strong>${stRec.time ? ' (' + escapeCashOutHtml(stRec.time) + ')' : ''}${stRec.itemCount ? ' · ' + stRec.itemCount + ' items so far' : ''} — pick up where they left off, then tap <strong>✓ Commit Completed Aisle</strong> when finished.${resetLinkHtml}`;
+  }
+}
+
+function renderStoreStockAisleProgressStrip() {
+  const strip = document.getElementById('ssc-aisle-progress-strip');
+  if (!strip) return;
+  const zones = getStoreStockZonesList();
+  strip.innerHTML = zones.map((z, idx) => {
+    const stRec = getEffectiveZoneStatusRecord(z);
+    const isSel = (z === _sscActiveZone);
+    const shortName = z.split('—')[0].trim();
+    let badge = '';
+    let styleExtra = 'background:var(--bg-dark); border:1px solid var(--card-border); color:var(--text-muted);';
+    if (stRec && stRec.status === 'complete') {
+      badge = '✓ ';
+      styleExtra = 'background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.45); color:var(--green-zone);';
+    } else if (stRec && stRec.status === 'partial') {
+      badge = '◐ ';
+      styleExtra = 'background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:var(--amber-zone);';
+    }
+    if (isSel) {
+      styleExtra += ' box-shadow:0 0 0 1.5px var(--brand-teal); font-weight:900;';
+    }
+    const escZ = z.replace(/\/g, '\\').replace(/'/g, "\'");
+    const shortDt = stRec && (stRec.shortDateLabel || formatReadableOrdinalDate_(stRec.dateKey, true));
+    const pillSuffix = shortDt ? ` <span style="opacity:0.85; font-size:9.5px;">(${escapeCashOutHtml(shortDt)})</span>` : '';
+    const titleTip = z + (stRec ? (' — ' + stRec.status + ' by ' + stRec.by + (stRec.dateLabel ? ' on ' + stRec.dateLabel : '')) : ' (not started)');
+    return `<button type="button" onclick="quickPickStoreStockZone('${escZ}')" style="font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:999px; cursor:pointer; ${styleExtra}" title="${escapeCashOutHtml(titleTip)}">${badge}${idx + 1}. ${escapeCashOutHtml(shortName)}${pillSuffix}</button>`;
+  }).join('');
+}
+
+function quickPickStoreStockZone(zoneVal) {
+  if (_sscZoneCommitted) {
+    _sscZoneCommitted = false;
+  }
+  setActiveStoreStockZone(zoneVal);
 }
 
 function renameStoreStockZoneInSettings(idx, newName) {
@@ -18651,8 +18878,8 @@ function loadStoreStockDraftFromLocal() {
     const zones = getStoreStockZonesList();
     if (parsed && parsed.activeZone && zones.includes(String(parsed.activeZone))) {
       _sscActiveZone = String(parsed.activeZone);
-    } else if (!_sscActiveZone || !zones.includes(_sscActiveZone)) {
-      _sscActiveZone = zones[0];
+    } else if (_sscActiveZone && !zones.includes(_sscActiveZone)) {
+      _sscActiveZone = '';
     }
     populateStoreStockZoneSelect();
     if (parsed && Array.isArray(parsed.items) && !sscDraftItems.length) {
@@ -18944,7 +19171,7 @@ const SOMBREROS_SSC_ZONES = [
   'Fridge & Dairy',
   'Backroom / Overstock'
 ];
-let _sscActiveZone = SOMBREROS_SSC_ZONES[0];
+let _sscActiveZone = '';
 let _sscShowUncounted = false;
 let _sscUncountedSearch = '';
 let sscDraftItems = [];
@@ -19396,58 +19623,130 @@ function updateStoreStockZoneCommitUI_() {
   const bar = document.getElementById('ssc-zone-commit-bar');
   const lbl = document.getElementById('ssc-zone-bar-label');
   const sel = document.getElementById('ssc-active-zone-select');
-  const btn = document.getElementById('ssc-zone-commit-btn');
-  if (!bar || !sel || !btn) return;
+  const compBtn = document.getElementById('ssc-zone-commit-complete-btn');
+  const partBtn = document.getElementById('ssc-zone-commit-partial-btn');
+  const unlkBtn = document.getElementById('ssc-zone-unlock-btn');
+  const hintEl = document.getElementById('ssc-zone-commit-hint');
+  if (!bar || !sel) return;
 
-  if (_sscZoneCommitted) {
-    bar.style.borderColor = 'var(--brand-teal)';
-    bar.style.borderLeftColor = 'var(--brand-teal)';
+  if (_sscZoneCommitted && _sscActiveZone) {
+    const isPart = (_sscZoneCommitStatus === 'partial');
+    const col = isPart ? 'var(--amber-zone)' : 'var(--brand-teal)';
+    bar.style.borderColor = col;
+    bar.style.borderLeftColor = col;
     if (lbl) {
-      lbl.style.color = 'var(--brand-teal)';
-      lbl.textContent = '🔒 Counting Aisle:';
+      lbl.style.color = col;
+      lbl.textContent = isPart ? '◐ Partial Aisle:' : '🔒 Counting Aisle:';
     }
     sel.disabled = true;
-    sel.style.opacity = '0.92';
-    btn.className = 'co-subtle-toggle-btn';
-    btn.style.cssText = 'flex:none; padding:6px 11px; font-size:11.5px; border-radius:8px; white-space:nowrap;';
-    btn.textContent = 'Change Aisle';
+    sel.style.opacity = '0.94';
+    sel.style.borderColor = col;
+    if (compBtn) compBtn.style.display = isPart ? 'inline-flex' : 'none';
+    if (partBtn) partBtn.style.display = isPart ? 'none' : 'inline-flex';
+    if (unlkBtn) unlkBtn.style.display = 'inline-flex';
+    if (hintEl) {
+      hintEl.style.color = col;
+      hintEl.textContent = isPart
+        ? 'Marked PARTIAL · Tap "✓ Commit Completed Aisle" when finished'
+        : 'Locked in · Every scan logs to this aisle';
+    }
   } else {
-    bar.style.borderColor = 'var(--amber-zone)';
-    bar.style.borderLeftColor = 'var(--amber-zone)';
+    const hasChoice = Boolean(_sscActiveZone);
+    bar.style.borderColor = hasChoice ? 'var(--brand-teal)' : 'var(--amber-zone)';
+    bar.style.borderLeftColor = hasChoice ? 'var(--brand-teal)' : 'var(--amber-zone)';
     if (lbl) {
-      lbl.style.color = 'var(--amber-zone)';
-      lbl.textContent = '📍 Select Aisle:';
+      lbl.style.color = hasChoice ? 'var(--brand-teal)' : 'var(--amber-zone)';
+      lbl.textContent = hasChoice ? '📍 Selected Aisle:' : '⚠️ Select Aisle First:';
     }
     sel.disabled = false;
     sel.style.opacity = '1';
-    btn.className = 'btn btn-green';
-    btn.style.cssText = 'flex:none; padding:7px 13px; font-size:11.5px; border-radius:8px; white-space:nowrap;';
-    btn.textContent = '✓ Commit to Aisle';
+    sel.style.borderColor = hasChoice ? 'var(--brand-teal)' : 'var(--amber-zone)';
+    if (compBtn) compBtn.style.display = 'inline-flex';
+    if (partBtn) partBtn.style.display = 'inline-flex';
+    if (unlkBtn) unlkBtn.style.display = 'none';
+    if (hintEl) {
+      hintEl.style.color = hasChoice ? 'var(--text-secondary)' : 'var(--amber-zone)';
+      hintEl.textContent = hasChoice
+        ? 'Tap Completed or Partial to lock in before scanning'
+        : 'Required: choose an aisle before adding items';
+    }
+  }
+  renderStoreStockAisleProgressStrip();
+  renderStoreStockZoneTakenBanner();
+}
+
+function unlockStoreStockZoneSelection() {
+  const sel = document.getElementById('ssc-active-zone-select');
+  const banner = document.getElementById('ssc-status-banner');
+  _sscZoneCommitted = false;
+  _sscZoneCommitStatus = '';
+  updateStoreStockZoneCommitUI_();
+  if (banner) banner.textContent = 'Pick the next aisle above and commit (Completed or Partial).';
+  if (sel) sel.focus();
+}
+
+function recordStoreStockZoneStatusEntry(zoneName, statusKey, itemCountOverride) {
+  if (!zoneName) return;
+  const map = getStoreStockZoneStatusesMap();
+  const who = (typeof getEffectiveStockCounterDisplayName_ === 'function')
+    ? getEffectiveStockCounterDisplayName_()
+    : (currentLoggedInUser || 'Staff');
+  const now = new Date();
+  const inDraftCnt = (sscDraftItems || []).filter(it =>
+    String(it.zone || '').split(' + ').map(s => s.trim()).includes(zoneName)
+  ).length;
+  map[zoneName] = {
+    status: statusKey === 'partial' ? 'partial' : 'complete',
+    by: who,
+    dateKey: getLocalDateKey(now),
+    time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    itemCount: itemCountOverride !== undefined ? itemCountOverride : inDraftCnt,
+    updatedAt: now.getTime()
+  };
+  saveStoreStockZoneStatusesMap(map, false);
+}
+
+function commitStoreStockZone(statusKey) {
+  const sel = document.getElementById('ssc-active-zone-select');
+  const banner = document.getElementById('ssc-status-banner');
+  const picked = String((sel && sel.value) || _sscActiveZone || '').trim();
+  if (!picked) {
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: '⚠️ Select an Aisle First', message: 'Choose which aisle or section you are counting from the dropdown before committing.', variant: 'amber', durationMs: 3200 });
+    }
+    if (sel) { sel.focus(); }
+    return;
+  }
+  _sscActiveZone = picked;
+  _sscZoneCommitted = true;
+  _sscZoneCommitStatus = (statusKey === 'partial') ? 'partial' : 'complete';
+  recordStoreStockZoneStatusEntry(_sscActiveZone, _sscZoneCommitStatus);
+  updateStoreStockZoneCommitUI_();
+  saveStoreStockDraftToLocal();
+  updateStoreStockUncountedUI();
+  if (banner) {
+    banner.textContent = (_sscZoneCommitStatus === 'partial')
+      ? ('◐ Committed PARTIAL count for ' + _sscActiveZone + ' — others will see it is still in progress.')
+      : ('✓ Committed COMPLETED aisle: ' + _sscActiveZone + ' — marked done for the team.');
   }
 }
 
 function toggleStoreStockZoneCommit() {
-  const sel = document.getElementById('ssc-active-zone-select');
-  const banner = document.getElementById('ssc-status-banner');
-  if (_sscZoneCommitted) {
-    _sscZoneCommitted = false;
-    updateStoreStockZoneCommitUI_();
-    if (banner) banner.textContent = 'Pick the next aisle above and tap "✓ Commit to Aisle".';
-    if (sel) sel.focus();
-  } else {
-    if (sel && sel.value) _sscActiveZone = String(sel.value).trim();
-    _sscZoneCommitted = true;
-    updateStoreStockZoneCommitUI_();
-    saveStoreStockDraftToLocal();
-    updateStoreStockUncountedUI();
-    if (banner) banner.textContent = '🔒 Committed to ' + _sscActiveZone + ' — every scan will log to this aisle.';
-  }
+  if (_sscZoneCommitted) unlockStoreStockZoneSelection();
+  else commitStoreStockZone('complete');
 }
 
 function setActiveStoreStockZone(zoneVal) {
-  _sscActiveZone = String(zoneVal || SOMBREROS_SSC_ZONES[0]).trim() || SOMBREROS_SSC_ZONES[0];
+  _sscActiveZone = String(zoneVal || '').trim();
+  _sscZoneCommitted = false;
+  _sscZoneCommitStatus = '';
   const banner = document.getElementById('ssc-status-banner');
-  if (banner) banner.textContent = '📍 Selected: ' + _sscActiveZone + ' — tap "✓ Commit to Aisle" to lock in.';
+  if (banner) {
+    banner.textContent = _sscActiveZone
+      ? ('📍 Selected: ' + _sscActiveZone + ' — tap "✓ Commit Completed Aisle" or "◐ Commit Partial Aisle".')
+      : '⚠️ Choose an aisle or section from the dropdown before counting.';
+  }
+  updateStoreStockZoneCommitUI_();
   saveStoreStockDraftToLocal();
   updateStoreStockUncountedUI();
 }
@@ -19596,10 +19895,22 @@ function addStoreStockCountRow(skipDupPrompt) {
   const qtyRaw = qtyEl ? qtyEl.value : '';
   const countedQty = Number(qtyRaw);
   const zoneSel = document.getElementById('ssc-active-zone-select');
-  const currentZone = String((zoneSel && zoneSel.value) || _sscActiveZone || SOMBREROS_SSC_ZONES[0]).trim();
+  const currentZone = String((zoneSel && zoneSel.value) || _sscActiveZone || '').trim();
+  if (!currentZone) {
+    if (banner) banner.textContent = '⚠️ Please select an Aisle / Section at the top before adding items!';
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: '⚠️ Select an Aisle First', message: 'Pick which aisle you are counting at the top of the screen before adding products.', variant: 'amber', durationMs: 3400 });
+    }
+    const bar = document.getElementById('ssc-zone-commit-bar');
+    if (bar) bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (zoneSel) zoneSel.focus();
+    return;
+  }
   _sscActiveZone = currentZone;
   if (!_sscZoneCommitted) {
     _sscZoneCommitted = true;
+    if (!_sscZoneCommitStatus) _sscZoneCommitStatus = 'complete';
+    recordStoreStockZoneStatusEntry(_sscActiveZone, _sscZoneCommitStatus);
     updateStoreStockZoneCommitUI_();
   }
 
@@ -19871,7 +20182,91 @@ function exportSubmittedStockBatchCsv(batchIdx) {
   exportStoreStockItemsToCsv(b.items, 'Sombreros_StockCount_' + (b.dateKey || getLocalDateKey()) + '_' + (b.id || batchIdx));
 }
 
-function renderStoreStockCountHistory() {
+var _sscReassignSelection = {}; // { [batchIdx]: { start: number|null, end: number|null } }
+
+function toggleSscBatchRangePoint(batchIdx, itemIdx) {
+  const cur = _sscReassignSelection[batchIdx] || { start: null, end: null };
+  if (cur.start === null || (cur.start !== null && cur.end !== null)) {
+    _sscReassignSelection[batchIdx] = { start: itemIdx, end: null };
+  } else {
+    _sscReassignSelection[batchIdx] = { start: cur.start, end: itemIdx };
+  }
+  renderStoreStockCountHistory(batchIdx);
+}
+
+function clearSscBatchRangeSelection(batchIdx) {
+  delete _sscReassignSelection[batchIdx];
+  renderStoreStockCountHistory(batchIdx);
+}
+
+function applySscBatchRangeAisleReassign(batchIdx) {
+  if (!isPermanentAdminForStockCount_()) {
+    showInfo('Admin access required to reassign aisles on submitted batches.');
+    return;
+  }
+  const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
+  const b = list[batchIdx];
+  if (!b || !Array.isArray(b.items) || !b.items.length) return;
+
+  const selZone = String(document.getElementById('ssc-reassign-zone-' + batchIdx)?.value || '').trim();
+  const selStatus = String(document.getElementById('ssc-reassign-status-' + batchIdx)?.value || 'complete').trim();
+  if (!selZone) {
+    showInfo('Pick the target aisle from the dropdown first.');
+    return;
+  }
+
+  const sel = _sscReassignSelection[batchIdx] || { start: null, end: null };
+  let lo = 0;
+  let hi = b.items.length - 1;
+  if (sel.start !== null) {
+    lo = sel.end !== null ? Math.min(sel.start, sel.end) : sel.start;
+    hi = sel.end !== null ? Math.max(sel.start, sel.end) : sel.start;
+  }
+
+  let updatedCount = 0;
+  for (let i = lo; i <= hi; i++) {
+    if (!b.items[i]) continue;
+    b.items[i].zone = selZone;
+    b.items[i].zones = [selZone];
+    b.items[i].zoneStatus = selStatus;
+    updatedCount++;
+  }
+  if (!b.zoneStatuses || typeof b.zoneStatuses !== 'object') b.zoneStatuses = {};
+  b.zoneStatuses[selZone] = selStatus;
+  b.updatedAt = Date.now();
+
+  // Also update today's live aisle status map so the top bar & dropdown reflect the corrected aisle
+  const zMap = getStoreStockZoneStatusesMap();
+  zMap[selZone] = {
+    status: selStatus === 'partial' ? 'partial' : 'complete',
+    by: (b.items[lo] && b.items[lo].countedBy) || b.staff || 'Admin',
+    dateKey: b.dateKey || getLocalDateKey(),
+    time: b.time || '',
+    itemCount: updatedCount,
+    updatedAt: Date.now()
+  };
+  saveStoreStockZoneStatusesMap(zMap, true);
+  delete _sscReassignSelection[batchIdx];
+
+  if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+  callAppsScriptApi('updateStoreStockCountBatch', {
+    batchId: b.id,
+    items: b.items,
+    zoneStatuses: b.zoneStatuses
+  }, function() {});
+
+  renderStoreStockCountHistory(batchIdx);
+  if (typeof showTopToast === 'function') {
+    showTopToast({
+      title: '✓ Aisle Updated (' + updatedCount + ' items)',
+      message: 'Assigned items #' + (lo + 1) + '–#' + (hi + 1) + ' to ' + selZone + ' (' + (selStatus === 'partial' ? 'Partial' : 'Completed') + ').',
+      variant: 'procedure',
+      durationMs: 3400
+    });
+  }
+}
+
+function renderStoreStockCountHistory(keepOpenIdx) {
   const box = document.getElementById('ssc-history-list');
   if (!box) return;
   const list = Array.isArray(window.storeStockCountHistory) ? window.storeStockCountHistory : [];
@@ -19879,9 +20274,38 @@ function renderStoreStockCountHistory() {
     box.innerHTML = '<div style="color:var(--text-muted); font-size:12px;">No submitted store product counts yet.</div>';
     return;
   }
+  const isPermAdm = isPermanentAdminForStockCount_();
+  const zones = getStoreStockZonesList();
+
   box.innerHTML = list.slice(0, 20).map((b, idx) => {
     const items = Array.isArray(b.items) ? b.items : [];
     const totalUnits = Math.round(items.reduce((s, it) => s + (Number(it.countedQty) || 0), 0) * 100) / 100;
+    const sel = _sscReassignSelection[idx] || { start: null, end: null };
+    const hasRange = sel.start !== null;
+    const lo = hasRange ? (sel.end !== null ? Math.min(sel.start, sel.end) : sel.start) : 0;
+    const hi = hasRange ? (sel.end !== null ? Math.max(sel.start, sel.end) : sel.start) : (items.length - 1);
+    const isOpen = (keepOpenIdx === idx) || hasRange;
+
+    const adminReassignBar = isPermAdm && items.length > 0 ? `
+      <div style="margin-top:8px; padding:9px 10px; background:var(--card-bg); border:1px solid rgba(56,189,248,0.4); border-radius:9px;">
+        <div style="font-size:11px; font-weight:800; color:#38BDF8; margin-bottom:5px;">
+          🛠 Fix / Reassign Aisle in Order: ${hasRange
+            ? ('Selected items #' + (lo + 1) + ' to #' + (hi + 1) + ' (' + (hi - lo + 1) + ' item' + (hi === lo ? '' : 's') + ')')
+            : 'Tap a Start item & End item below (or leave unselected to update all ' + items.length + ' items)'}
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <select id="ssc-reassign-zone-${idx}" class="notes-box" style="flex:1; min-width:165px; min-height:33px; margin-bottom:0; padding:4px 8px; font-size:11.5px; font-weight:700;">
+            ${zones.map(z => '<option value="' + escapeCashOutHtml(z) + '">' + escapeCashOutHtml(z) + '</option>').join('')}
+          </select>
+          <select id="ssc-reassign-status-${idx}" class="notes-box" style="min-height:33px; margin-bottom:0; padding:4px 8px; font-size:11.5px; font-weight:700;">
+            <option value="complete">✓ Completed Aisle</option>
+            <option value="partial">◐ Partial Aisle</option>
+          </select>
+          <button type="button" class="btn btn-green" style="flex:none; padding:6px 12px; font-size:11px; border-radius:7px;" onclick="applySscBatchRangeAisleReassign(${idx})">Apply to ${hasRange ? (hi - lo + 1) : items.length} Item(s)</button>
+          ${hasRange ? `<button type="button" class="co-subtle-toggle-btn" style="padding:5px 8px; font-size:10.5px;" onclick="clearSscBatchRangeSelection(${idx})">Clear Range</button>` : ''}
+        </div>
+      </div>` : '';
+
     return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-bottom:8px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
         <div>
@@ -19892,13 +20316,26 @@ function renderStoreStockCountHistory() {
         <button type="button" class="co-subtle-toggle-btn" onclick="exportSubmittedStockBatchCsv(${idx})">⬇ CSV</button>
       </div>
       ${b.notes ? `<div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">📝 ${escapeCashOutHtml(b.notes)}</div>` : ''}
-      <details style="margin-top:6px;">
-        <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)</summary>
-        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:180px; overflow-y:auto;">
-          ${items.map(it => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:11.5px; padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
-            <span style="min-width:0; flex:1;">${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span>${it.zone ? ` <span style="font-size:10px; color:var(--brand-teal);">· 📍 ${escapeCashOutHtml(it.zone)}</span>` : ''}${it.countedBy ? ` <span style="font-size:10px; color:#38BDF8;">· 👤 ${escapeCashOutHtml(it.countedBy)}</span>` : ''}</span>
-            <strong style="color:var(--brand-teal); white-space:nowrap;">${it.countedQty}${it.previousStock !== null && it.previousStock !== undefined ? ' <span style="color:var(--text-muted); font-weight:500;">(POS ' + it.previousStock + ')</span>' : ''}</strong>
-          </div>`).join('')}
+      <details style="margin-top:6px;" ${isOpen ? 'open' : ''}>
+        <summary style="cursor:pointer; font-size:11px; font-weight:700; color:var(--text-muted);">View ${items.length} counted product(s)${isPermAdm ? ' · Fix Aisles' : ''}</summary>
+        ${adminReassignBar}
+        <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px; max-height:280px; overflow-y:auto;">
+          ${items.map((it, iIdx) => {
+            const inRange = hasRange && iIdx >= lo && iIdx <= hi;
+            const isStart = sel.start === iIdx;
+            const isEnd = sel.end === iIdx;
+            const rowBg = inRange ? 'rgba(56,189,248,0.14)' : 'transparent';
+            const rowBorder = inRange ? '1px solid rgba(56,189,248,0.45)' : '1px solid rgba(255,255,255,0.05)';
+            const zStIcon = it.zoneStatus === 'partial' ? '◐ ' : (it.zone ? '📍 ' : '');
+            const pickBtn = isPermAdm
+              ? `<button type="button" onclick="toggleSscBatchRangePoint(${idx}, ${iIdx})" style="flex:none; padding:2px 6px; border-radius:6px; font-size:10px; font-weight:800; cursor:pointer; border:1px solid ${inRange ? '#38BDF8' : 'var(--card-border)'}; background:${inRange ? '#38BDF8' : 'var(--bg-layer-2)'}; color:${inRange ? '#07140B' : 'var(--text-muted)'};">${isStart ? 'START' : (isEnd ? 'END' : (inRange ? '✓' : '#' + (iIdx + 1)))}</button>`
+              : `<span style="font-size:10px; color:var(--text-muted); min-width:22px;">#${iIdx + 1}</span>`;
+            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:7px; font-size:11.5px; padding:4px 6px; border-radius:7px; background:${rowBg}; border:${rowBorder};">
+              ${pickBtn}
+              <span style="min-width:0; flex:1;">${escapeCashOutHtml(it.product || it.sku || '')} <span style="color:var(--text-muted); font-family:monospace; font-size:10px;">${escapeCashOutHtml(it.sku || '')}</span>${it.zone ? ` <span style="font-size:10px; color:${it.zoneStatus === 'partial' ? 'var(--amber-zone)' : 'var(--brand-teal)'};">· ${zStIcon}${escapeCashOutHtml(it.zone)}</span>` : ''}${it.countedBy ? ` <span style="font-size:10px; color:#38BDF8;">· 👤 ${escapeCashOutHtml(it.countedBy)}</span>` : ''}</span>
+              <strong style="color:var(--brand-teal); white-space:nowrap;">${it.countedQty}${it.previousStock !== null && it.previousStock !== undefined ? ' <span style="color:var(--text-muted); font-weight:500;">(POS ' + it.previousStock + ')</span>' : ''}</strong>
+            </div>`;
+          }).join('')}
         </div>
       </details>
     </div>`;
@@ -19942,6 +20379,18 @@ function openStoreStockOutlierConfirmModal(warningsList) {
   });
 }
 
+var _sscPendingBatchZoneStatus = 'complete';
+
+function submitStoreStockCountBatchWithZoneStatus(zoneStatus) {
+  _sscPendingBatchZoneStatus = (zoneStatus === 'partial') ? 'partial' : 'complete';
+  if (_sscActiveZone) {
+    recordStoreStockZoneStatusEntry(_sscActiveZone, _sscPendingBatchZoneStatus);
+    _sscZoneCommitStatus = _sscPendingBatchZoneStatus;
+    updateStoreStockZoneCommitUI_();
+  }
+  submitStoreStockCountBatch(false);
+}
+
 function submitStoreStockCountBatch(forceConfirmOutliers) {
   const banner = document.getElementById('ssc-status-banner');
   const isTemp = (typeof isTempStockCountUser === 'function' && isTempStockCountUser());
@@ -19951,10 +20400,28 @@ function submitStoreStockCountBatch(forceConfirmOutliers) {
   const maxSingleQty = cfg.stockCountMaxSingleQty;
   const maxJumpFactor = cfg.stockCountMaxJumpFactor;
   const notes = String(document.getElementById('ssc-batch-notes')?.value || '').trim();
+  const zStatus = _sscPendingBatchZoneStatus || _sscZoneCommitStatus || 'complete';
 
   if (!sscDraftItems.length) {
     if (banner) banner.textContent = 'Add at least one counted product first.';
     return;
+  }
+
+  // Stamp current active aisle's completion status onto any items in that aisle
+  const zStatusesForBatch = {};
+  sscDraftItems.forEach(it => {
+    const zName = String(it.zone || '').trim();
+    if (zName) {
+      if (_sscActiveZone && zName === _sscActiveZone) {
+        it.zoneStatus = zStatus;
+      } else if (!it.zoneStatus) {
+        it.zoneStatus = 'complete';
+      }
+      zStatusesForBatch[zName] = it.zoneStatus;
+    }
+  });
+  if (_sscActiveZone) {
+    recordStoreStockZoneStatusEntry(_sscActiveZone, zStatus);
   }
 
   if (banner) banner.textContent = dryRun ? 'Validating count (Dry Run)…' : 'Saving store stock count…';
@@ -19964,6 +20431,8 @@ function submitStoreStockCountBatch(forceConfirmOutliers) {
   callAppsScriptApi('pushStoreStockCount', {
     items: sscDraftItems,
     countedBy: whoSubmitted,
+    zoneStatus: zStatus,
+    zoneStatuses: zStatusesForBatch,
     dryRun: dryRun,
     confirmOutliers: confirmOutliers,
     maxSingleQty: maxSingleQty,
