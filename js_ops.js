@@ -312,6 +312,8 @@ else employees.push(cleanName);
 }
 employeePins[cleanName] = cleanPin.padEnd(4, '0');
 employeeRoles[cleanName] = cleanRole;
+if (typeof tourPendingUsers === 'object' && tourPendingUsers) tourPendingUsers[cleanName] = true;
+if (typeof tourCompletedUsers === 'object' && tourCompletedUsers) delete tourCompletedUsers[cleanName];
 getEmployeeColor(cleanName);
 rosterUpdatedAt = Date.now();
 saveSombrerosState(true);
@@ -501,9 +503,11 @@ showCancel: false,
 confirmLabel: currentLang === 'es' ? 'Cerrar' : 'Close'
 });
 }
-let userTipsEnabled = true;
-function toggleUserTips(forceState) {
-userTipsEnabled = typeof forceState === 'boolean' ? forceState : !userTipsEnabled;
+const SOMBREROS_LOCAL_TIPS_KEY = 'sombreros_user_tips_pref_v1';
+const SOMBREROS_LOCAL_TOUR_DONE_KEY = 'sombreros_tour_dismissed_v1';
+let userTipsEnabled = (safeStorageGet(SOMBREROS_LOCAL_TIPS_KEY, '0') === '1');
+function applyUserTipsUI_(enabled) {
+userTipsEnabled = Boolean(enabled);
 document.body.classList.toggle('tips-enabled', userTipsEnabled);
 const hBtn = document.getElementById('header-tips-btn');
 if (hBtn) {
@@ -529,7 +533,11 @@ mPill.style.background = userTipsEnabled ? 'rgba(56,189,248,0.18)' : 'transparen
 }
 const setTipsChk = document.getElementById('settings-user-tips-toggle');
 if (setTipsChk) setTipsChk.checked = Boolean(userTipsEnabled);
-saveSombrerosState();
+}
+function toggleUserTips(forceState) {
+const next = typeof forceState === 'boolean' ? forceState : !userTipsEnabled;
+safeStorageSet(SOMBREROS_LOCAL_TIPS_KEY, next ? '1' : '0');
+applyUserTipsUI_(next);
 }
 let auphanConfig = {
 endpointUrl: '',
@@ -2627,6 +2635,7 @@ completedChecklistsToday,
 monthlyStockCountDay,
 overdueAlertDays,
 tourCompletedUsers,
+tourPendingUsers,
 houseRecipes,
 teamFeedbackItems,
 currentSchedule,
@@ -2666,10 +2675,7 @@ if (pm.red !== undefined) match.thresholdRed = Number(pm.red) || match.threshold
 }
 });
 }
-if (typeof data.userTipsEnabled === 'boolean') {
-userTipsEnabled = data.userTipsEnabled;
-document.body.classList.toggle('tips-enabled', userTipsEnabled);
-}
+applyUserTipsUI_(safeStorageGet(SOMBREROS_LOCAL_TIPS_KEY, '0') === '1');
 if (data.monthlyStockCountDay) {
 monthlyStockCountDay = Number(data.monthlyStockCountDay) || 1;
 const mInp = document.getElementById('settings-monthly-count-day');
@@ -2684,7 +2690,10 @@ if (setTipsChk2) setTipsChk2.checked = Boolean(userTipsEnabled);
 if (typeof refreshSettingsProductManagerSummary === 'function') refreshSettingsProductManagerSummary();
 }
 if (data.tourCompletedUsers && typeof data.tourCompletedUsers === 'object') {
-tourCompletedUsers = Object.assign({}, data.tourCompletedUsers);
+tourCompletedUsers = Object.assign({}, tourCompletedUsers, data.tourCompletedUsers);
+}
+if (data.tourPendingUsers && typeof data.tourPendingUsers === 'object') {
+tourPendingUsers = Object.assign({}, data.tourPendingUsers);
 }
 if (Array.isArray(data.cashOutEntries) && data.cashOutEntries.length > 0) {
 if (typeof mergeCashOutRecordsSafely === 'function') {
@@ -5866,6 +5875,11 @@ renderHomeDashboard();
 openHistoryDistributorDraftsModal(sessionHistory.length - 1);
 }
 let tourCompletedUsers = {};
+let tourPendingUsers = {};
+try {
+const _savedTourDone = safeStorageGet(SOMBREROS_LOCAL_TOUR_DONE_KEY, '');
+if (_savedTourDone) tourCompletedUsers = Object.assign({}, JSON.parse(_savedTourDone) || {});
+} catch (e) {}
 let currentRecipeCategory = 'all';
 let houseRecipes = [
 {
@@ -6283,10 +6297,15 @@ body: 'Tap EN|ES at the top right to switch between English and Español, and ta
 }
 function maybeLaunchFirstTimeTour(userName) {
 if (!userName) return;
-if (tourCompletedUsers && tourCompletedUsers[userName]) return;
+// Strictly opt-in: ONLY launch automatically if this user is explicitly queued in tourPendingUsers (brand-new staff or manually enabled 1x by Admin in Settings)
+if (!tourPendingUsers || !tourPendingUsers[userName]) return;
+delete tourPendingUsers[userName];
+tourCompletedUsers[userName] = true;
+try { safeStorageSet(SOMBREROS_LOCAL_TOUR_DONE_KEY, JSON.stringify(tourCompletedUsers)); } catch (e) {}
+saveSombrerosState();
 setTimeout(() => {
 startUserQuickTour(userName, false);
-}, 1750);
+}, 1400);
 }
 function cleanupAnchoredTourBubble() {
 const existing = document.getElementById('anchored-tour-overlay');
@@ -6419,22 +6438,39 @@ renderTourModalStep();
 function resetStaffOnboardingTour(empNameOrNull) {
 requireManagerPIN(() => {
 if (empNameOrNull) {
+const wasQueued = Boolean(tourPendingUsers && tourPendingUsers[empNameOrNull]);
+if (wasQueued) {
+delete tourPendingUsers[empNameOrNull];
+tourCompletedUsers[empNameOrNull] = true;
+showTopToast({
+title: '✓ Tour Cancelled',
+message: `${empNameOrNull} will no longer see the one-time Tips & Tour on next login.`,
+variant: 'ordered',
+durationMs: 2600
+});
+} else {
+tourPendingUsers[empNameOrNull] = true;
 delete tourCompletedUsers[empNameOrNull];
 showTopToast({
-title: '↻ Tour Reset',
-message: `${empNameOrNull} will see the Quick Tour on their next PIN login.`,
+title: '✓ 1× Tips & Tour Enabled',
+message: `${empNameOrNull} will see the Quick Tour once on their next PIN login.`,
 variant: 'procedure',
 durationMs: 2800
 });
+}
 } else {
-tourCompletedUsers = {};
+(employees || []).filter(e => e && e !== 'Open Shift').forEach(emp => {
+tourPendingUsers[emp] = true;
+delete tourCompletedUsers[emp];
+});
 showTopToast({
-title: '↻ All Staff Tours Reset',
-message: 'Every staff member will see the Quick Tour on their next PIN login.',
+title: '✓ 1× Tour Enabled for All Staff',
+message: 'Every staff member will see the Quick Tour once on their next PIN login.',
 variant: 'procedure',
 durationMs: 3000
 });
 }
+try { safeStorageSet(SOMBREROS_LOCAL_TOUR_DONE_KEY, JSON.stringify(tourCompletedUsers)); } catch (e) {}
 saveSombrerosState();
 renderSettingsView();
 });
@@ -6491,11 +6527,11 @@ const tourResetEl = document.getElementById('settings-tour-reset-list');
 if (tourResetEl && isAdmin) {
 const staffList = employees.filter(e => e !== 'Open Shift');
 tourResetEl.innerHTML = staffList.map(emp => {
-const done = Boolean(tourCompletedUsers && tourCompletedUsers[emp]);
-const esc = emp.replace(/'/g, "\'");
+const queued = Boolean(tourPendingUsers && tourPendingUsers[emp]);
+const esc = emp.replace(/'/g, "\\'");
 return `
-<button type="button" onclick="resetStaffOnboardingTour('${esc}')" style="background:var(--bg-layer-2); border:1px solid ${done ? 'var(--card-border)' : '#38BDF8'}; color:${done ? 'var(--text-main)' : '#38BDF8'}; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:700; cursor:pointer;">
-${emp}: ${done ? 'Done (Reset ↻)' : 'Pending Tour'}
+<button type="button" onclick="resetStaffOnboardingTour('${esc}')" style="background:${queued ? 'rgba(56,189,248,0.16)' : 'var(--bg-layer-2)'}; border:1px solid ${queued ? '#38BDF8' : 'var(--card-border)'}; color:${queued ? '#38BDF8' : 'var(--text-main)'}; padding:5px 10px; border-radius:999px; font-size:11px; font-weight:700; cursor:pointer;">
+${emp}: ${queued ? 'Queued (1× Next Login) ✕' : 'Off · Enable 1×'}
 </button>
 `;
 }).join('');
