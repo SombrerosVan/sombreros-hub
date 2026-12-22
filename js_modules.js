@@ -2300,53 +2300,19 @@ if (typeof cb === 'function') cb();
 function showAlreadyRequestedBanner(itemName, onOrderSeparateCallback) {
 const info = findActiveOpenOrderForItem(itemName);
 if (!info) return false;
-const container = document.getElementById('top-toast-container');
-if (!container) return false;
-dismissAlreadyRequestedBanner();
-window._dupReqSeparateCallback = onOrderSeparateCallback || null;
-
 const isOrdered = info.status === 'ordered';
-const card = document.createElement('div');
-card.className = 'top-toast-card ' + (isOrdered ? 'toast-ordered' : 'toast-amber');
-card.setAttribute('data-alert-id', 'dup-item-interactive');
-
 const whenTxt = formatFriendlyRequestDay(info.dateKey, info.time);
 const qtyLabel = formatOrderQtyTotalLabel(info.qty, info.unit);
-const encKey = encodeURIComponent(info.itemKey);
-const statusTitle = isOrdered
-? (currentLang === 'es' ? 'YA PEDIDO AL PROVEEDOR' : 'ALREADY ORDERED')
-: (currentLang === 'es' ? 'ALGUIEN YA SOLICITÓ ESTO' : 'ALREADY REQUESTED');
-const accentCol = isOrdered ? '#38BDF8' : 'var(--amber-zone)';
-
-card.innerHTML = ''
-+ '<div style="flex:1; min-width:0;">'
-+ '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">'
-+ '<span style="font-size:11.5px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; color:' + accentCol + ';">' + statusTitle + '</span>'
-+ '<button type="button" class="top-toast-close" style="width:28px; height:28px; font-size:13px;" onclick="dismissAlreadyRequestedBanner()" aria-label="Close">✕</button>'
-+ '</div>'
-+ '<div style="font-size:15px; font-weight:800; color:var(--text-main); margin-bottom:3px;">' + escapeCashOutHtml(tItem(info.itemKey)) + ' — <span style="color:' + accentCol + ';">' + escapeCashOutHtml(qtyLabel) + '</span></div>'
-+ '<div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px; line-height:1.35;">'
-+ (currentLang === 'es' ? 'Solicitado por ' : 'Requested by ') + '<strong>' + escapeCashOutHtml(info.staff) + '</strong> · ' + escapeCashOutHtml(whenTxt)
-+ '</div>'
-+ '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:7px;">'
-+ '<div style="display:inline-flex; align-items:center; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; overflow:hidden;">'
-+ '<button type="button" onclick="stepDupReqBannerQty(-1)" style="width:30px; height:32px; background:transparent; border:none; color:var(--text-main); font-size:16px; font-weight:800; cursor:pointer;">−</button>'
-+ '<input type="number" id="dup-req-qty-inp" min="1" step="any" value="' + info.qty + '" style="width:46px; height:32px; background:transparent; border:none; border-left:1px solid var(--card-border); border-right:1px solid var(--card-border); color:var(--text-main); text-align:center; font-size:13.5px; font-weight:800;">'
-+ '<button type="button" onclick="stepDupReqBannerQty(1)" style="width:30px; height:32px; background:transparent; border:none; color:var(--text-main); font-size:16px; font-weight:800; cursor:pointer;">+</button>'
-+ '</div>'
-+ '<button type="button" onclick="updateOpenOrderItemQuantity(' + info.sessionIdx + ', \'' + encKey + '\')" style="height:32px; padding:0 12px; border-radius:8px; background:var(--green-zone); color:#FFFFFF; border:none; font-size:11.5px; font-weight:800; cursor:pointer;">' + (currentLang === 'es' ? 'Guardar Cantidad' : 'Save New Qty') + '</button>'
-+ '<button type="button" onclick="cancelOpenOrderItemRequest(' + info.sessionIdx + ', \'' + encKey + '\')" style="height:32px; padding:0 11px; border-radius:8px; background:rgba(239,68,68,0.16); color:var(--red-zone); border:1px solid rgba(239,68,68,0.5); font-size:11.5px; font-weight:800; cursor:pointer;">' + (currentLang === 'es' ? 'Cancelar Solicitud' : 'Cancel Request') + '</button>'
-+ (onOrderSeparateCallback ? '<button type="button" onclick="proceedSeparateOrderFromDupBanner()" style="background:none; border:none; color:var(--text-muted); font-size:11px; font-weight:700; cursor:pointer; text-decoration:underline; padding:4px 4px;">' + (currentLang === 'es' ? '+ Pedir aparte' : '+ Order Separate') + '</button>' : '')
-+ '</div>'
-+ '</div>';
-
-container.appendChild(card);
-requestAnimationFrame(() => {
-requestAnimationFrame(() => {
-card.classList.add('show');
-});
-});
-return true;
+if (typeof showTopToast === 'function') {
+const title = isOrdered
+? (currentLang === 'es' ? '⚠ Repetido · Ya Pedido al Proveedor' : '⚠ Repeat · Already On Order')
+: (currentLang === 'es' ? '⚠ Repetido · Ya Solicitado' : '⚠ Repeat · Already Requested');
+const msg = currentLang === 'es'
+? `${tItem(info.itemKey)} ya tiene ${qtyLabel} (${info.staff} · ${whenTxt}). Se agregó como nueva solicitud y quedará marcada.`
+: `${tItem(info.itemKey)} already has ${qtyLabel} (${info.staff} · ${whenTxt}). Added to your new order — it will be flagged in Requests.`;
+showTopToast({ title, message: msg, variant: isOrdered ? 'ordered' : 'amber', durationMs: 4500 });
+}
+return false;
 }
 
 // =========================================================================
@@ -7952,8 +7918,50 @@ const u = String((typeof currentLoggedInUser !== 'undefined' && currentLoggedInU
 return 'sombreros_orders_last_seen_v166_' + u;
 }
 
+function autoConfirmPendingAuphanItemsSilently(shouldSave = true) {
+let clearedCount = 0;
+const nowTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+(sessionHistory || []).forEach(sess => {
+if (!sess || !sess.items || typeof sess.items !== 'object') return;
+const st = String(sess.orderStatus || 'requested');
+if (st === 'received' || st === 'cancelled' || st === 'synced') return;
+let touched = false;
+Object.keys(sess.items).forEach(k => {
+const it = sess.items[k];
+if (!it || typeof it !== 'object') return;
+const ordQty = Number(it.qty || 0);
+const recQty = Number(it.receivedQty || 0);
+if (ordQty > 0 && (it.itemStatus === 'auphan_received' || (it.auphanPendingReview && recQty >= ordQty))) {
+it.receivedQty = ordQty;
+it.itemStatus = 'received';
+it.auphanPendingReview = false;
+it.missingAfterDelivery = false;
+it.receivedBy = it.receivedBy || 'Auphan POS';
+it.receivedDate = it.receivedDate || (it.auphanMatchedInfo && typeof extractAuphanReceiveDateKey === 'function' ? extractAuphanReceiveDateKey(it.auphanMatchedInfo.receiveDate) : '') || sess.receivedDate || getLocalDateKey();
+it.receivedAt = it.receivedAt || (it.auphanMatchedInfo && it.auphanMatchedInfo.syncedAt) || sess.receivedAt || nowTimeStr;
+if (typeof _histManualItemChoices === 'object' && _histManualItemChoices) {
+delete _histManualItemChoices[normalizeCombinedOrderKey(k)];
+}
+clearedCount++;
+touched = true;
+}
+});
+if (touched) {
+sess.updatedAt = Date.now();
+recomputeSessionOrderStatusFromItems(sess);
+}
+});
+if (clearedCount > 0) {
+saveHistManualChoices();
+if (typeof reconcileActiveOrderTrackersFromSessions === 'function') reconcileActiveOrderTrackersFromSessions();
+if (shouldSave && typeof saveSombrerosState === 'function') saveSombrerosState(true);
+}
+return clearedCount;
+}
+
 function onEnterOrdersHistoryView() {
 try {
+autoConfirmPendingAuphanItemsSilently(true);
 const key = getOrdersPageSeenStorageKey();
 const raw = safeStorageGet(key, '');
 const prev = Number(raw || 0);
@@ -7981,35 +7989,12 @@ showTopToast({ title: '✓ Marked Seen', message: 'New order indicators cleared.
 
 function buildCombinedOpenOrdersData() {
 const sessions = Array.isArray(sessionHistory) ? sessionHistory : [];
-const map = {};
-sessions.forEach((s, sIdx) => {
-if (!s || !s.items || typeof s.items !== 'object') return;
-const st = String(s.orderStatus || 'requested');
-if (st === 'received' || st === 'cancelled' || st === 'synced') return;
-const sessCreatedMs = Number(s.createdAt || 0);
+const needsMap = {};
+const awaitingMap = {};
 
-Object.keys(s.items).forEach(k => {
-const it = s.items[k];
-if (!it || typeof it !== 'object') return;
-const ordQty = Number(it.qty || 0);
-const recQty = Number(it.receivedQty || 0);
-const rem = Math.round((ordQty - recQty) * 100) / 100;
-const isPendingAuphan = Boolean(it.auphanPendingReview);
-if (ordQty <= 0) return;
-if (rem <= 0 && !isPendingAuphan) return;
-
-const reqOrig = (it.requestedQty !== undefined && it.requestedQty !== null && Number(it.requestedQty) > 0)
-? Number(it.requestedQty)
-: ordQty;
-
-const normKey = normalizeCombinedOrderKey(k);
-const itemIsAuphanFull = Boolean(isPendingAuphan && rem <= 0);
-const itemIsShort = Boolean(!itemIsAuphanFull && (it.itemStatus === 'short' || it.itemStatus === 'auphan_short' || it.missingAfterDelivery || (st === 'partial' && recQty > 0)));
-const itemIsSelf = (!itemIsAuphanFull && it.itemStatus === 'self_buy');
-const itemIsSup = (itemIsAuphanFull || it.itemStatus === 'ordered' || st === 'ordered' || st === 'auphan_received' || itemIsShort);
-
-if (!map[normKey]) {
-map[normKey] = {
+const ensureBucket = (targetMap, normKey, k, s, it) => {
+if (!targetMap[normKey]) {
+targetMap[normKey] = {
 normKey: normKey,
 name: k,
 rawQty: 0,
@@ -8035,89 +8020,142 @@ orderedBy: '',
 requestedDeliveryDates: []
 };
 }
-map[normKey].rawQty = Math.round((map[normKey].rawQty + Math.max(0, rem)) * 100) / 100;
-map[normKey].orderedTotalQty = Math.round((map[normKey].orderedTotalQty + ordQty) * 100) / 100;
-map[normKey].receivedTotalQty = Math.round((map[normKey].receivedTotalQty + recQty) * 100) / 100;
-map[normKey].requestedTotalQty = Math.round((map[normKey].requestedTotalQty + reqOrig) * 100) / 100;
-if ((!map[normKey].unit || map[normKey].unit === 'Units') && it.unit) map[normKey].unit = it.unit;
-if (isPersiaSupermarketItem(k)) map[normKey].isSupermarket = true;
-if (sessCreatedMs > map[normKey].latestCreatedAt) map[normKey].latestCreatedAt = sessCreatedMs;
-map[normKey].orderCount += 1;
+return targetMap[normKey];
+};
+
+sessions.forEach((s, sIdx) => {
+if (!s || !s.items || typeof s.items !== 'object') return;
+const st = String(s.orderStatus || 'requested');
+if (st === 'received' || st === 'cancelled' || st === 'synced') return;
+const sessCreatedMs = Number(s.createdAt || 0);
+
+Object.keys(s.items).forEach(k => {
+const it = s.items[k];
+if (!it || typeof it !== 'object') return;
+const ordQty = Number(it.qty || 0);
+const recQty = Number(it.receivedQty || 0);
+const rem = Math.round((ordQty - recQty) * 100) / 100;
+const isPendingAuphan = Boolean(it.auphanPendingReview);
+if (ordQty <= 0) return;
+if (rem <= 0 && !isPendingAuphan) return;
+
+const reqOrig = (it.requestedQty !== undefined && it.requestedQty !== null && Number(it.requestedQty) > 0)
+? Number(it.requestedQty)
+: ordQty;
+
+const normKey = normalizeCombinedOrderKey(k);
+const itemIsAuphanFull = Boolean(isPendingAuphan && rem <= 0);
+const itemIsShort = Boolean(!itemIsAuphanFull && (it.itemStatus === 'short' || it.itemStatus === 'auphan_short' || it.missingAfterDelivery || (st === 'partial' && recQty > 0)));
+const itemIsSelf = Boolean(!itemIsAuphanFull && it.itemStatus === 'self_buy');
+const itemIsSup = Boolean(itemIsAuphanFull || it.itemStatus === 'ordered' || st === 'ordered' || st === 'auphan_received' || itemIsShort);
+const isAwaitingRef = Boolean(itemIsAuphanFull || itemIsShort || itemIsSelf || itemIsSup);
+
+const bucket = ensureBucket(isAwaitingRef ? awaitingMap : needsMap, normKey, k, s, it);
+bucket.rawQty = Math.round((bucket.rawQty + Math.max(0, rem)) * 100) / 100;
+bucket.orderedTotalQty = Math.round((bucket.orderedTotalQty + ordQty) * 100) / 100;
+bucket.receivedTotalQty = Math.round((bucket.receivedTotalQty + recQty) * 100) / 100;
+bucket.requestedTotalQty = Math.round((bucket.requestedTotalQty + reqOrig) * 100) / 100;
+if ((!bucket.unit || bucket.unit === 'Units') && it.unit) bucket.unit = it.unit;
+if (isPersiaSupermarketItem(k)) bucket.isSupermarket = true;
+if (sessCreatedMs > bucket.latestCreatedAt) bucket.latestCreatedAt = sessCreatedMs;
+bucket.orderCount += 1;
 const shortTime = s.time ? (' ' + s.time) : '';
 const srcQtyDisplay = (it.requestedQty !== undefined && it.requestedQty !== null) ? Number(it.requestedQty) : (rem > 0 ? rem : ordQty);
-map[normKey].sources.push(`${s.staff || 'Staff'}${shortTime}: ${srcQtyDisplay} ${it.unit || ''}`.trim());
+bucket.sources.push(`${s.staff || 'Staff'}${shortTime}: ${srcQtyDisplay} ${it.unit || ''}`.trim());
 const itemDelivDate = String(it.requestedDeliveryDate || (s.deliverySchedule && s.deliverySchedule.mode === 'scheduled' ? (classifyCombinedOrderSection(k, s.type || '') === 'meats' ? (s.deliverySchedule.meatDate || s.deliverySchedule.sharedDate || '') : (s.deliverySchedule.veggieDate || s.deliverySchedule.sharedDate || '')) : '') || '').trim();
-if (itemDelivDate && !map[normKey].requestedDeliveryDates.includes(itemDelivDate)) {
-map[normKey].requestedDeliveryDates.push(itemDelivDate);
+if (itemDelivDate && !bucket.requestedDeliveryDates.includes(itemDelivDate)) {
+bucket.requestedDeliveryDates.push(itemDelivDate);
 }
-map[normKey].sessionRefs.push({ sessionIdx: sIdx, itemKey: k, remQty: Math.max(0, rem), ordQty: ordQty, recQty: recQty, auphanPendingReview: isPendingAuphan, requestedDeliveryDate: itemDelivDate });
-if (it.orderedBy || s.orderedBy) map[normKey].orderedBy = it.orderedBy || s.orderedBy;
-if (it.auphanMatchedInfo && !map[normKey].auphanMatchedInfo) map[normKey].auphanMatchedInfo = it.auphanMatchedInfo;
-if (!map[normKey].auphanLink && typeof findAuphanLinkForHubItem === 'function') {
+bucket.sessionRefs.push({ sessionIdx: sIdx, itemKey: k, remQty: Math.max(0, rem), ordQty: ordQty, recQty: recQty, auphanPendingReview: isPendingAuphan, requestedDeliveryDate: itemDelivDate });
+if (it.orderedBy || s.orderedBy) bucket.orderedBy = it.orderedBy || s.orderedBy;
+if (it.auphanMatchedInfo && !bucket.auphanMatchedInfo) bucket.auphanMatchedInfo = it.auphanMatchedInfo;
+if (!bucket.auphanLink && typeof findAuphanLinkForHubItem === 'function') {
 const foundLnk = findAuphanLinkForHubItem(k);
-if (foundLnk) map[normKey].auphanLink = foundLnk;
+if (foundLnk) bucket.auphanLink = foundLnk;
 }
 
-if (isPendingAuphan) map[normKey].anyRefAuphanPending = true;
-if (!itemIsAuphanFull) map[normKey].allRefsAuphanFull = false;
+if (isPendingAuphan) bucket.anyRefAuphanPending = true;
+if (!itemIsAuphanFull) bucket.allRefsAuphanFull = false;
 
 if (itemIsAuphanFull) {
-map[normKey].anyRefOrdered = true;
+bucket.anyRefOrdered = true;
 } else if (itemIsShort) {
-map[normKey].anyRefShort = true;
-map[normKey].anyRefOrdered = true;
+bucket.anyRefShort = true;
+bucket.anyRefOrdered = true;
 } else if (itemIsSelf) {
-map[normKey].anyRefSelfBuy = true;
-map[normKey].anyRefOrdered = true;
+bucket.anyRefSelfBuy = true;
+bucket.anyRefOrdered = true;
 } else if (itemIsSup) {
-map[normKey].anyRefOrdered = true;
+bucket.anyRefOrdered = true;
 } else {
-map[normKey].allRefsOrdered = false;
+bucket.allRefsOrdered = false;
 }
 });
 });
 
 const seenCutoff = Number(_histVisitSeenCutoffMs || 0);
 
-const allItems = Object.values(map).map(item => {
-let effectiveStatus = '';
+const awaitingDeliveryItems = Object.values(awaitingMap).map(item => {
+let effectiveStatus = 'supplier';
 if (item.anyRefAuphanPending && item.allRefsAuphanFull && item.rawQty <= 0) {
 effectiveStatus = 'auphan_received';
 } else if (item.anyRefShort) {
 effectiveStatus = 'short';
-} else if (item.allRefsOrdered && item.anyRefOrdered) {
-effectiveStatus = item.anyRefSelfBuy ? 'self_buy' : 'supplier';
-} else if (_histManualItemChoices[item.normKey]) {
-effectiveStatus = _histManualItemChoices[item.normKey];
+} else if (item.anyRefSelfBuy) {
+effectiveStatus = 'self_buy';
 }
-const handled = Boolean(effectiveStatus);
 const baseQty = effectiveStatus === 'auphan_received' ? item.orderedTotalQty : item.rawQty;
-const effQty = (!handled && _histQtyOverrides[item.normKey] !== undefined && _histQtyOverrides[item.normKey] !== null)
-? Number(_histQtyOverrides[item.normKey])
-: baseQty;
-const isNewSinceVisit = Boolean(!handled && seenCutoff > 0 && item.latestCreatedAt > seenCutoff);
-
 const sortedDelivDates = (item.requestedDeliveryDates || []).slice().sort();
 return Object.assign({}, item, {
-qty: Math.max(0.5, Math.round(effQty * 100) / 100),
+stage: 'awaiting',
+qty: Math.max(0.5, Math.round(baseQty * 100) / 100),
 effectiveStatus: effectiveStatus,
-handled: handled,
+handled: true,
+isNewSinceVisit: false,
+requestedDeliveryDates: sortedDelivDates,
+requestedDeliveryDate: sortedDelivDates.length > 0 ? sortedDelivDates[0] : '',
+dupDismissed: true,
+selected: false
+});
+});
+
+const awaitingByKey = {};
+awaitingDeliveryItems.forEach(a => { awaitingByKey[a.normKey] = a; });
+
+const needsOrderItems = Object.values(needsMap).map(item => {
+const baseQty = item.rawQty;
+const effQty = (_histQtyOverrides[item.normKey] !== undefined && _histQtyOverrides[item.normKey] !== null)
+? Number(_histQtyOverrides[item.normKey])
+: baseQty;
+const isNewSinceVisit = Boolean(seenCutoff > 0 && item.latestCreatedAt > seenCutoff);
+const sortedDelivDates = (item.requestedDeliveryDates || []).slice().sort();
+const existingAwaiting = awaitingByKey[item.normKey] || null;
+return Object.assign({}, item, {
+stage: 'needs',
+qty: Math.max(0.5, Math.round(effQty * 100) / 100),
+effectiveStatus: '',
+handled: false,
 isNewSinceVisit: isNewSinceVisit,
+repeatOnOrder: existingAwaiting ? {
+qty: existingAwaiting.qty,
+unit: existingAwaiting.unit,
+status: existingAwaiting.effectiveStatus,
+sources: existingAwaiting.sources || []
+} : null,
 requestedDeliveryDates: sortedDelivDates,
 requestedDeliveryDate: sortedDelivDates.length > 0 ? sortedDelivDates[0] : '',
 dupDismissed: Boolean(_histDismissedDups[item.normKey]),
-selected: Boolean(!handled && _histSelectedKeys[item.normKey])
+selected: Boolean(_histSelectedKeys[item.normKey])
 });
 });
 
 const needsOrderSet = {};
-allItems.forEach(x => { if (!x.handled) needsOrderSet[x.normKey] = true; });
+needsOrderItems.forEach(x => { needsOrderSet[x.normKey] = true; });
 Object.keys(_histSelectedKeys).forEach(k => {
 if (!needsOrderSet[k]) delete _histSelectedKeys[k];
 });
 
-const needsOrderItems = allItems.filter(x => !x.handled);
-const awaitingDeliveryItems = allItems.filter(x => x.handled);
+const allItems = needsOrderItems.concat(awaitingDeliveryItems);
 
 return {
 allItems: allItems,
@@ -8468,18 +8506,30 @@ if (keys.length === 0) return;
 applyActionToCombinedItems(keys, 'confirm_auphan', false);
 }
 
-function applyActionToCombinedItems(normKeysArr, choice, allowToggleOff) {
+function applyActionToCombinedItems(normKeysArr, choice, allowToggleOff, scopeStage) {
 const keys = Array.isArray(normKeysArr) ? normKeysArr : [];
 if (keys.length === 0) {
 if (typeof showInfo === 'function') showInfo('Tick one or more items with the checkboxes first.');
 return;
 }
 const built = buildCombinedOpenOrdersData();
-const targets = built.allItems.filter(x => keys.includes(x.normKey));
+const resolvedScope = scopeStage || (
+(choice === 'supplier' || choice === 'self_buy') ? 'needs' :
+(choice === 'clear_status' || choice === 'reorder_short' || choice === 'accept_short_close' || choice === 'confirm_auphan') ? 'awaiting' :
+'all'
+);
+const pool = resolvedScope === 'needs'
+? built.needsOrderItems
+: (resolvedScope === 'awaiting' ? built.awaitingDeliveryItems : built.allItems);
+let targets = pool.filter(x => keys.includes(x.normKey));
+if (targets.length === 0 && resolvedScope !== 'all') {
+targets = built.allItems.filter(x => keys.includes(x.normKey));
+}
 if (targets.length === 0) return;
 
 let toggledBackCount = 0;
 const nowTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const todayKey = getLocalDateKey();
 
 targets.forEach(target => {
 const isTogglingOff = Boolean(allowToggleOff && targets.length === 1 && target.handled && (choice === 'clear_status' || target.effectiveStatus === choice));
@@ -8494,16 +8544,21 @@ it.receivedQty = curOrd;
 it.itemStatus = 'received';
 it.missingAfterDelivery = false;
 it.auphanPendingReview = false;
+it.receivedBy = it.receivedBy || (choice === 'confirm_auphan' ? 'Auphan POS' : (currentLoggedInUser || 'Admin'));
+it.receivedDate = it.receivedDate || todayKey;
+it.receivedAt = it.receivedAt || nowTimeStr;
 sess.updatedAt = Date.now();
 if (choice === 'received' && !sess.receivedBy) sess.receivedBy = currentLoggedInUser || 'Admin';
-sess.receivedDate = sess.receivedDate || getLocalDateKey();
+sess.receivedDate = sess.receivedDate || todayKey;
 sess.receivedAt = sess.receivedAt || nowTimeStr;
 recomputeSessionOrderStatusFromItems(sess);
 });
 delete _histManualItemChoices[target.normKey];
+if (target.stage === 'needs') {
 delete _histQtyOverrides[target.normKey];
 delete _histSelectedKeys[target.normKey];
 delete _histDismissedDups[target.normKey];
+}
 } else if (choice === 'accept_short_close') {
 (target.sessionRefs || []).forEach(ref => {
 const sess = sessionHistory[ref.sessionIdx];
@@ -8518,8 +8573,11 @@ it.shortClosed = true;
 it.missingAfterDelivery = false;
 it.auphanPendingReview = false;
 it.itemStatus = 'received';
+it.receivedBy = it.receivedBy || currentLoggedInUser || 'Admin';
+it.receivedDate = it.receivedDate || todayKey;
+it.receivedAt = it.receivedAt || nowTimeStr;
 sess.updatedAt = Date.now();
-sess.receivedDate = sess.receivedDate || getLocalDateKey();
+sess.receivedDate = sess.receivedDate || todayKey;
 sess.receivedAt = sess.receivedAt || nowTimeStr;
 recomputeSessionOrderStatusFromItems(sess);
 });
@@ -8544,7 +8602,7 @@ delete _histSelectedKeys[target.normKey];
 } else {
 const nextItemSt = (choice === 'self_buy') ? 'self_buy' : 'ordered';
 commitOrderedQtyToSessionRefs(target, target.qty);
-_histManualItemChoices[target.normKey] = choice;
+delete _histManualItemChoices[target.normKey];
 _histDismissedDups[target.normKey] = true;
 delete _histQtyOverrides[target.normKey];
 (target.sessionRefs || []).forEach(ref => {
@@ -8611,7 +8669,7 @@ applyActionToCombinedItems(normKeys, choice, false);
 
 function openShortDeliveryModalForItem(normKey) {
 const built = buildCombinedOpenOrdersData();
-const target = built.allItems.find(x => x.normKey === normKey);
+const target = built.awaitingDeliveryItems.find(x => x.normKey === normKey) || built.allItems.find(x => x.normKey === normKey);
 if (!target) return;
 const rawLbl = (typeof tItem === 'function') ? tItem(target.name) : target.name;
 const cleanLbl = String(rawLbl || '').replace(/\s*\[[^\]]+\]/g, '').trim();
@@ -8663,7 +8721,7 @@ const recNow = Math.max(0, Math.min(remExpected, parseFloat(document.getElementB
 const mode = document.querySelector('input[name="hist-short-mode"]:checked')?.value || 'keep_short';
 
 if (recNow >= remExpected) {
-applyActionToCombinedItems([normKey], 'received', false);
+applyActionToCombinedItems([normKey], 'received', false, 'awaiting');
 return;
 }
 
@@ -8708,7 +8766,7 @@ delete _histQtyOverrides[normKey];
 delete _histSelectedKeys[normKey];
 delete _histDismissedDups[normKey];
 } else {
-_histManualItemChoices[normKey] = 'short';
+delete _histManualItemChoices[normKey];
 }
 
 saveHistManualChoices();
@@ -8980,6 +9038,10 @@ const dupBadgeHtml = showDupFlag
 ? `<span title="Requested ${it.orderCount} times across Chef/Cashier orders — verify total or click ✕ to dismiss" style="display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:900; color:#0F172A; background:var(--amber-zone); padding:1px 6px; border-radius:999px;">! ${it.orderCount}× <button type="button" onclick="event.preventDefault(); event.stopPropagation(); dismissCombinedDupFlag('${escNk}');" title="Dismiss duplicate alert" style="background:none; border:none; color:#0F172A; font-weight:900; font-size:10px; cursor:pointer; padding:0 1px; line-height:1;">✕</button></span>`
 : '';
 
+const repeatOnOrderBadgeHtml = it.repeatOnOrder
+? `<span title="Already on order in Step 2: ${escapeCashOutHtml((it.repeatOnOrder.sources || []).join(' + '))}" style="display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:900; color:#38BDF8; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.55); padding:1px 7px; border-radius:999px;">⚠ Repeat · ${it.repeatOnOrder.qty} ${escapeCashOutHtml(it.repeatOnOrder.unit || '')} ${it.repeatOnOrder.status === 'self_buy' ? 'Buying' : (it.repeatOnOrder.status === 'short' ? 'Short' : 'On Order')}</span>`
+: '';
+
 const superTag = it.isSupermarket
 ? `<span style="font-size:10px; color:var(--text-muted); border:1px solid var(--card-border); padding:0px 6px; border-radius:999px;">Supermarket · Persia Foods</span>`
 : '';
@@ -8993,6 +9055,7 @@ return `<div style="display:flex; justify-content:space-between; align-items:cen
 <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
 <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
 ${newBadgeHtml}
+${repeatOnOrderBadgeHtml}
 ${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
 ${dupBadgeHtml}
 ${superTag}
@@ -9008,9 +9071,9 @@ ${linkPillHtml}
 <span style="padding:0 7px 0 5px; font-size:11.5px; font-weight:700; color:var(--text-secondary); white-space:nowrap;">${escapeCashOutHtml(it.unit)}</span>
 <button type="button" onclick="stepCombinedItemQty('${escNk}', 1)" style="width:27px; height:30px; background:transparent; border:none; border-left:1px solid var(--card-border); color:var(--text-main); font-size:15px; font-weight:800; cursor:pointer;">+</button>
 </div>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'supplier', false)" title="Lock quantity &amp; mark Ordered with Supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.52); color:#38BDF8; font-weight:700;">Ordered</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false)" title="Lock quantity &amp; mark Buying Myself" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.52); color:#C084FC; font-weight:700;">Self</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" title="Mark full quantity delivered immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.52); color:var(--green-zone); font-weight:700;">✓ All Delivered</button>
+<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'supplier', false, 'needs')" title="Lock quantity &amp; mark Ordered with Supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.52); color:#38BDF8; font-weight:700;">Ordered</button>
+<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false, 'needs')" title="Lock quantity &amp; mark Buying Myself" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.52); color:#C084FC; font-weight:700;">Self</button>
+<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'needs')" title="Mark full quantity delivered immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.52); color:var(--green-zone); font-weight:700;">✓ All Delivered</button>
 <button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this item from To Order" style="width:28px; height:28px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">✕</button>
 </div>
 </div>`;
@@ -9152,7 +9215,7 @@ rightControlsHtml = `
 ${fixRatioBtn}
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'reorder_short', false)" title="Move missing ${it.qty} ${escapeCashOutHtml(it.unit)} back up to Needs Order to email supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(245,158,11,0.18); border:1.5px solid var(--amber-zone); color:var(--amber-zone);">+ Re-Order ${it.qty}</button>
 <button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'accept_short_close', false)" title="Accept partial quantity as final &amp; clear to Delivered History" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(148,163,184,0.14); border:1px solid rgba(148,163,184,0.45); color:var(--text-main);">✓ Accept &amp; Clear</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ Rest Arrived</button>
+<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'awaiting')" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ Rest Arrived</button>
 `;
 } else {
 const lockedQtyBadge = `<span title="Ordered quantity locked — click ✓ Ordered / ✓ Buying to unlock &amp; edit" style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:8px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); font-size:12.5px; font-weight:900; white-space:nowrap;">${it.qty} <span style="font-weight:700; color:var(--text-secondary);">${escapeCashOutHtml(it.unit)}</span></span>`;
@@ -9164,7 +9227,7 @@ ${lockedQtyBadge}
 ${statusActionBtn}
 <span style="width:1px; height:18px; background:var(--card-border); margin:0 2px;"></span>
 <button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" title="Only part of the order arrived — click to enter how many arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.52); color:var(--amber-zone);">Partial / Short</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false)" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ All Delivered</button>
+<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'awaiting')" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ All Delivered</button>
 `;
 }
 
@@ -9221,7 +9284,7 @@ const stage2CardHtml = awaitingItems.length > 0 ? `${stageDividerHtml}<div class
 ${auphanRecCount > 0 ? `<span style="font-size:10.5px; font-weight:900; color:#0F172A; background:var(--green-zone); padding:1px 9px; border-radius:999px;">✓ ${auphanRecCount} Auphan Received</span>` : ''}
 ${built.shortCount > 0 ? `<span style="font-size:10.5px; font-weight:800; color:var(--red-zone); background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); padding:1px 8px; border-radius:999px;">⚠ ${built.shortCount} Short</span>` : ''}
 </div>
-<div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Items received in Auphan stay highlighted in <strong style="color:var(--green-zone);">green</strong> here until you confirm &amp; clear them. Tap <strong style="color:var(--brand-teal);">🔗 Link to Auphan</strong> on any unlinked item to connect it right away.</div>
+<div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Matched Auphan POS deliveries auto-confirm &amp; move straight into <strong style="color:var(--green-zone);">Delivered History</strong> below. Tap <strong style="color:var(--brand-teal);">🔗 Link to Auphan</strong> on any unlinked item to enable auto-clearing.</div>
 </div>
 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
 <span id="hist-stage2-auphan-status" style="font-size:10.5px; font-weight:700; color:var(--text-muted); padding:4px 8px; border-radius:7px; background:rgba(15,23,42,0.65); border:1px solid var(--card-border);">${escapeCashOutHtml(lastSyncTxt)}</span>
@@ -9275,39 +9338,52 @@ const activeStaffEntries = [];
 [...sessions].reverse().forEach((sess, revIdx) => {
 const realIdx = sessions.length - 1 - revIdx;
 if (!sess) return;
-const hasItems = sess.items && Object.keys(sess.items).length > 0;
+const keys = (sess.items && typeof sess.items === 'object') ? Object.keys(sess.items) : [];
+const hasItems = keys.length > 0;
 const st = String(sess.orderStatus || (hasItems ? 'requested' : 'synced'));
+const receivedKeys = keys.filter(k => {
+const it = sess.items[k];
+return it && Number(it.qty || 0) > 0 && Number(it.receivedQty || 0) >= Number(it.qty || 0) && !it.auphanPendingReview;
+});
 if (!hasItems || st === 'received' || st === 'synced' || st === 'cancelled') {
-deliveredEntries.push({ sess, realIdx, hasItems, st });
+deliveredEntries.push({ sess, realIdx, hasItems, st, isPartialHistory: false, receivedCount: receivedKeys.length, totalCount: keys.length });
 } else {
 activeStaffEntries.push({ sess, realIdx, hasItems, st });
+if (receivedKeys.length > 0) {
+deliveredEntries.push({ sess, realIdx, hasItems, st, isPartialHistory: true, receivedCount: receivedKeys.length, totalCount: keys.length });
+}
 }
 });
 
 let outHtml = '';
 
-// ---- DRAWER 1: DELIVERED & PAST ORDERS (FULL ORDERED + DELIVERED DATES) ----
+// ---- DRAWER 1: DELIVERED & PAST ORDERS (FULL + BIT-BY-BIT PARTIAL COMPLETIONS, GROUPED BY ORDER) ----
 if (deliveredEntries.length > 0) {
 const dId = 'hist-delivered-drawer';
 const isOpen = Boolean(_histOpenDrawerState[dId]);
-const rowsHtml = deliveredEntries.map(({ sess, realIdx, hasItems, st }) => {
+const rowsHtml = deliveredEntries.map(({ sess, realIdx, hasItems, st, isPartialHistory, receivedCount, totalCount }) => {
 const rowId = 'hist-del-row-' + realIdx;
 const delivMs = (typeof parseAuphanReceiveDateMs === 'function' && sess.receivedDate)
   ? parseAuphanReceiveDateMs(sess.receivedDate)
   : Number(sess.updatedAt || sess.createdAt || 0);
-const isOlderThanOneDay = (st === 'received') && (
+const isOlderThanOneDay = (!isPartialHistory && st === 'received') && (
   (delivMs > 0 && (Date.now() - delivMs) >= (24 * 60 * 60 * 1000)) ||
   (sess.receivedDate && String(sess.receivedDate) < getLocalDateKey())
 );
 const rowOpen = isOlderThanOneDay ? false : Boolean(_histOpenDrawerState[rowId]);
 const keys = hasItems ? Object.keys(sess.items) : [];
-const tagLbl = st === 'cancelled' ? '✕ Cancelled' : (!hasItems || st === 'synced' ? '✓ Count Synced' : '✓ Delivered');
-const tagCol = st === 'cancelled' ? 'var(--red-zone)' : (!hasItems || st === 'synced' ? 'var(--brand-teal)' : 'var(--green-zone)');
+const waitingCount = Math.max(0, totalCount - receivedCount);
+const tagLbl = isPartialHistory
+  ? `✓ ${receivedCount}/${totalCount} Delivered · ${waitingCount} Awaiting`
+  : (st === 'cancelled' ? '✕ Cancelled' : (!hasItems || st === 'synced' ? '✓ Count Synced' : '✓ Delivered'));
+const tagCol = isPartialHistory
+  ? '#38BDF8'
+  : (st === 'cancelled' ? 'var(--red-zone)' : (!hasItems || st === 'synced' ? 'var(--brand-teal)' : 'var(--green-zone)'));
 const orderedWhen = formatHistDateTimeCompact(sess.dateKey, sess.createdAt, sess.time);
-const deliveredWhen = (st === 'received')
+const deliveredWhen = (st === 'received' || isPartialHistory)
 ? formatHistDateTimeCompact(sess.receivedDate, sess.updatedAt || sess.createdAt, sess.receivedAt || '')
 : orderedWhen;
-const viaBadge = (st === 'received' && sess.receivedBy)
+const viaBadge = ((st === 'received' || isPartialHistory) && sess.receivedBy)
 ? ` <span style="font-size:10px; color:var(--text-muted); font-weight:600;">(${escapeCashOutHtml(sess.receivedBy)})</span>`
 : '';
 
@@ -9316,13 +9392,22 @@ const itemLinesHtml = keys.length === 0
 : keys.map(k => {
 const it = sess.items[k] || {};
 const cleanLbl = String((typeof tItem === 'function' ? tItem(k) : k) || '').replace(/\s*\[[^\]]+\]/g, '').trim();
-const recTxt = it.shortClosed ? `${it.actualReceivedQty || 0}/${it.orderedQty || it.qty} arrived (closed)` : `${it.qty} ${it.unit || ''}`;
+const ordQ = Number(it.qty || 0);
+const recQ = Number(it.receivedQty || 0);
+const itemDone = !isPartialHistory || (ordQ > 0 && recQ >= ordQ && !it.auphanPendingReview);
+const itemCol = itemDone ? (st === 'cancelled' ? 'var(--red-zone)' : 'var(--green-zone)') : '#38BDF8';
+const recTxt = itemDone
+  ? (it.shortClosed ? `${it.actualReceivedQty || 0}/${it.orderedQty || it.qty} arrived (closed)` : `✓ ${it.qty} ${it.unit || ''}`)
+  : `⏳ ${Math.round((ordQ - recQ) * 100) / 100} ${it.unit || ''} awaiting`;
+const itemWhenSub = (itemDone && it.receivedDate)
+  ? `<span style="font-size:10px; color:var(--text-muted);"> · ${escapeCashOutHtml(formatHistDateTimeCompact(it.receivedDate, 0, it.receivedAt || ''))}</span>`
+  : '';
 const auphanSub = (it.auphanMatchedInfo && it.auphanMatchedInfo.auphanProduct)
 ? `<div style="font-size:10px; color:var(--brand-teal); margin-top:1px;">via Auphan: ${escapeCashOutHtml(it.auphanMatchedInfo.auphanProduct)} · ${it.auphanMatchedInfo.rawQty} ${escapeCashOutHtml(it.auphanMatchedInfo.auphanUnit || 'u')}${it.auphanMatchedInfo.receiveDate ? ' · ' + escapeCashOutHtml(it.auphanMatchedInfo.receiveDate) : ''}</div>`
 : '';
-return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid ${tagCol}; border-radius:7px; margin-bottom:5px; font-size:12px;">
-<div><span style="color:var(--text-main); font-weight:700;">${escapeCashOutHtml(cleanLbl)}</span>${auphanSub}</div>
-<span style="color:${tagCol}; font-weight:800; font-size:11.5px; white-space:nowrap;">${escapeCashOutHtml(recTxt)}</span>
+return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid ${itemCol}; border-radius:7px; margin-bottom:5px; font-size:12px; opacity:${itemDone ? '1' : '0.78'};">
+<div><span style="color:var(--text-main); font-weight:700;">${escapeCashOutHtml(cleanLbl)}</span>${itemWhenSub}${auphanSub}</div>
+<span style="color:${itemCol}; font-weight:800; font-size:11.5px; white-space:nowrap;">${escapeCashOutHtml(recTxt)}</span>
 </div>`;
 }).join('');
 
@@ -18512,7 +18597,7 @@ function openClosingFloatRollsBreakdownModal(entryId, fallbackTotalDollars) {
 function removeCombinedOrderItemByKey(normKey) {
   if (!normKey) return;
   const built = buildCombinedOpenOrdersData();
-  const target = built.allItems.find(x => x.normKey === normKey);
+  const target = built.needsOrderItems.find(x => x.normKey === normKey) || built.allItems.find(x => x.normKey === normKey);
   if (!target) return;
   let removedAny = false;
   (target.sessionRefs || []).forEach(ref => {
@@ -18922,15 +19007,20 @@ function renderStoreStockAisleProgressStrip() {
   const strip = document.getElementById('ssc-aisle-progress-strip');
   if (!strip) return;
   const zones = getStoreStockZonesList();
+  const postDeliv = (typeof computeStoreStockPostDeliveryData_ === 'function') ? computeStoreStockPostDeliveryData_() : null;
+  const zoneDelivCounts = (postDeliv && postDeliv.perZonePendingCount) ? postDeliv.perZonePendingCount : {};
   strip.innerHTML = zones.map((z, idx) => {
     const stRec = getEffectiveZoneStatusRecord(z);
     const isSel = (z === _sscActiveZone);
     const shortName = z.split('—')[0].trim();
+    const delivPendingInZone = Number(zoneDelivCounts[z] || 0);
     let badge = '';
     let styleExtra = 'background:var(--bg-dark); border:1px solid var(--card-border); color:var(--text-muted);';
     if (stRec && stRec.status === 'complete') {
       badge = '✓ ';
-      styleExtra = 'background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.45); color:var(--green-zone);';
+      styleExtra = delivPendingInZone > 0
+        ? 'background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.65); color:var(--amber-zone);'
+        : 'background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.45); color:var(--green-zone);';
     } else if (stRec && stRec.status === 'partial') {
       badge = '◐ ';
       styleExtra = 'background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:var(--amber-zone);';
@@ -18941,8 +19031,13 @@ function renderStoreStockAisleProgressStrip() {
     const escZ = encodeJsSingleQuoteAttr_(z);
     const shortDt = stRec && (stRec.shortDateLabel || formatReadableOrdinalDate_(stRec.dateKey, true));
     const pillSuffix = shortDt ? ` <span style="opacity:0.85; font-size:9.5px;">(${escapeCashOutHtml(shortDt)})</span>` : '';
-    const titleTip = z + (stRec ? (' — ' + stRec.status + ' by ' + stRec.by + (stRec.dateLabel ? ' on ' + stRec.dateLabel : '')) : ' (not started)');
-    return `<button type="button" onclick="quickPickStoreStockZone('${escZ}')" style="font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:999px; cursor:pointer; ${styleExtra}" title="${escapeCashOutHtml(titleTip)}">${badge}${idx + 1}. ${escapeCashOutHtml(shortName)}${pillSuffix}</button>`;
+    const delivBadge = delivPendingInZone > 0
+      ? ` <span style="background:var(--amber-zone); color:#0F172A; font-weight:900; font-size:9px; padding:0px 5px; border-radius:999px; margin-left:2px;">📦 ${delivPendingInZone}</span>`
+      : '';
+    const titleTip = z
+      + (stRec ? (' — ' + stRec.status + ' by ' + stRec.by + (stRec.dateLabel ? ' on ' + stRec.dateLabel : '')) : ' (not started)')
+      + (delivPendingInZone > 0 ? (` · ${delivPendingInZone} product(s) delivered since count — tap Delivered pill to confirm`) : '');
+    return `<button type="button" onclick="quickPickStoreStockZone('${escZ}')" style="font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:999px; cursor:pointer; ${styleExtra}" title="${escapeCashOutHtml(titleTip)}">${badge}${idx + 1}. ${escapeCashOutHtml(shortName)}${pillSuffix}${delivBadge}</button>`;
   }).join('');
 }
 
@@ -19307,6 +19402,9 @@ function openStoreStockCountView() {
     loadStoreStockCatalogNow(false);
   }
   refreshStoreStockCountHistoryFromCloud();
+  if (typeof ensureStoreStockDeliveriesLoaded_ === 'function') {
+    ensureStoreStockDeliveriesLoaded_(false);
+  }
 }
 
 function refreshStoreStockCountUi() {
@@ -19325,6 +19423,7 @@ function refreshStoreStockCountUi() {
   updateStoreStockCatalogPill();
   renderStoreStockCountTable();
   renderStoreStockCountHistory();
+  if (typeof updateStoreStockPostDeliveryUI === 'function') updateStoreStockPostDeliveryUI();
   const viewEl = document.getElementById('view-store-stock-count');
   if (viewEl && viewEl.classList.contains('active') && !_sscCamActive) {
     setTimeout(() => {
@@ -19482,7 +19581,16 @@ function applyMatchedItemToStoreStockForm(it, sourceNote) {
   if (pidEl) pidEl.value = it.productId || it.id || '';
   if (catEl) catEl.value = it.parentCategory || it.category || '';
   if (banner) {
-    banner.textContent = '✓ ' + (sourceNote || 'Matched') + ': ' + (it.product || code) + ' — enter count & tap ✓';
+    let delivHint = '';
+    if (typeof findPendingPostDeliveryForItem_ === 'function') {
+      const pd = findPendingPostDeliveryForItem_(it.productId || it.id, code, it.product);
+      if (pd && pd.status === 'reconfirm') {
+        delivHint = ` · 📦 Delivered +${pd.deliveredQty} (${pd.latestReceiveDate || 'recently'}) since last count!`;
+      } else if (pd && pd.status === 'new_uncounted') {
+        delivHint = ` · 📦 Newly delivered +${pd.deliveredQty} (${pd.latestReceiveDate || 'recently'})`;
+      }
+    }
+    banner.textContent = '✓ ' + (sourceNote || 'Matched') + ': ' + (it.product || code) + ' — enter count & tap ✓' + delivHint;
   }
   if (qtyEl) { qtyEl.focus(); qtyEl.select(); }
 }
@@ -20204,8 +20312,8 @@ function setActiveStoreStockZone(zoneVal) {
 }
 
 function getAllCountedStoreStockKeys_() {
-  const map = new Map(); // normalized key -> { product, totalQty, zones: Set, lastWhen }
-  const register = (it, whenLabel) => {
+  const map = new Map(); // normalized key -> { product, totalQty, zones: Set, byZone: {}, lastWhen, latestCountTs, fohQty, bohQty, fohZone, bohZone, postDeliveryRecount }
+  const register = (it, whenLabel, itemTs) => {
     if (!it) return;
     const prod = String(it.product || '').trim();
     const sku = String(it.sku || '').trim().toLowerCase();
@@ -20221,26 +20329,65 @@ function getAllCountedStoreStockKeys_() {
       if (map.has(keys[i])) { rec = map.get(keys[i]); break; }
     }
     if (!rec) {
-      rec = { product: prod || it.sku, totalQty: 0, zones: new Set(), lastWhen: whenLabel || '' };
+      rec = { product: prod || it.sku, totalQty: 0, zones: new Set(), byZone: {}, lastWhen: whenLabel || '', latestCountTs: 0, fohQty: null, bohQty: null, fohZone: '', bohZone: '', postDeliveryRecount: false };
     }
-    rec.totalQty = Math.round((rec.totalQty + (Number(it.countedQty) || 0)) * 100) / 100;
-    if (it.zone) rec.zones.add(String(it.zone));
-    if (whenLabel) rec.lastWhen = whenLabel;
+    const tsVal = Number(it.deliveredReconciledAt || itemTs || 0);
+    const isReplaceRecount = Boolean(it.recountMode === 'replace' || it.postDeliveryRecount);
+    if (isReplaceRecount) {
+      rec.byZone = {};
+      rec.zones = new Set();
+      rec.postDeliveryRecount = true;
+      rec.fohQty = (it.fohQty !== undefined && it.fohQty !== null) ? Number(it.fohQty) : null;
+      rec.bohQty = (it.bohQty !== undefined && it.bohQty !== null) ? Number(it.bohQty) : null;
+      rec.fohZone = String(it.fohZone || '').trim();
+      rec.bohZone = String(it.bohZone || '').trim();
+      if (rec.fohZone && (rec.fohQty > 0 || !rec.bohQty)) {
+        rec.byZone[rec.fohZone] = Number(rec.fohQty || 0);
+        rec.zones.add(rec.fohZone);
+      }
+      if (rec.bohZone && rec.bohQty > 0) {
+        rec.byZone[rec.bohZone] = Number(rec.bohQty || 0);
+        rec.zones.add(rec.bohZone);
+      }
+      if (!Object.keys(rec.byZone).length) {
+        const zFallback = String(it.zone || 'Store').trim();
+        rec.byZone[zFallback] = Number(it.countedQty || 0);
+        if (it.zone) rec.zones.add(zFallback);
+      }
+      rec.totalQty = Math.round((Number(it.countedQty) || 0) * 100) / 100;
+    } else {
+      const zKey = String(it.zone || 'Unassigned').trim();
+      rec.byZone[zKey] = Math.round((Number(it.countedQty) || 0) * 100) / 100;
+      if (it.zone) rec.zones.add(String(it.zone));
+      if (Array.isArray(it.zones)) it.zones.forEach(z => { if (z) rec.zones.add(String(z)); });
+      rec.totalQty = Math.round(Object.values(rec.byZone).reduce((s, v) => s + Number(v || 0), 0) * 100) / 100;
+    }
+    if (tsVal >= rec.latestCountTs) {
+      rec.latestCountTs = tsVal;
+      if (whenLabel) rec.lastWhen = whenLabel;
+    } else if (!rec.lastWhen && whenLabel) {
+      rec.lastWhen = whenLabel;
+    }
     keys.forEach(k => map.set(k, rec));
   };
 
-  // Current active draft items
-  (sscDraftItems || []).forEach(it => register(it, 'Current draft'));
-
-  // Recent submitted batches within the last 14 days (for multi-shift count cycle awareness)
-  const cutoffMs = Date.now() - (14 * 24 * 60 * 60 * 1000);
-  (window.storeStockCountHistory || []).forEach(b => {
+  // Recent submitted batches within the last 30 days (oldest -> newest so newer recounts supersede older counts)
+  const cutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+  const sortedBatches = (window.storeStockCountHistory || []).slice().sort((a, b) => Number((a && a.createdAt) || 0) - Number((b && b.createdAt) || 0));
+  sortedBatches.forEach(b => {
     if (!b || !Array.isArray(b.items)) return;
-    const ts = Number(b.createdAt || 0);
+    let ts = Number(b.createdAt || 0);
+    if (!ts && b.dateKey && typeof parseAuphanReceiveDateMs === 'function') {
+      ts = parseAuphanReceiveDateMs(b.dateKey);
+    }
     if (ts && ts < cutoffMs) return;
     const lbl = [b.dateKey, b.staff ? ('by ' + b.staff) : ''].filter(Boolean).join(' ');
-    b.items.forEach(it => register(it, lbl || 'Recent count'));
+    b.items.forEach(it => register(it, lbl || 'Recent count', ts));
   });
+
+  // Current active draft items (newest)
+  const nowDraftTs = Date.now();
+  (sscDraftItems || []).forEach(it => register(it, 'Current draft', Number(it.deliveredReconciledAt || nowDraftTs)));
 
   return map;
 }
@@ -20424,13 +20571,16 @@ function addStoreStockCountRow(skipDupPrompt) {
       return;
     } else if (recentHistRec) {
       const priorZones = Array.from(recentHistRec.zones || []).join(', ');
+      const fohBohDetail = (recentHistRec.postDeliveryRecount && recentHistRec.fohQty !== null && recentHistRec.bohQty !== null)
+        ? `<div style="margin-top:6px; font-size:11.5px; font-weight:800; color:var(--brand-teal);">✓ Post-Delivery Recount already confirmed: FOH ${recentHistRec.fohQty}${recentHistRec.fohZone ? ' (' + escapeCashOutHtml(recentHistRec.fohZone) + ')' : ''} + BOH ${recentHistRec.bohQty}${recentHistRec.bohZone ? ' (' + escapeCashOutHtml(recentHistRec.bohZone) + ')' : ''} = ${recentHistRec.totalQty} total. Avoid double-counting in Backroom!</div>`
+        : '';
       if (editorEl) {
         editorEl.innerHTML = `
           <div style="padding:10px 12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); border-radius:9px; font-size:12.5px; color:var(--text-main); line-height:1.45;">
-            <strong>${escapeCashOutHtml(recentHistRec.product || product)}</strong> was already counted (${recentHistRec.totalQty} units${priorZones ? ' in ' + escapeCashOutHtml(priorZones) : ''}${recentHistRec.lastWhen ? ' · ' + escapeCashOutHtml(recentHistRec.lastWhen) : ''}).
+            <strong>${escapeCashOutHtml(recentHistRec.product || product)}</strong> was already counted (${recentHistRec.totalQty} units${priorZones ? ' in ' + escapeCashOutHtml(priorZones) : ''}${recentHistRec.lastWhen ? ' · ' + escapeCashOutHtml(recentHistRec.lastWhen) : ''}).${fohBohDetail}
           </div>
           <div style="font-size:12px; color:var(--text-secondary); margin-top:8px; line-height:1.45;">
-            Confirm only if you are adding separate overstock from <strong>${escapeCashOutHtml(currentZone)}</strong> or recounting this product.
+            Confirm only if you are adding separate uncounted stock from <strong>${escapeCashOutHtml(currentZone)}</strong> or recounting this product.
           </div>
         `;
       }
@@ -20555,6 +20705,7 @@ function renderStoreStockCountTable() {
       : '';
   }
   updateStoreStockUncountedUI();
+  if (typeof updateStoreStockPostDeliveryUI === 'function') updateStoreStockPostDeliveryUI();
   if (!listEl) return;
   if (!sscDraftItems.length) {
     listEl.innerHTML = '<div style="padding:14px 10px; color:var(--text-muted); text-align:center; font-size:12px;">No products counted yet. Pick your Counting Zone above, scan or search a product, enter the quantity, and tap ✓.</div>';
@@ -20576,11 +20727,14 @@ function renderStoreStockCountTable() {
     const zoneBadge = it.zone
       ? `<span style="font-size:10px; font-weight:800; color:var(--brand-teal); background:rgba(20,184,166,0.12); border:1px solid rgba(20,184,166,0.32); padding:1px 7px; border-radius:999px;">📍 ${escapeCashOutHtml(it.zone)}</span>`
       : '';
+    const recountBadge = it.postDeliveryRecount
+      ? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:var(--amber-zone); padding:1px 7px; border-radius:999px;">🔄 Recount${(it.fohQty !== undefined && it.bohQty !== undefined) ? ` · FOH ${it.fohQty} + BOH ${it.bohQty}` : ''}</span>`
+      : '';
     const staffBadge = it.countedBy
       ? `<span style="font-size:10px; font-weight:800; color:#38BDF8; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.32); padding:1px 7px; border-radius:999px;">👤 ${escapeCashOutHtml(it.countedBy)}</span>`
       : '';
 
-    return `<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:5px;">
+    return `<div style="background:var(--bg-dark); border:1px solid ${it.postDeliveryRecount ? 'rgba(245,158,11,0.55)' : 'var(--card-border)'}; border-radius:10px; padding:9px 11px; display:flex; flex-direction:column; gap:5px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <div style="font-size:13.5px; font-weight:800; color:var(--text-main); line-height:1.25; flex:1; min-width:0;">${escapeCashOutHtml(it.product || it.sku || '')}</div>
         <div style="display:flex; align-items:center; gap:6px; flex:none;">
@@ -20589,7 +20743,7 @@ function renderStoreStockCountTable() {
         </div>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11px; color:var(--text-muted);">
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${zoneBadge}${staffBadge}<span>${metaParts.join(' · ') || 'Manual entry'}</span></div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${recountBadge}${zoneBadge}${staffBadge}<span>${metaParts.join(' · ') || 'Manual entry'}</span></div>
         ${deltaPill}
       </div>
     </div>`;
@@ -20644,6 +20798,610 @@ function exportSubmittedStockBatchCsv(batchIdx) {
   const b = (window.storeStockCountHistory || [])[batchIdx];
   if (!b || !Array.isArray(b.items)) return;
   exportStoreStockItemsToCsv(b.items, 'Sombreros_StockCount_' + (b.dateKey || getLocalDateKey()) + '_' + (b.id || batchIdx));
+}
+
+// =========================================================================
+// v264: POST-DELIVERY FLAG (FOH + BOH QUICK-CONFIRM) & COMBINED MASTER CSV
+// =========================================================================
+var _sscShowDeliveredDrawer = false;
+var _sscDeliveredTab = 'reconfirm'; // 'reconfirm' | 'new_uncounted' | 'confirmed'
+var _sscDeliveredSearch = '';
+var _sscDeliveriesSyncing = false;
+var _sscLastDeliveriesMap = {};
+
+function getStoreStockBohZoneName_() {
+  const zones = (typeof getStoreStockZonesList === 'function') ? getStoreStockZonesList() : [];
+  const hit = zones.find(z => /backroom|overstock|boh|storage/i.test(String(z || '')));
+  return hit || '12 Backroom / Overstock';
+}
+
+function getStoreStockCycleStartMs_() {
+  const cutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+  let earliest = 0;
+  (window.storeStockCountHistory || []).forEach(b => {
+    if (!b || !Array.isArray(b.items) || !b.items.length) return;
+    let ts = Number(b.createdAt || 0);
+    if (!ts && b.dateKey && typeof parseAuphanReceiveDateMs === 'function') {
+      ts = parseAuphanReceiveDateMs(b.dateKey);
+    }
+    if (ts >= cutoffMs && (!earliest || ts < earliest)) earliest = ts;
+  });
+  return earliest || (Date.now() - (14 * 24 * 60 * 60 * 1000));
+}
+
+function ensureStoreStockDeliveriesLoaded_(forceRefresh) {
+  if (_sscDeliveriesSyncing) return;
+  if (!forceRefresh && Array.isArray(auphanLastPulledReceiving) && auphanLastPulledReceiving.length > 0) {
+    updateStoreStockPostDeliveryUI();
+    return;
+  }
+  _sscDeliveriesSyncing = true;
+  updateStoreStockPostDeliveryUI();
+
+  const onDone = (res) => {
+    _sscDeliveriesSyncing = false;
+    if (res && res.ok && Array.isArray(res.items)) {
+      auphanLastPulledReceiving = res.items;
+    }
+    updateStoreStockPostDeliveryUI();
+  };
+
+  if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) {
+    try {
+      google.script.run
+        .withSuccessHandler(onDone)
+        .withFailureHandler(() => onDone({ ok: false }))
+        .getAuphanReceivingEntries(21);
+      return;
+    } catch (e) {}
+  }
+
+  if (cloudWebAppUrl) {
+    const sep = cloudWebAppUrl.includes('?') ? '&' : '?';
+    fetch(`${cloudWebAppUrl}${sep}action=getAuphanReceiving&days=21&t=${Date.now()}`)
+      .then(r => r.json())
+      .then(onDone)
+      .catch(() => onDone({ ok: false }));
+  } else {
+    onDone({ ok: false });
+  }
+}
+
+function computeStoreStockPostDeliveryData_() {
+  const entries = Array.isArray(auphanLastPulledReceiving) ? auphanLastPulledReceiving : [];
+  const cycleStartMs = getStoreStockCycleStartMs_();
+  const countedMap = getAllCountedStoreStockKeys_();
+  const pool = getStoreStockMergedCatalogPool();
+
+  const catalogById = {};
+  const catalogBySku = {};
+  const catalogByName = {};
+  pool.forEach(c => {
+    if (!c) return;
+    if (c.productId) catalogById[String(c.productId).trim().toLowerCase()] = c;
+    if (c.sku) catalogBySku[String(c.sku).trim().toLowerCase()] = c;
+    if (c.barcode) catalogBySku[String(c.barcode).trim().toLowerCase()] = c;
+    if (c.product) catalogByName[String(c.product).trim().toLowerCase()] = c;
+  });
+
+  const grouped = {};
+  entries.forEach(entry => {
+    if (!entry) return;
+    const qty = Number(entry.qty || entry.receivedQty || entry.quantity || 0);
+    if (qty <= 0) return;
+    const recMs = (typeof parseAuphanReceiveDateMs === 'function') ? parseAuphanReceiveDateMs(entry.receiveDate || '') : 0;
+    if (!recMs || recMs < (cycleStartMs - 12 * 3600 * 1000)) return;
+
+    const pid = String(entry.productId || '').trim();
+    const sku = String(entry.sku || entry.barcode || '').trim();
+    const prod = String(entry.product || entry.name || '').trim();
+    if (!prod && !sku && !pid) return;
+
+    const catHit = (pid && catalogById[pid.toLowerCase()])
+      || (sku && catalogBySku[sku.toLowerCase()])
+      || (prod && catalogByName[prod.toLowerCase()])
+      || null;
+    if (catHit) {
+      const catStr = String(catHit.parentCategory || catHit.category || '').trim();
+      if (/^a-to be deleted/i.test(catStr) || /^a-to be deleted/i.test(catHit.product || '')) return;
+    }
+
+    const key = pid ? ('id:' + pid.toLowerCase()) : (sku ? ('sku:' + sku.toLowerCase()) : ('nm:' + prod.toLowerCase()));
+    if (!grouped[key]) {
+      grouped[key] = {
+        key: key,
+        productId: pid || (catHit ? String(catHit.productId || '') : ''),
+        sku: sku || (catHit ? String(catHit.barcode || catHit.sku || '') : ''),
+        product: (catHit && catHit.product) || prod || sku,
+        category: (catHit && (catHit.parentCategory || catHit.category)) || '',
+        posStock: (catHit && catHit.stock !== undefined && catHit.stock !== null && catHit.stock !== '') ? Number(catHit.stock) : null,
+        deliveredQty: 0,
+        latestReceiveMs: 0,
+        latestReceiveDate: '',
+        suppliers: []
+      };
+    }
+    const g = grouped[key];
+    g.deliveredQty = Math.round((g.deliveredQty + qty) * 100) / 100;
+    if (recMs >= g.latestReceiveMs) {
+      g.latestReceiveMs = recMs;
+      g.latestReceiveDate = String(entry.receiveDate || '').trim();
+    }
+    const sup = String(entry.supplier || '').trim();
+    if (sup && !g.suppliers.includes(sup)) g.suppliers.push(sup);
+  });
+
+  const reconfirm = [];
+  const newUncounted = [];
+  const confirmed = [];
+  const perZonePendingCount = {};
+  const byKey = {};
+
+  Object.values(grouped).forEach(g => {
+    const pidK = g.productId ? ('id:' + g.productId.toLowerCase()) : '';
+    const skuK = g.sku ? ('sku:' + g.sku.toLowerCase()) : '';
+    const nmK = g.product ? ('nm:' + g.product.toLowerCase()) : '';
+    const countedRec = (pidK && countedMap.get(pidK))
+      || (skuK && countedMap.get(skuK))
+      || (nmK && countedMap.get(nmK))
+      || null;
+
+    let status = 'new_uncounted';
+    if (countedRec) {
+      const countedTs = Number(countedRec.latestCountTs || 0);
+      if (countedTs >= g.latestReceiveMs) {
+        status = 'confirmed';
+      } else {
+        status = 'reconfirm';
+        Array.from(countedRec.zones || []).forEach(z => {
+          perZonePendingCount[z] = (perZonePendingCount[z] || 0) + 1;
+        });
+      }
+    }
+
+    const row = Object.assign({}, g, {
+      status: status,
+      countedRec: countedRec,
+      countedZones: countedRec ? Array.from(countedRec.zones || []) : [],
+      countedQty: countedRec ? countedRec.totalQty : null,
+      countedWhen: countedRec ? countedRec.lastWhen : ''
+    });
+    byKey[g.key] = row;
+    if (status === 'reconfirm') reconfirm.push(row);
+    else if (status === 'new_uncounted') newUncounted.push(row);
+    else confirmed.push(row);
+  });
+
+  const sortByRecent = (a, b) => (b.latestReceiveMs - a.latestReceiveMs) || a.product.localeCompare(b.product);
+  reconfirm.sort(sortByRecent);
+  newUncounted.sort(sortByRecent);
+  confirmed.sort(sortByRecent);
+  _sscLastDeliveriesMap = byKey;
+
+  return {
+    cycleStartMs,
+    reconfirm,
+    newUncounted,
+    confirmed,
+    perZonePendingCount,
+    byKey,
+    totalActionable: reconfirm.length + newUncounted.length
+  };
+}
+
+function findPendingPostDeliveryForItem_(productId, sku, productName) {
+  const data = computeStoreStockPostDeliveryData_();
+  const pid = String(productId || '').trim().toLowerCase();
+  const s = String(sku || '').trim().toLowerCase();
+  const p = String(productName || '').trim().toLowerCase();
+  if (pid && data.byKey['id:' + pid]) return data.byKey['id:' + pid];
+  if (s && data.byKey['sku:' + s]) return data.byKey['sku:' + s];
+  if (p && data.byKey['nm:' + p]) return data.byKey['nm:' + p];
+  return null;
+}
+
+function toggleStoreStockDeliveredDrawer() {
+  _sscShowDeliveredDrawer = !_sscShowDeliveredDrawer;
+  if (_sscShowDeliveredDrawer && (!Array.isArray(auphanLastPulledReceiving) || !auphanLastPulledReceiving.length)) {
+    ensureStoreStockDeliveriesLoaded_(false);
+  }
+  updateStoreStockPostDeliveryUI();
+}
+
+function setStoreStockDeliveredTab(tabKey) {
+  _sscDeliveredTab = tabKey || 'reconfirm';
+  updateStoreStockPostDeliveryUI();
+}
+
+function onStoreStockDeliveredSearchInput(val) {
+  _sscDeliveredSearch = String(val || '');
+  updateStoreStockPostDeliveryUI();
+}
+
+function updateStoreStockPostDeliveryUI() {
+  const btn = document.getElementById('ssc-delivered-toggle-btn');
+  const drawer = document.getElementById('ssc-delivered-drawer');
+  const data = computeStoreStockPostDeliveryData_();
+  const needCount = data.reconfirm.length;
+  const newCount = data.newUncounted.length;
+  const confCount = data.confirmed.length;
+
+  if (btn) {
+    if (_sscDeliveriesSyncing) {
+      btn.textContent = '📦 Checking Deliveries…';
+    } else if (needCount > 0) {
+      btn.textContent = (_sscShowDeliveredDrawer ? '▴ ' : '▾ ') + `📦 Delivered: ${needCount} Re-Confirm` + (newCount > 0 ? ` · ${newCount} New` : '');
+      btn.style.borderColor = 'var(--amber-zone)';
+      btn.style.color = 'var(--amber-zone)';
+      btn.style.background = 'rgba(245,158,11,0.14)';
+    } else if (newCount > 0) {
+      btn.textContent = (_sscShowDeliveredDrawer ? '▴ ' : '▾ ') + `📦 Delivered: ${newCount} New`;
+      btn.style.borderColor = '#38BDF8';
+      btn.style.color = '#38BDF8';
+      btn.style.background = 'rgba(56,189,248,0.12)';
+    } else {
+      btn.textContent = (_sscShowDeliveredDrawer ? '▴ ' : '▾ ') + (confCount > 0 ? `📦 Delivered: ✓ All ${confCount} Confirmed` : '📦 Delivered: 0');
+      btn.style.borderColor = 'var(--green-zone)';
+      btn.style.color = 'var(--green-zone)';
+      btn.style.background = 'rgba(16,185,129,0.10)';
+    }
+  }
+
+  // Refresh aisle strip badges (avoid recursion loop by calling only strip render without re-calling us)
+  if (typeof renderStoreStockAisleProgressStrip === 'function') {
+    const stripEl = document.getElementById('ssc-aisle-progress-strip');
+    if (stripEl && !window._sscInStripRender) {
+      window._sscInStripRender = true;
+      try { renderStoreStockAisleProgressStrip(); } finally { window._sscInStripRender = false; }
+    }
+  }
+
+  if (!drawer) return;
+  if (!_sscShowDeliveredDrawer) {
+    drawer.style.display = 'none';
+    return;
+  }
+
+  drawer.style.display = 'block';
+  if (_sscDeliveredTab === 'reconfirm' && needCount === 0 && newCount > 0) {
+    _sscDeliveredTab = 'new_uncounted';
+  }
+
+  const activeList = _sscDeliveredTab === 'reconfirm'
+    ? data.reconfirm
+    : (_sscDeliveredTab === 'new_uncounted' ? data.newUncounted : data.confirmed);
+
+  const q = String(_sscDeliveredSearch || '').trim().toLowerCase();
+  const filtered = q
+    ? activeList.filter(r => [r.product, r.sku, r.category, (r.suppliers || []).join(' '), (r.countedZones || []).join(' ')].join(' ').toLowerCase().includes(q))
+    : activeList;
+
+  const listHtml = _sscDeliveriesSyncing
+    ? `<div style="font-size:12px; color:#38BDF8; padding:8px 2px; font-weight:700;">↻ Pulling recent Auphan Receiving deliveries…</div>`
+    : (filtered.length === 0
+      ? `<div style="font-size:11.5px; color:var(--text-muted); padding:8px 2px;">${_sscDeliveredTab === 'reconfirm' ? '✓ No already-counted products received new deliveries since their count.' : (_sscDeliveredTab === 'new_uncounted' ? '✓ No uncounted delivered products remaining.' : 'No post-delivery items confirmed yet.')}</div>`
+      : filtered.slice(0, 60).map(r => {
+          const escKey = encodeJsSingleQuoteAttr_(r.key);
+          const posTxt = (r.posStock !== null && r.posStock !== undefined) ? `POS: ${r.posStock}` : '';
+          const supTxt = (r.suppliers && r.suppliers.length) ? r.suppliers[0] : '';
+          const prevTxt = r.countedRec
+            ? `Counted ${r.countedQty} in ${r.countedZones.join(', ') || 'Store'}${r.countedWhen ? ' (' + r.countedWhen + ')' : ''}`
+            : 'Not counted yet in this cycle';
+          const actionBtn = r.status === 'confirmed'
+            ? `<button type="button" onclick="openStoreStockFohBohConfirmModal('${escKey}')" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--green-zone); color:var(--green-zone);">✓ Confirmed (${r.countedQty}) · Edit</button>`
+            : `<button type="button" onclick="openStoreStockFohBohConfirmModal('${escKey}')" style="padding:6px 11px; border-radius:8px; font-size:11px; font-weight:900; cursor:pointer; background:${r.status === 'reconfirm' ? 'var(--amber-zone)' : '#38BDF8'}; border:none; color:#0F172A; white-space:nowrap;">${r.status === 'reconfirm' ? '✓ Confirm FOH + BOH' : '+ Count FOH + BOH'}</button>`;
+
+          return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${r.status === 'reconfirm' ? 'var(--amber-zone)' : (r.status === 'confirmed' ? 'var(--green-zone)' : '#38BDF8')}; border-radius:8px;">
+            <div style="min-width:190px; flex:1;">
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                <strong style="font-size:12.5px; color:var(--text-main);">${escapeCashOutHtml(r.product)}</strong>
+                <span style="font-size:10px; font-weight:900; color:#0F172A; background:${r.status === 'reconfirm' ? 'var(--amber-zone)' : '#38BDF8'}; padding:1px 7px; border-radius:999px;">+${r.deliveredQty} delivered</span>
+                ${r.sku ? `<span style="font-family:monospace; font-size:10px; color:var(--text-muted);">${escapeCashOutHtml(r.sku)}</span>` : ''}
+                ${posTxt ? `<span style="font-size:10px; font-weight:700; color:var(--brand-teal);">${escapeCashOutHtml(posTxt)}</span>` : ''}
+              </div>
+              <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px; line-height:1.35;">
+                <span>${escapeCashOutHtml(prevTxt)}</span>
+                ${r.latestReceiveDate ? ` · <span style="color:var(--text-secondary);">Received ${escapeCashOutHtml(r.latestReceiveDate)}${supTxt ? ' (' + escapeCashOutHtml(supTxt) + ')' : ''}</span>` : ''}
+              </div>
+            </div>
+            <div style="flex-shrink:0;">${actionBtn}</div>
+          </div>`;
+        }).join(''));
+
+  const cycleDtStr = new Date(data.cycleStartMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  drawer.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+      <div>
+        <div style="font-size:12.5px; font-weight:900; color:var(--amber-zone);">📦 Products Delivered in Auphan Since Count Started (${escapeCashOutHtml(cycleDtStr)})</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Confirm actual <strong>FOH (Aisle) + BOH (Backroom)</strong> quantities so mid-count deliveries are accurate without double-counting Zone 12.</div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" onclick="ensureStoreStockDeliveriesLoaded_(true)" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:10.5px; border-color:var(--brand-teal); color:var(--brand-teal);">↻ Sync Deliveries</button>
+        <button type="button" onclick="toggleStoreStockDeliveredDrawer()" class="co-subtle-toggle-btn" style="padding:4px 8px; font-size:10.5px;">✕</button>
+      </div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button type="button" onclick="setStoreStockDeliveredTab('reconfirm')" class="co-subtle-toggle-btn ${_sscDeliveredTab === 'reconfirm' ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">⚠ Needs Re-Confirm (${needCount})</button>
+        <button type="button" onclick="setStoreStockDeliveredTab('new_uncounted')" class="co-subtle-toggle-btn ${_sscDeliveredTab === 'new_uncounted' ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">🆕 New / Uncounted (${newCount})</button>
+        <button type="button" onclick="setStoreStockDeliveredTab('confirmed')" class="co-subtle-toggle-btn ${_sscDeliveredTab === 'confirmed' ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">✓ Confirmed (${confCount})</button>
+      </div>
+      <input type="text" class="notes-box" style="width:auto; flex:1; min-width:150px; min-height:30px; margin-bottom:0; padding:4px 8px; font-size:11.5px;" value="${escapeCashOutHtml(_sscDeliveredSearch)}" placeholder="Filter delivered items…" oninput="onStoreStockDeliveredSearchInput(this.value)">
+    </div>
+    <div style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;">
+      ${listHtml}
+    </div>
+  `;
+}
+
+function updateStoreStockFohBohTotalPreview_() {
+  const fohVal = Math.max(0, Number(document.getElementById('ssc-fb-foh-qty')?.value) || 0);
+  const bohVal = Math.max(0, Number(document.getElementById('ssc-fb-boh-qty')?.value) || 0);
+  const tot = Math.round((fohVal + bohVal) * 100) / 100;
+  const el = document.getElementById('ssc-fb-total-preview');
+  if (el) el.textContent = tot + ' units total';
+}
+
+function openStoreStockFohBohConfirmModal(itemKey) {
+  const rec = (_sscLastDeliveriesMap && _sscLastDeliveriesMap[itemKey])
+    || computeStoreStockPostDeliveryData_().byKey[itemKey];
+  if (!rec) return;
+
+  const zones = getStoreStockZonesList();
+  const bohZoneDefault = getStoreStockBohZoneName_();
+  const fohZones = zones.filter(z => z !== bohZoneDefault);
+  const priorFohZone = (rec.countedRec && rec.countedRec.fohZone)
+    || (rec.countedZones || []).find(z => z !== bohZoneDefault)
+    || (_sscActiveZone && _sscActiveZone !== bohZoneDefault ? _sscActiveZone : (fohZones[0] || zones[0] || '1. Aisle 1'));
+
+  const priorFohQty = (rec.countedRec && rec.countedRec.fohQty !== null && rec.countedRec.fohQty !== undefined)
+    ? rec.countedRec.fohQty
+    : (rec.countedRec ? rec.countedRec.totalQty : '');
+  const priorBohQty = (rec.countedRec && rec.countedRec.bohQty !== null && rec.countedRec.bohQty !== undefined)
+    ? rec.countedRec.bohQty
+    : 0;
+
+  const fohOptionsHtml = (fohZones.length ? fohZones : zones).map(z =>
+    `<option value="${escapeCashOutHtml(z)}" ${z === priorFohZone ? 'selected' : ''}>${escapeCashOutHtml(z)}</option>`
+  ).join('');
+
+  const initFohNum = priorFohQty === '' ? 0 : (Number(priorFohQty) || 0);
+  const initBohNum = Number(priorBohQty) || 0;
+  const initTot = Math.round((initFohNum + initBohNum) * 100) / 100;
+
+  const editorEl = document.getElementById('modal-editor-container');
+  if (editorEl) {
+    editorEl.style.display = 'block';
+    editorEl.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:4px solid var(--amber-zone); border-radius:9px; padding:10px 12px;">
+          <div style="font-size:14.5px; font-weight:900; color:var(--text-main);">${escapeCashOutHtml(rec.product)}</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px; line-height:1.45;">
+            ${rec.sku ? `SKU: <span style="font-family:monospace; color:var(--text-secondary);">${escapeCashOutHtml(rec.sku)}</span> · ` : ''}
+            ${rec.posStock !== null ? `Live POS Stock: <strong style="color:var(--brand-teal);">${rec.posStock}</strong> · ` : ''}
+            Delivered Since Count: <strong style="color:var(--amber-zone);">+${rec.deliveredQty}</strong>${rec.latestReceiveDate ? ` (${escapeCashOutHtml(rec.latestReceiveDate)})` : ''}
+          </div>
+          <div style="font-size:11px; color:var(--text-secondary); margin-top:3px;">
+            ${rec.countedRec ? `Previous count: <strong>${rec.countedQty}</strong> in <strong>${escapeCashOutHtml(rec.countedZones.join(', '))}</strong> (${escapeCashOutHtml(rec.countedWhen || 'earlier')})` : 'Not counted yet in this cycle.'}
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:10px;">
+            <label style="display:block; font-size:10.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase; margin-bottom:5px;">Front of House (FOH Shelf)</label>
+            <select id="ssc-fb-foh-zone" class="notes-box" style="min-height:34px; margin-bottom:7px; padding:5px 8px; font-size:12px;">
+              ${fohOptionsHtml}
+            </select>
+            <input type="number" id="ssc-fb-foh-qty" step="any" min="0" value="${priorFohQty}" placeholder="FOH qty" oninput="updateStoreStockFohBohTotalPreview_()" onfocus="this.select()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:6px 10px; font-size:16px; font-weight:900; text-align:center; border-color:var(--brand-teal);">
+          </div>
+          <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:10px;">
+            <label style="display:block; font-size:10.5px; font-weight:900; color:#38BDF8; text-transform:uppercase; margin-bottom:5px;">Back of House (BOH / Overstock)</label>
+            <input type="text" id="ssc-fb-boh-zone" value="${escapeCashOutHtml(bohZoneDefault)}" readonly class="notes-box" style="min-height:34px; margin-bottom:7px; padding:5px 8px; font-size:12px; color:var(--text-secondary);">
+            <input type="number" id="ssc-fb-boh-qty" step="any" min="0" value="${priorBohQty}" placeholder="BOH qty (0)" oninput="updateStoreStockFohBohTotalPreview_()" onfocus="this.select()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:6px 10px; font-size:16px; font-weight:900; text-align:center; border-color:#38BDF8;">
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 12px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.45); border-radius:9px;">
+          <div>
+            <span style="font-size:11px; font-weight:800; color:var(--text-secondary); text-transform:uppercase;">Combined Store Total:</span>
+            <strong id="ssc-fb-total-preview" style="font-size:15px; color:var(--green-zone); margin-left:6px;">${initTot} units total</strong>
+          </div>
+          ${rec.countedRec ? `<button type="button" onclick="const f=document.getElementById('ssc-fb-foh-qty'); const b=document.getElementById('ssc-fb-boh-qty'); if(f) f.value='${Number(rec.countedQty || 0)}'; if(b) b.value='${Number(rec.deliveredQty || 0)}'; updateStoreStockFohBohTotalPreview_();" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:10.5px; border-color:var(--amber-zone); color:var(--amber-zone);">Fill Prev FOH (${rec.countedQty}) + Delivered in BOH (+${rec.deliveredQty})</button>` : ''}
+        </div>
+        <div style="font-size:11px; color:var(--text-muted); line-height:1.4;">
+          This queues a <strong>Post-Delivery Recount</strong> that supersedes the older count in the <strong>Combined Master CSV</strong> and tags both FOH &amp; BOH zones so Zone 12 won't double-count it.
+        </div>
+      </div>
+    `;
+  }
+
+  showModal({
+    title: 'Confirm FOH + BOH Stock Count',
+    text: '',
+    type: 'custom-editor',
+    wide: true,
+    showCancel: true,
+    confirmLabel: 'Confirm & Queue Recount ✓',
+    onConfirm: function() {
+      const fohZone = String(document.getElementById('ssc-fb-foh-zone')?.value || priorFohZone).trim();
+      const bohZone = String(document.getElementById('ssc-fb-boh-zone')?.value || bohZoneDefault).trim();
+      const fohRaw = document.getElementById('ssc-fb-foh-qty')?.value;
+      const bohRaw = document.getElementById('ssc-fb-boh-qty')?.value;
+      const fohQty = Math.max(0, Number(fohRaw) || 0);
+      const bohQty = Math.max(0, Number(bohRaw) || 0);
+      if ((fohRaw === '' || fohRaw === undefined) && (bohRaw === '' || bohRaw === undefined)) {
+        showInfo('Enter at least an FOH or BOH quantity (0 or higher).');
+        return;
+      }
+      const totalQty = Math.round((fohQty + bohQty) * 100) / 100;
+      const zonesArr = [];
+      if (fohZone && (fohQty > 0 || bohQty === 0)) zonesArr.push(fohZone);
+      if (bohZone && bohQty > 0 && !zonesArr.includes(bohZone)) zonesArr.push(bohZone);
+      if (!zonesArr.length) zonesArr.push(fohZone || bohZone);
+
+      const whoCounted = (typeof getEffectiveStockCounterDisplayName_ === 'function')
+        ? getEffectiveStockCounterDisplayName_()
+        : (currentLoggedInUser || 'Staff');
+
+      const draftIdx = sscDraftItems.findIndex(it =>
+        (rec.productId && it.productId && String(it.productId) === String(rec.productId)) ||
+        (rec.sku && it.sku && String(it.sku).toLowerCase() === String(rec.sku).toLowerCase()) ||
+        (rec.product && String(it.product || '').toLowerCase() === String(rec.product).toLowerCase())
+      );
+
+      const recountItem = {
+        productId: rec.productId || '',
+        sku: rec.sku || '',
+        product: rec.product || ('SKU ' + rec.sku),
+        category: rec.category || '',
+        zone: zonesArr.join(' + '),
+        zones: zonesArr,
+        fohZone: fohZone,
+        bohZone: bohZone,
+        fohQty: fohQty,
+        bohQty: bohQty,
+        recountMode: 'replace',
+        postDeliveryRecount: true,
+        deliveredReconciledAt: Date.now(),
+        previousCountQty: rec.countedQty,
+        countedBy: whoCounted,
+        countedByList: [whoCounted],
+        previousStock: rec.posStock,
+        countedQty: totalQty
+      };
+
+      if (draftIdx >= 0) {
+        sscDraftItems[draftIdx] = Object.assign({}, sscDraftItems[draftIdx], recountItem);
+      } else {
+        sscDraftItems.unshift(recountItem);
+      }
+
+      const notesEl = document.getElementById('ssc-batch-notes');
+      if (notesEl && !notesEl.value.trim()) {
+        notesEl.value = 'Post-Delivery Recount (FOH + BOH)';
+      }
+
+      saveStoreStockDraftToLocal();
+      renderStoreStockCountTable();
+      updateStoreStockPostDeliveryUI();
+      if (typeof showTopToast === 'function') {
+        showTopToast({
+          title: '✓ FOH + BOH Recount Queued',
+          message: `${rec.product}: ${totalQty} total (FOH ${fohQty} + BOH ${bohQty}). Tap Save when done confirming.`,
+          variant: 'ordered',
+          durationMs: 3200
+        });
+      }
+    }
+  });
+}
+
+function buildCombinedMasterStoreStockItems_(includeDraft) {
+  const cutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+  const batches = (window.storeStockCountHistory || [])
+    .filter(b => b && Array.isArray(b.items) && b.items.length > 0)
+    .filter(b => {
+      let ts = Number(b.createdAt || 0);
+      if (!ts && b.dateKey && typeof parseAuphanReceiveDateMs === 'function') ts = parseAuphanReceiveDateMs(b.dateKey);
+      return !ts || ts >= cutoffMs;
+    })
+    .slice()
+    .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+
+  const skuMap = new Map();
+  let recountOverrides = 0;
+
+  const ingest = (it) => {
+    if (!it) return;
+    const pid = String(it.productId || '').trim().toLowerCase();
+    const sku = String(it.sku || it.barcode || '').trim().toLowerCase();
+    const prod = String(it.product || '').trim().toLowerCase();
+    const keys = [];
+    if (pid) keys.push('id:' + pid);
+    if (sku) keys.push('sku:' + sku);
+    if (prod) keys.push('nm:' + prod);
+    if (!keys.length) return;
+
+    let rec = null;
+    for (let i = 0; i < keys.length; i++) {
+      if (skuMap.has(keys[i])) { rec = skuMap.get(keys[i]); break; }
+    }
+    const existedBefore = Boolean(rec);
+    if (!rec) {
+      rec = {
+        productId: it.productId || '',
+        sku: it.sku || it.barcode || '',
+        product: it.product || it.sku || '',
+        auphanUnit: it.auphanUnit || '',
+        byZone: {}
+      };
+    } else {
+      if (!rec.sku && (it.sku || it.barcode)) rec.sku = it.sku || it.barcode;
+      if (!rec.productId && it.productId) rec.productId = it.productId;
+      if (!rec.auphanUnit && it.auphanUnit) rec.auphanUnit = it.auphanUnit;
+    }
+
+    const qty = Number(it.countedQty);
+    const cleanQty = isFinite(qty) ? Math.round(qty * 100) / 100 : 0;
+    const isReplace = Boolean(it.recountMode === 'replace' || it.postDeliveryRecount);
+    if (isReplace) {
+      if (existedBefore) recountOverrides++;
+      rec.byZone = {};
+      const fohQ = Number(it.fohQty || 0);
+      const bohQ = Number(it.bohQty || 0);
+      if (it.fohZone && (fohQ > 0 || bohQ === 0)) {
+        rec.byZone[String(it.fohZone).trim()] = Math.round(fohQ * 100) / 100;
+      }
+      if (it.bohZone && bohQ > 0) {
+        rec.byZone[String(it.bohZone).trim()] = Math.round(bohQ * 100) / 100;
+      }
+      if (!Object.keys(rec.byZone).length) {
+        rec.byZone[String(it.zone || 'Store').trim()] = cleanQty;
+      }
+    } else {
+      const zKey = String(it.zone || 'Store').trim();
+      rec.byZone[zKey] = cleanQty;
+    }
+    keys.forEach(k => skuMap.set(k, rec));
+  };
+
+  batches.forEach(b => b.items.forEach(ingest));
+  if (includeDraft && Array.isArray(sscDraftItems)) {
+    sscDraftItems.forEach(ingest);
+  }
+
+  const uniqueRecs = Array.from(new Set(skuMap.values()));
+  const items = uniqueRecs.map(r => {
+    const total = Math.round(Object.values(r.byZone).reduce((s, v) => s + Number(v || 0), 0) * 100) / 100;
+    return {
+      productId: r.productId,
+      sku: r.sku,
+      product: r.product,
+      auphanUnit: r.auphanUnit,
+      countedQty: total
+    };
+  }).sort((a, b) => String(a.product || a.sku).localeCompare(String(b.product || b.sku)));
+
+  return { items, recountOverrides, batchCount: batches.length };
+}
+
+function exportCombinedMasterStoreStockCsv() {
+  const hasDraft = Array.isArray(sscDraftItems) && sscDraftItems.length > 0;
+  const built = buildCombinedMasterStoreStockItems_(hasDraft);
+  if (!built.items.length) {
+    showInfo('No counted store products available to export yet.');
+    return;
+  }
+  exportStoreStockItemsToCsv(built.items, 'Sombreros_Combined_Master_Stock_Count_' + getLocalDateKey());
+  const totalUnits = Math.round(built.items.reduce((s, it) => s + (Number(it.countedQty) || 0), 0) * 100) / 100;
+  if (typeof showTopToast === 'function') {
+    showTopToast({
+      title: `⬇ Combined Master CSV (${built.items.length} SKUs)`,
+      message: `${totalUnits} total units across ${built.batchCount} batch(es)` + (built.recountOverrides > 0 ? ` · ${built.recountOverrides} post-delivery recount(s) superseded older counts` : '') + (hasDraft ? ' (+ current draft included)' : '') + '.',
+      variant: 'ordered',
+      durationMs: 4200
+    });
+  }
 }
 
 var _sscReassignSelection = {}; // { [batchIdx]: { anchor: number|null, selected: Set<number> } }
@@ -20967,6 +21725,7 @@ function refreshStoreStockCountHistoryFromCloud() {
     if (res && res.ok && Array.isArray(res.history)) {
       window.storeStockCountHistory = res.history;
       renderStoreStockCountHistory();
+      if (typeof updateStoreStockPostDeliveryUI === 'function') updateStoreStockPostDeliveryUI();
     }
   });
 }
@@ -21087,6 +21846,7 @@ function submitStoreStockCountBatch(forceConfirmOutliers) {
     if (notesEl) notesEl.value = '';
     saveStoreStockDraftToLocal();
     renderStoreStockCountTable();
+    if (typeof updateStoreStockPostDeliveryUI === 'function') updateStoreStockPostDeliveryUI();
   });
 }
 

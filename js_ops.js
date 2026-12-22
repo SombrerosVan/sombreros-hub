@@ -996,7 +996,11 @@ const st = String(sess.orderStatus || 'requested');
 if (st === 'received' || st === 'cancelled' || st === 'synced') return false;
 return true;
 })
-.sort((a, b) => Number(a.sess.createdAt || 0) - Number(b.sess.createdAt || 0));
+.sort((a, b) => {
+const aOrd = (a.sess.orderStatus === 'ordered' || a.sess.orderStatus === 'partial_ordered' || a.sess.orderStatus === 'partial') ? 0 : 1;
+const bOrd = (b.sess.orderStatus === 'ordered' || b.sess.orderStatus === 'partial_ordered' || b.sess.orderStatus === 'partial') ? 0 : 1;
+return (aOrd - bOrd) || (Number(a.sess.createdAt || 0) - Number(b.sess.createdAt || 0));
+});
 
 openIndexed.forEach(({ sess, idx }) => {
 if (remainingToDistribute <= 0.001) return;
@@ -1047,7 +1051,6 @@ proposedAdd = needed;
 }
 
 it.receivedQty = Math.min(orderedQty, newRec);
-it.auphanPendingReview = true;
 it.auphanMatchedInfo = {
 syncKey: syncKey,
 auphanProduct: entry.product || entry.name || '',
@@ -1064,9 +1067,18 @@ appliedQty: proposedAdd
 };
 
 if (it.receivedQty >= orderedQty) {
+it.receivedQty = orderedQty;
+it.auphanPendingReview = false;
 it.missingAfterDelivery = false;
-it.itemStatus = 'auphan_received';
+it.itemStatus = 'received';
+it.receivedBy = 'Auphan POS';
+it.receivedDate = recDateKey || getLocalDateKey();
+it.receivedAt = timeStr;
+if (typeof _histManualItemChoices === 'object' && _histManualItemChoices && typeof normalizeCombinedOrderKey === 'function') {
+delete _histManualItemChoices[normalizeCombinedOrderKey(k)];
+}
 } else {
+it.auphanPendingReview = false;
 it.missingAfterDelivery = true;
 it.itemStatus = 'auphan_short';
 }
@@ -1186,6 +1198,7 @@ const stage2Status = document.getElementById('hist-stage2-auphan-status');
 if (stage2Status) stage2Status.innerText = auphanConfig.lastSync;
 
 updateAuphanLinkerCountBadge();
+if (typeof autoConfirmPendingAuphanItemsSilently === 'function') autoConfirmPendingAuphanItemsSilently(false);
 if (typeof reconcileActiveOrderTrackersFromSessions === 'function') reconcileActiveOrderTrackersFromSessions();
 saveSombrerosState(true);
 
@@ -1196,16 +1209,17 @@ if (document.getElementById('view-order') && document.getElementById('view-order
 if (document.getElementById('view-stock-trends') && document.getElementById('view-stock-trends').classList.contains('active')) renderStockTrendsView();
 if (document.getElementById('view-foh-single') && document.getElementById('view-foh-single').classList.contains('active')) renderSingleUseAuditList('foh-single');
 if (document.getElementById('view-boh-single') && document.getElementById('view-boh-single').classList.contains('active')) renderSingleUseAuditList('boh-single');
+if (document.getElementById('view-store-stock-count') && document.getElementById('view-store-stock-count').classList.contains('active') && typeof updateStoreStockPostDeliveryUI === 'function') updateStoreStockPostDeliveryUI();
 
 if (showSummaryModal) {
 openAuphanReceivingSyncSummaryModal(appliedMatches, skippedAlreadySynced, Object.values(unlinkedRecentMap), (entries || []).length);
 } else if (orderUpdatesCount > 0 || groceryAutoMatched > 0) {
 const ordMatches = appliedMatches.filter(m => m.updatedOrderSessions > 0);
 showTopToast({
-title: `✓ Auphan Delivery Matched (${ordMatches.length + groceryAutoMatched})`,
-message: (ordMatches.length ? ordMatches.slice(0, 2).map(m => `${tItem(m.hubName)} (${m.rawAuphanQty} ${m.auphanUnit || 'u'})`).join(', ') : '') + (groceryAutoMatched > 0 ? ((ordMatches.length ? ' · ' : '') + `${groceryAutoMatched} grocery item(s) matched`) : '') + ' — review in Awaiting Delivery.',
+title: `✓ Auphan Delivery Auto-Cleared (${ordMatches.length + groceryAutoMatched})`,
+message: (ordMatches.length ? ordMatches.slice(0, 2).map(m => `${tItem(m.hubName)} (${m.rawAuphanQty} ${m.auphanUnit || 'u'})`).join(', ') : '') + (groceryAutoMatched > 0 ? ((ordMatches.length ? ' · ' : '') + `${groceryAutoMatched} grocery item(s) matched`) : '') + ' — automatically moved to Delivered History.',
 variant: 'ordered',
-durationMs: 4500
+durationMs: 4200
 });
 } else if (!isSilent && appliedMatches.length > 0) {
 showTopToast({

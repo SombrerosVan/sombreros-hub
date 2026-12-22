@@ -4105,7 +4105,6 @@ activeOrderMeats[p.defaultOrder.item] = { qty: 0, unit: p.defaultOrder.unit };
 activeOrderMeats[p.defaultOrder.item].qty += p.defaultOrder.qty;
 if (p.defaultVeggies) {
 for (const [vName, vData] of Object.entries(p.defaultVeggies)) {
-if (recentlyOrderedItems[vName]) continue;
 if (!activeAutoVeggies[vName]) {
 activeAutoVeggies[vName] = { qty: 0, unit: vData.unit };
 }
