@@ -24,8 +24,8 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 
-  <link rel="manifest" href="manifest.json?v=264">
-  <link rel="stylesheet" href="styles.css?v=264">
+  <link rel="manifest" href="manifest.json?v=265">
+  <link rel="stylesheet" href="styles.css?v=265">
 </head>
 <body class="tips-enabled">
 <div id="training-viewport-frame" class="training-viewport-frame">
@@ -145,7 +145,7 @@ EN|ES
 <div class="menu-header">
 <div>
 <h2 style="color: var(--brand-red); font-weight: 900; font-size: 20px;">SOMBREROS</h2>
-<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v264</span></div>
+<div style="font-size: 10px; color: var(--brand-teal); font-weight:bold;">1151 Homer St, Vancouver · <span style="background:rgba(32,227,178,0.16); border:1px solid rgba(32,227,178,0.45); padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:900;">v265</span></div>
 </div>
 <button class="close-menu" onclick="toggleMenu()">✕</button>
 </div>
@@ -1689,12 +1689,12 @@ Auto-pulls Auphan Cash Out Report • Drop-down bill counter grid • Receipts, 
       </div>
       <div>
         <label style="display:block; font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:3px;">POS Stock</label>
-        <input type="number" id="ssc-prev-input" step="any" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 8px; font-size:12.5px; color:var(--text-secondary);" placeholder="—">
+        <input type="number" id="ssc-prev-input" step="any" inputmode="decimal" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 8px; font-size:12.5px; color:var(--text-secondary);" placeholder="—">
       </div>
       <div>
         <label style="display:block; font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:3px;">Physical Count</label>
         <div style="display:flex; gap:6px; align-items:center;">
-          <input type="number" id="ssc-qty-input" step="any" min="0" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 9px; font-size:14px; font-weight:900; border-color:var(--green-zone); flex:1; min-width:56px;" placeholder="Qty" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addStoreStockCountRow(); }">
+          <input type="number" id="ssc-qty-input" step="any" min="0" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterkeyhint="done" class="notes-box" style="min-height:38px; margin-bottom:0; padding:7px 9px; font-size:14px; font-weight:900; border-color:var(--green-zone); flex:1; min-width:56px;" placeholder="Qty" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addStoreStockCountRow(); }">
           <button type="button" id="ssc-quick-add-btn" title="Add counted product to batch" onclick="addStoreStockCountRow()" style="flex:none; width:42px; height:38px; border-radius:9px; border:none; background:var(--green-zone); color:#07140B; font-size:18px; font-weight:900; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(16,185,129,0.28);">✓</button>
         </div>
       </div>
@@ -2364,8 +2364,8 @@ Update vendor names, primary <strong>To:</strong> email addresses, and <strong>C
 </div>
 </div>
 </div>
-<script src="js_core.js?v=264"></script>
-<script src="js_ops.js?v=264"></script>
-<script src="js_modules.js?v=264"></script>
+<script src="js_core.js?v=265"></script>
+<script src="js_ops.js?v=265"></script>
+<script src="js_modules.js?v=265"></script>
 </body>
 </html>

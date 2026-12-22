@@ -20300,6 +20300,8 @@ function setActiveStoreStockZone(zoneVal) {
   _sscActiveZone = String(zoneVal || '').trim();
   _sscZoneCommitted = false;
   _sscZoneCommitStatus = '';
+  const sel = document.getElementById('ssc-active-zone-select');
+  if (sel && sel.value !== _sscActiveZone) sel.value = _sscActiveZone;
   const banner = document.getElementById('ssc-status-banner');
   if (banner) {
     banner.textContent = _sscActiveZone
@@ -20309,6 +20311,19 @@ function setActiveStoreStockZone(zoneVal) {
   updateStoreStockZoneCommitUI_();
   saveStoreStockDraftToLocal();
   updateStoreStockUncountedUI();
+  if (typeof computeStoreStockPostDeliveryData_ === 'function') {
+    const pd = computeStoreStockPostDeliveryData_();
+    const pendingInZone = (_sscActiveZone && pd && pd.perZonePendingCount) ? Number(pd.perZonePendingCount[_sscActiveZone] || 0) : 0;
+    if (pendingInZone > 0) {
+      _sscShowDeliveredDrawer = true;
+      _sscDeliveredTab = 'reconfirm';
+      _sscDeliveredZoneFilter = _sscActiveZone;
+      updateStoreStockPostDeliveryUI();
+    } else if (_sscDeliveredZoneFilter && _sscDeliveredZoneFilter !== 'ALL') {
+      _sscDeliveredZoneFilter = 'ALL';
+      updateStoreStockPostDeliveryUI();
+    }
+  }
 }
 
 function getAllCountedStoreStockKeys_() {
@@ -20642,9 +20657,10 @@ function addStoreStockCountRow(skipDupPrompt) {
   if (prevEl) prevEl.value = '';
   if (pidEl) pidEl.value = '';
   if (catEl) catEl.value = '';
-  if (qtyEl) qtyEl.value = '';
-  const searchEl = document.getElementById('ssc-catalog-search');
-  if (searchEl) searchEl.focus();
+  if (qtyEl) { qtyEl.value = ''; qtyEl.blur(); }
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
   saveStoreStockDraftToLocal();
   renderStoreStockCountTable();
 
@@ -20738,7 +20754,7 @@ function renderStoreStockCountTable() {
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <div style="font-size:13.5px; font-weight:800; color:var(--text-main); line-height:1.25; flex:1; min-width:0;">${escapeCashOutHtml(it.product || it.sku || '')}</div>
         <div style="display:flex; align-items:center; gap:6px; flex:none;">
-          <input type="number" step="any" min="0" value="${it.countedQty}" onchange="updateStoreStockRowQty(${idx}, this.value)" style="width:66px; padding:4px 7px; border-radius:7px; background:var(--bg-layer-2); border:1.5px solid var(--brand-teal); color:var(--brand-teal); font-weight:900; font-size:13px; text-align:center;">
+          <input type="number" step="any" min="0" inputmode="decimal" enterkeyhint="done" value="${it.countedQty}" onchange="updateStoreStockRowQty(${idx}, this.value)" style="width:66px; padding:4px 7px; border-radius:7px; background:var(--bg-layer-2); border:1.5px solid var(--brand-teal); color:var(--brand-teal); font-weight:900; font-size:13px; text-align:center;">
           <button type="button" onclick="removeStoreStockCountRow(${idx})" title="Remove" style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); color:var(--red-zone); width:28px; height:28px; border-radius:7px; font-weight:900; cursor:pointer;">✕</button>
         </div>
       </div>
@@ -20805,6 +20821,7 @@ function exportSubmittedStockBatchCsv(batchIdx) {
 // =========================================================================
 var _sscShowDeliveredDrawer = false;
 var _sscDeliveredTab = 'reconfirm'; // 'reconfirm' | 'new_uncounted' | 'confirmed'
+var _sscDeliveredZoneFilter = 'ALL';
 var _sscDeliveredSearch = '';
 var _sscDeliveriesSyncing = false;
 var _sscLastDeliveriesMap = {};
@@ -21010,6 +21027,12 @@ function toggleStoreStockDeliveredDrawer() {
 
 function setStoreStockDeliveredTab(tabKey) {
   _sscDeliveredTab = tabKey || 'reconfirm';
+  if (_sscDeliveredTab === 'new_uncounted') _sscDeliveredZoneFilter = 'ALL';
+  updateStoreStockPostDeliveryUI();
+}
+
+function setStoreStockDeliveredZoneFilter(zoneVal) {
+  _sscDeliveredZoneFilter = String(zoneVal || 'ALL');
   updateStoreStockPostDeliveryUI();
 }
 
@@ -21071,37 +21094,75 @@ function updateStoreStockPostDeliveryUI() {
     ? data.reconfirm
     : (_sscDeliveredTab === 'new_uncounted' ? data.newUncounted : data.confirmed);
 
+  // Build per-aisle filter pills for Re-Confirm & Confirmed tabs
+  let zoneFilterBarHtml = '';
+  const activeZoneFilter = (_sscDeliveredTab === 'new_uncounted') ? 'ALL' : (_sscDeliveredZoneFilter || 'ALL');
+  if (_sscDeliveredTab !== 'new_uncounted' && activeList.length > 0) {
+    const zoneCountsMap = {};
+    activeList.forEach(r => {
+      (r.countedZones || []).forEach(z => {
+        zoneCountsMap[z] = (zoneCountsMap[z] || 0) + 1;
+      });
+    });
+    const orderedZones = getStoreStockZonesList().filter(z => zoneCountsMap[z] > 0);
+    Object.keys(zoneCountsMap).forEach(z => { if (!orderedZones.includes(z)) orderedZones.push(z); });
+    if (orderedZones.length > 0) {
+      const pillsHtml = [`<button type="button" onclick="setStoreStockDeliveredZoneFilter('ALL')" class="co-subtle-toggle-btn ${activeZoneFilter === 'ALL' ? 'active-chip' : ''}" style="padding:3px 9px; font-size:10.5px;">All Aisles (${activeList.length})</button>`]
+        .concat(orderedZones.map(z => {
+          const shortLbl = z.split('—')[0].trim();
+          const escZ = encodeJsSingleQuoteAttr_(z);
+          const isAct = activeZoneFilter === z;
+          return `<button type="button" onclick="setStoreStockDeliveredZoneFilter('${escZ}')" class="co-subtle-toggle-btn ${isAct ? 'active-chip' : ''}" style="padding:3px 9px; font-size:10.5px; ${isAct ? 'border-color:var(--amber-zone); color:var(--amber-zone);' : ''}">${escapeCashOutHtml(shortLbl)} (${zoneCountsMap[z]})</button>`;
+        })).join('');
+      zoneFilterBarHtml = `<div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:8px; padding:6px 8px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px;">
+        <span style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-right:2px;">Filter Aisle:</span>
+        ${pillsHtml}
+      </div>`;
+    }
+  }
+
+  const zoneFiltered = (activeZoneFilter && activeZoneFilter !== 'ALL')
+    ? activeList.filter(r => (r.countedZones || []).includes(activeZoneFilter))
+    : activeList;
+
   const q = String(_sscDeliveredSearch || '').trim().toLowerCase();
   const filtered = q
-    ? activeList.filter(r => [r.product, r.sku, r.category, (r.suppliers || []).join(' '), (r.countedZones || []).join(' ')].join(' ').toLowerCase().includes(q))
-    : activeList;
+    ? zoneFiltered.filter(r => [r.product, r.sku, r.category, (r.suppliers || []).join(' '), (r.countedZones || []).join(' ')].join(' ').toLowerCase().includes(q))
+    : zoneFiltered;
 
   const listHtml = _sscDeliveriesSyncing
     ? `<div style="font-size:12px; color:#38BDF8; padding:8px 2px; font-weight:700;">↻ Pulling recent Auphan Receiving deliveries…</div>`
     : (filtered.length === 0
-      ? `<div style="font-size:11.5px; color:var(--text-muted); padding:8px 2px;">${_sscDeliveredTab === 'reconfirm' ? '✓ No already-counted products received new deliveries since their count.' : (_sscDeliveredTab === 'new_uncounted' ? '✓ No uncounted delivered products remaining.' : 'No post-delivery items confirmed yet.')}</div>`
-      : filtered.slice(0, 60).map(r => {
+      ? `<div style="font-size:11.5px; color:var(--text-muted); padding:8px 2px;">${activeZoneFilter !== 'ALL' ? ('✓ No items left to rescan in ' + escapeCashOutHtml(activeZoneFilter.split('—')[0].trim()) + '!') : (_sscDeliveredTab === 'reconfirm' ? '✓ No already-counted products received new deliveries since their count.' : (_sscDeliveredTab === 'new_uncounted' ? '✓ No uncounted delivered products remaining.' : 'No post-delivery items confirmed yet.'))}</div>`
+      : filtered.slice(0, 200).map((r, rIdx) => {
           const escKey = encodeJsSingleQuoteAttr_(r.key);
           const posTxt = (r.posStock !== null && r.posStock !== undefined) ? `POS: ${r.posStock}` : '';
           const supTxt = (r.suppliers && r.suppliers.length) ? r.suppliers[0] : '';
           const prevTxt = r.countedRec
             ? `Counted ${r.countedQty} in ${r.countedZones.join(', ') || 'Store'}${r.countedWhen ? ' (' + r.countedWhen + ')' : ''}`
             : 'Not counted yet in this cycle';
+          const thumbUrl = (typeof getSavedPhotoForAuphanItem === 'function') ? getSavedPhotoForAuphanItem({ product: r.product, sku: r.sku, barcode: r.sku }) : '';
+          const thumbEl = thumbUrl
+            ? `<img src="${escapeCashOutHtml(thumbUrl)}" alt="" style="width:34px; height:34px; border-radius:6px; object-fit:contain; background:#FFFFFF; border:1px solid var(--card-border); flex-shrink:0;">`
+            : `<span style="width:24px; text-align:center; font-size:10.5px; font-weight:800; color:var(--text-muted); flex-shrink:0;">#${rIdx + 1}</span>`;
           const actionBtn = r.status === 'confirmed'
             ? `<button type="button" onclick="openStoreStockFohBohConfirmModal('${escKey}')" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--green-zone); color:var(--green-zone);">✓ Confirmed (${r.countedQty}) · Edit</button>`
             : `<button type="button" onclick="openStoreStockFohBohConfirmModal('${escKey}')" style="padding:6px 11px; border-radius:8px; font-size:11px; font-weight:900; cursor:pointer; background:${r.status === 'reconfirm' ? 'var(--amber-zone)' : '#38BDF8'}; border:none; color:#0F172A; white-space:nowrap;">${r.status === 'reconfirm' ? '✓ Confirm FOH + BOH' : '+ Count FOH + BOH'}</button>`;
 
           return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${r.status === 'reconfirm' ? 'var(--amber-zone)' : (r.status === 'confirmed' ? 'var(--green-zone)' : '#38BDF8')}; border-radius:8px;">
-            <div style="min-width:190px; flex:1;">
-              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-                <strong style="font-size:12.5px; color:var(--text-main);">${escapeCashOutHtml(r.product)}</strong>
-                <span style="font-size:10px; font-weight:900; color:#0F172A; background:${r.status === 'reconfirm' ? 'var(--amber-zone)' : '#38BDF8'}; padding:1px 7px; border-radius:999px;">+${r.deliveredQty} delivered</span>
-                ${r.sku ? `<span style="font-family:monospace; font-size:10px; color:var(--text-muted);">${escapeCashOutHtml(r.sku)}</span>` : ''}
-                ${posTxt ? `<span style="font-size:10px; font-weight:700; color:var(--brand-teal);">${escapeCashOutHtml(posTxt)}</span>` : ''}
-              </div>
-              <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px; line-height:1.35;">
-                <span>${escapeCashOutHtml(prevTxt)}</span>
-                ${r.latestReceiveDate ? ` · <span style="color:var(--text-secondary);">Received ${escapeCashOutHtml(r.latestReceiveDate)}${supTxt ? ' (' + escapeCashOutHtml(supTxt) + ')' : ''}</span>` : ''}
+            <div style="display:flex; align-items:center; gap:8px; min-width:200px; flex:1;">
+              ${thumbEl}
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                  <strong style="font-size:12.5px; color:var(--text-main);">${escapeCashOutHtml(r.product)}</strong>
+                  <span style="font-size:10px; font-weight:900; color:#0F172A; background:${r.status === 'reconfirm' ? 'var(--amber-zone)' : '#38BDF8'}; padding:1px 7px; border-radius:999px;">+${r.deliveredQty} delivered</span>
+                  ${r.sku ? `<span style="font-family:monospace; font-size:10px; color:var(--text-muted);">${escapeCashOutHtml(r.sku)}</span>` : ''}
+                  ${posTxt ? `<span style="font-size:10px; font-weight:700; color:var(--brand-teal);">${escapeCashOutHtml(posTxt)}</span>` : ''}
+                </div>
+                <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px; line-height:1.35;">
+                  <span>${escapeCashOutHtml(prevTxt)}</span>
+                  ${r.latestReceiveDate ? ` · <span style="color:var(--text-secondary);">Received ${escapeCashOutHtml(r.latestReceiveDate)}${supTxt ? ' (' + escapeCashOutHtml(supTxt) + ')' : ''}</span>` : ''}
+                </div>
               </div>
             </div>
             <div style="flex-shrink:0;">${actionBtn}</div>
@@ -21109,11 +21170,14 @@ function updateStoreStockPostDeliveryUI() {
         }).join(''));
 
   const cycleDtStr = new Date(data.cycleStartMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const headingScope = activeZoneFilter !== 'ALL'
+    ? ` — ${escapeCashOutHtml(activeZoneFilter.split('—')[0].trim())} (${filtered.length} to rescan)`
+    : '';
   drawer.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
       <div>
-        <div style="font-size:12.5px; font-weight:900; color:var(--amber-zone);">📦 Products Delivered in Auphan Since Count Started (${escapeCashOutHtml(cycleDtStr)})</div>
-        <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Confirm actual <strong>FOH (Aisle) + BOH (Backroom)</strong> quantities so mid-count deliveries are accurate without double-counting Zone 12.</div>
+        <div style="font-size:12.5px; font-weight:900; color:var(--amber-zone);">📦 Products Delivered in Auphan Since ${escapeCashOutHtml(cycleDtStr)}${headingScope}</div>
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Tap any aisle pill above (or filter below) to see the exact items to rescan in that aisle, then tap <strong>✓ Confirm FOH + BOH</strong>.</div>
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
         <button type="button" onclick="ensureStoreStockDeliveriesLoaded_(true)" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:10.5px; border-color:var(--brand-teal); color:var(--brand-teal);">↻ Sync Deliveries</button>
@@ -21128,7 +21192,8 @@ function updateStoreStockPostDeliveryUI() {
       </div>
       <input type="text" class="notes-box" style="width:auto; flex:1; min-width:150px; min-height:30px; margin-bottom:0; padding:4px 8px; font-size:11.5px;" value="${escapeCashOutHtml(_sscDeliveredSearch)}" placeholder="Filter delivered items…" oninput="onStoreStockDeliveredSearchInput(this.value)">
     </div>
-    <div style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;">
+    ${zoneFilterBarHtml}
+    <div style="display:flex; flex-direction:column; gap:6px; max-height:340px; overflow-y:auto;">
       ${listHtml}
     </div>
   `;
@@ -21192,12 +21257,12 @@ function openStoreStockFohBohConfirmModal(itemKey) {
             <select id="ssc-fb-foh-zone" class="notes-box" style="min-height:34px; margin-bottom:7px; padding:5px 8px; font-size:12px;">
               ${fohOptionsHtml}
             </select>
-            <input type="number" id="ssc-fb-foh-qty" step="any" min="0" value="${priorFohQty}" placeholder="FOH qty" oninput="updateStoreStockFohBohTotalPreview_()" onfocus="this.select()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:6px 10px; font-size:16px; font-weight:900; text-align:center; border-color:var(--brand-teal);">
+            <input type="number" id="ssc-fb-foh-qty" step="any" min="0" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterkeyhint="next" value="${priorFohQty}" placeholder="FOH qty" oninput="updateStoreStockFohBohTotalPreview_()" onfocus="this.select()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:6px 10px; font-size:16px; font-weight:900; text-align:center; border-color:var(--brand-teal);">
           </div>
           <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:10px;">
             <label style="display:block; font-size:10.5px; font-weight:900; color:#38BDF8; text-transform:uppercase; margin-bottom:5px;">Back of House (BOH / Overstock)</label>
             <input type="text" id="ssc-fb-boh-zone" value="${escapeCashOutHtml(bohZoneDefault)}" readonly class="notes-box" style="min-height:34px; margin-bottom:7px; padding:5px 8px; font-size:12px; color:var(--text-secondary);">
-            <input type="number" id="ssc-fb-boh-qty" step="any" min="0" value="${priorBohQty}" placeholder="BOH qty (0)" oninput="updateStoreStockFohBohTotalPreview_()" onfocus="this.select()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:6px 10px; font-size:16px; font-weight:900; text-align:center; border-color:#38BDF8;">
+            <input type="number" id="ssc-fb-boh-qty" step="any" min="0" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterkeyhint="done" value="${priorBohQty}" placeholder="BOH qty (0)" oninput="updateStoreStockFohBohTotalPreview_()" onfocus="this.select()" class="notes-box" style="min-height:40px; margin-bottom:0; padding:6px 10px; font-size:16px; font-weight:900; text-align:center; border-color:#38BDF8;">
           </div>
         </div>
 
