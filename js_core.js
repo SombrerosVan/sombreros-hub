@@ -194,6 +194,8 @@ function applyTempStockScopeUI() {
       }
     }
   });
+  const sysDet = document.getElementById('menu-admin-system-details');
+  if (sysDet) sysDet.style.display = isTemp ? 'none' : '';
 }
 
 function clearStoredAuthSession() {
@@ -466,7 +468,7 @@ nav_feedback: 'Team Feedback & Bottlenecks',
 nav_schedule: 'Staff Schedule',
 nav_checklist_history: 'Checklist History & Audit',
 rail_chk_history: 'Chk Log',
-nav_history: 'Order & Count History',
+nav_history: 'Orders & Receiving Hub',
 nav_settings: 'App Settings',
 btn_start_daily_count: 'Start Daily Count',
 btn_manual_supplier_order: 'Manual Supplier Order',
@@ -533,7 +535,7 @@ nav_feedback: 'Buzón de Mejoras y Votos',
 nav_schedule: 'Horario del Personal',
 nav_checklist_history: 'Historial de Checklists',
 rail_chk_history: 'Historial',
-nav_history: 'Historial de Pedidos y Conteos',
+nav_history: 'Pedidos y Recepción',
 nav_settings: 'Configuración (Settings)',
 btn_start_daily_count: 'Iniciar Conteo Diario',
 btn_manual_supplier_order: 'Pedido Manual a Proveedores',
@@ -2204,7 +2206,7 @@ const viewTitleMap = {
 'checklist-history': { crumb: 'Operations', titleEn: 'Checklist History & Audit', titleEs: 'Historial y Auditoría de Checklists' },
 'stock-trends': { crumb: 'Kitchen Analytics', titleEn: 'Kitchen Stock Trends & Prep History', titleEs: 'Tendencias e Historial de Cocina' },
 'catering': { crumb: 'Operations', titleEn: 'Catering & Client Quotes', titleEs: 'Catering y Cotizaciones' },
-'history': { crumb: 'Operations', titleEn: 'Order & Count History', titleEs: 'Historial de Pedidos y Conteos' },
+'history': { crumb: 'Purchasing & Stock', titleEn: 'Orders & Receiving Hub', titleEs: 'Pedidos y Recepción' },
 'store-stock-count': { crumb: 'Admin Hub', titleEn: 'Full-Store Stock Count', titleEs: 'Conteo General de Tienda' },
 'store-analytics': { crumb: 'Admin Hub', titleEn: 'Store Sales & Analytics', titleEs: 'Ventas y Analíticas' },
 'margin-intel': { crumb: 'Admin Hub', titleEn: 'Pricing & Margin Intelligence', titleEs: 'Precios y Márgenes' },
@@ -2831,11 +2833,13 @@ if (kpi3Val) kpi3Val.innerText = _activeCookCount > 0
 if (classicLowBtn) classicLowBtn.innerText = currentLang === 'es' ? `Alertas de Bajo Prep (${lowCount} Ítems)` : `Low Prep Alerts (${lowCount} Items)`;
 const adminShiftBar = document.getElementById('admin-today-shift-bar');
 if (adminShiftBar) {
-  if (isAdminUser(currentLoggedInUser)) {
+  const showShiftBar = isAdminUser(currentLoggedInUser) && (typeof currentAdminWorkspaceMode === 'undefined' || currentAdminWorkspaceMode === 'admin');
+  if (showShiftBar) {
     const dayNamesArr = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const todayDayName = dayNamesArr[new Date().getDay()];
     const dObj = (currentSchedule || []).find(s => s.day === todayDayName);
     let timelineInner = '';
+    let workingNamesList = [];
     if (dObj && typeof parseTimeToMins === 'function') {
       const amRange = dObj.am_time || '11:30 AM - 4:30 PM';
       const pmRange = dObj.pm_time || '4:30 PM - 8:30 PM';
@@ -2857,6 +2861,7 @@ if (adminShiftBar) {
       shiftsList.sort((a, b) => a.startMin - b.startMin);
       const lanesEndMins = [];
       shiftsList.forEach(s => {
+        if (s.name && !workingNamesList.includes(s.name)) workingNamesList.push(s.name);
         let assignedLane = -1;
         for (let l = 0; l < lanesEndMins.length; l++) {
           if (s.startMin >= lanesEndMins[l]) {
@@ -2898,11 +2903,14 @@ if (adminShiftBar) {
     } else {
       timelineInner = '<div style="font-size:12px; color:var(--text-muted);">No shifts assigned yet</div>';
     }
+    const staffSummaryTxt = workingNamesList.length ? (' · ' + workingNamesList.join(', ')) : '';
     adminShiftBar.style.display = 'block';
-    adminShiftBar.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-      <div style="font-size:13px; font-weight:800; color:var(--brand-red);">Working Today — ${todayDayName}</div>
-      <button type="button" onclick="switchView('schedule')" style="background:none; border:none; color:var(--brand-teal); font-size:11px; font-weight:700; cursor:pointer; text-decoration:underline;">Full Schedule ➔</button>
-    </div>${timelineInner}`;
+    adminShiftBar.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div style="font-size:12.5px; font-weight:800; color:var(--text-main);"><span style="color:var(--brand-teal);">📅 Today (${todayDayName})</span><span style="color:var(--text-secondary); font-weight:700;">${staffSummaryTxt}</span></div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button type="button" onclick="switchView('schedule')" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;">Schedule ➔</button>
+      </div>
+    </div><div style="margin-top:8px;">${timelineInner}</div>`;
   } else {
     adminShiftBar.style.display = 'none';
     adminShiftBar.innerHTML = '';

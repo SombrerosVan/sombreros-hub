@@ -5197,11 +5197,15 @@ topBar.innerHTML = `
 <button type="button" id="adm-mode-btn-cashier" onclick="setAdminWorkspaceMode('cashier')" class="training-filter-btn ${currentAdminWorkspaceMode === 'cashier' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 12px;">
               Cashier View
 </button>
+<button type="button" id="adm-calm-toggle-btn" onclick="if(typeof toggleAllAdminDashboardCards==='function') toggleAllAdminDashboardCards()" class="co-subtle-toggle-btn" style="font-size: 11px; padding: 5px 10px; margin-left: 2px;" title="Collapse or expand all reference drawers on the Admin Dashboard">
+              ▾ Expand All
+</button>
 </div>
 </div>
 <div id="admin-top-reports-only-bar">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-bottom: 6px;" id="admin-live-kpi-strip"></div>
-<div id="admin-pnl-pulse-home-slot" style="margin-top: 8px; margin-bottom: 6px;"></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 8px;" id="admin-live-kpi-strip"></div>
+<div id="admin-attention-inbox" style="margin-top: 6px; margin-bottom: 8px;"></div>
+<div id="admin-pnl-pulse-home-slot" style="margin-top: 6px; margin-bottom: 6px;"></div>
 </div>
 `;
 } else {
@@ -5264,15 +5268,6 @@ Order History ➔
 <div id="admin-requests-and-feedback-summary"></div>
 </div>
 </div>
-<div class="section-title" style="margin-top: 18px; margin-bottom: 8px;">Individual Tasks & Checklists</div>
-<div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
-<button type="button" class="home-pill-btn primary" style="flex: 1; padding: 11px 16px; font-size: 13px;" onclick="startNewSession()">
-              Start Daily Count
-</button>
-<button type="button" class="home-pill-btn" style="flex: 1; padding: 11px 16px; font-size: 13px;" onclick="goToManualOrder()">
-              Kitchen Order Form
-</button>
-</div>
 `;
 }
 };
@@ -5282,24 +5277,31 @@ injectV69StylesAndChrome();
 _v68RenderAdminCC();
 const isAdminOverview = isAdminUser(currentLoggedInUser) && currentAdminWorkspaceMode === 'admin';
 const topKitchenBtnGroup = document.querySelector('#view-home .role-kitchen-only > .home-btn-group');
+const topKitchenLevelsWidget = document.querySelector('#view-home .role-kitchen-only > .levels-widget');
+const chefTimesheetHomeCard = document.getElementById('chef-home-timesheet-card');
 const topSessionDisplay = document.getElementById('home-session-display');
 const topStudioKpis = document.getElementById('home-studio-kpis');
 const topReportsBar = document.getElementById('admin-top-reports-only-bar');
 const adminWrapEl = document.getElementById('admin-command-center-wrap');
 const adminPanelsEl = document.getElementById('admin-overview-panels');
+const calmToggleBtn = document.getElementById('adm-calm-toggle-btn');
 if (adminWrapEl) adminWrapEl.style.display = isAdminUser(currentLoggedInUser) ? 'block' : 'none';
 if (adminPanelsEl) adminPanelsEl.style.display = isAdminOverview ? 'block' : 'none';
 if (topKitchenBtnGroup) topKitchenBtnGroup.style.display = isAdminOverview ? 'none' : '';
+if (topKitchenLevelsWidget) topKitchenLevelsWidget.style.display = isAdminOverview ? 'none' : '';
+if (chefTimesheetHomeCard) chefTimesheetHomeCard.style.display = isAdminOverview ? 'none' : '';
 if (topSessionDisplay) topSessionDisplay.style.display = isAdminOverview ? 'none' : '';
 if (topStudioKpis) topStudioKpis.style.display = isAdminOverview ? 'none' : '';
 if (topReportsBar) topReportsBar.style.display = isAdminOverview ? 'block' : 'none';
+if (calmToggleBtn) calmToggleBtn.style.display = isAdminOverview ? '' : 'none';
 const kpiStrip = document.getElementById('admin-live-kpi-strip');
 if (kpiStrip && kpiStrip.children.length >= 4) {
 kpiStrip.children[0].onclick = openLowPrepAlertsModal;
-kpiStrip.children[1].onclick = () => openTodayLogsModal();
+kpiStrip.children[1].onclick = () => switchView('history');
 kpiStrip.children[2].onclick = openAdminChecklistsReportModal;
 kpiStrip.children[3].onclick = openAdminLowSuppliesReportModal;
 }
+if (typeof renderAdminAttentionInbox_ === 'function') renderAdminAttentionInbox_();
 };
 const _v69RenderTrainingGuides = renderTrainingGuides;
 renderTrainingGuides = function() {

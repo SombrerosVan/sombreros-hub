@@ -7052,7 +7052,7 @@ onDone({ ok: false, error: 'Open via your deployed Google Apps Script Web App UR
 function renderAdminAskGeminiHomeCard() {
 const box = document.getElementById('admin-ask-gemini-home-box');
 if (!box) return;
-if (!isAdminUser(currentLoggedInUser)) {
+if (!isAdminUser(currentLoggedInUser) || (typeof currentAdminWorkspaceMode !== 'undefined' && currentAdminWorkspaceMode !== 'admin')) {
 box.style.display = 'none';
 box.innerHTML = '';
 return;
@@ -7075,12 +7075,13 @@ const answerHtml = _geminiIsLoading
 : '');
 
 box.innerHTML = `<div class="ask-gemini-card">
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
 <div style="font-size:12px; font-weight:900; color:#818CF8; letter-spacing:0.04em; text-transform:uppercase;">
 ✦ Ask Sombreros AI — Quick Store Answers
 </div>
 <span style="font-size:10.5px; color:var(--text-muted);">Cash-outs, safe balance, prep levels &amp; catering</span>
 </div>
+<div class="adm-ai-body" style="margin-top:8px;">
 <div style="display:flex; gap:7px; align-items:center; margin-bottom:8px;">
 <input type="text" id="ask-gemini-input" value="${escapeCashOutHtml(_geminiLastQuestion)}" placeholder="Ask anything… e.g. What was the total cash-outs this week?" onkeydown="if (event.key === 'Enter') { event.preventDefault(); submitAskGeminiQuestion(); }" class="notes-box" style="flex:1; min-height:38px; margin-bottom:0; padding:7px 11px; font-size:13px;">
 <button type="button" onclick="submitAskGeminiQuestion()" style="background:#6366F1; color:#FFFFFF; border:none; border-radius:10px; padding:9px 15px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
@@ -7094,7 +7095,14 @@ Ask ➔
 <button type="button" class="ask-gemini-chip" onclick="runAskGeminiQuickChip('upcoming_catering')">🍽 Upcoming Catering</button>
 </div>
 ${answerHtml}
+</div>
 </div>`;
+if ((_geminiIsLoading || _geminiLastAnswer) && typeof setAdminCardCollapsedState_ === 'function') {
+setAdminCardCollapsedState_('adm_ask_ai', false);
+}
+if (typeof attachCollapsibleToAllAdminDashboardCards === 'function') {
+setTimeout(attachCollapsibleToAllAdminDashboardCards, 30);
+}
 }
 
 
@@ -13195,6 +13203,13 @@ function renderAdminHomeGroceryQuickStrip() {
 const adminPanels = document.getElementById('admin-overview-panels');
 if (!adminPanels || !isAdminUser(currentLoggedInUser)) return;
 let strip = document.getElementById('admin-home-grocery-quick-strip');
+const openList = (groceryRestockOrders || []).filter(g => g && g.status !== 'received' && g.status !== 'cancelled');
+const reqCnt = openList.filter(g => (g.status || 'requested') === 'requested').length;
+const ordCnt = openList.length - reqCnt;
+if ((reqCnt === 0 && ordCnt === 0) || (typeof currentAdminWorkspaceMode !== 'undefined' && currentAdminWorkspaceMode !== 'admin')) {
+if (strip) strip.style.display = 'none';
+return;
+}
 if (!strip) {
 strip = document.createElement('div');
 strip.id = 'admin-home-grocery-quick-strip';
@@ -13206,12 +13221,10 @@ adminPanels.insertBefore(strip, coinsStrip.nextSibling);
 adminPanels.prepend(strip);
 }
 }
-const openList = (groceryRestockOrders || []).filter(g => g && g.status !== 'received' && g.status !== 'cancelled');
-const reqCnt = openList.filter(g => (g.status || 'requested') === 'requested').length;
-const ordCnt = openList.length - reqCnt;
+strip.style.display = 'block';
 strip.innerHTML = `<div class="history-card" style="margin-bottom:0; padding:10px 14px; border-left:4px solid ${reqCnt > 0 ? 'var(--amber-zone)' : 'var(--brand-teal)'}; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
 <div>
-<div style="font-size:12.5px; font-weight:800; color:var(--text-main);">🛒 Grocery Store Restock <span style="font-size:10px; font-weight:800; color:var(--brand-teal); margin-left:4px;">v189</span></div>
+<div style="font-size:12.5px; font-weight:800; color:var(--text-main);">🛒 Grocery Store Restock</div>
 <div style="font-size:11px; color:var(--text-muted);">${reqCnt > 0 ? `<strong style="color:var(--amber-zone);">${reqCnt} requested</strong>` : '0 requested'} · ${ordCnt} awaiting delivery</div>
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -14044,6 +14057,13 @@ function renderAdminHomeTimesheetStrip() {
 const adminPanels = document.getElementById('admin-overview-panels');
 if (!adminPanels || !isAdminUser(currentLoggedInUser)) return;
 let strip = document.getElementById('admin-home-timesheet-strip');
+const active = (timesheetEntries || []).filter(t => t && !t.deleted);
+const liveNow = active.filter(t => t.status === 'clocked_in' && !t.clockOut);
+const pendingRev = active.filter(t => t.status === 'pending').length;
+if ((pendingRev === 0 && liveNow.length === 0) || (typeof currentAdminWorkspaceMode !== 'undefined' && currentAdminWorkspaceMode !== 'admin')) {
+if (strip) strip.style.display = 'none';
+return;
+}
 if (!strip) {
 strip = document.createElement('div');
 strip.id = 'admin-home-timesheet-strip';
@@ -14052,9 +14072,7 @@ const grStrip = document.getElementById('admin-home-grocery-quick-strip');
 if (grStrip && grStrip.nextSibling) adminPanels.insertBefore(strip, grStrip.nextSibling);
 else adminPanels.prepend(strip);
 }
-const active = (timesheetEntries || []).filter(t => t && !t.deleted);
-const liveNow = active.filter(t => t.status === 'clocked_in' && !t.clockOut);
-const pendingRev = active.filter(t => t.status === 'pending').length;
+strip.style.display = 'block';
 const period = tsGetActivePeriodBounds();
 const oscarPeriod = active.filter(t => String(t.staff || '').toLowerCase() === 'oscar' && t.dateKey >= period.startKey && t.dateKey <= period.endKey && t.clockOut);
 const oscarPay = tsCalculatePayrollForEntries(oscarPeriod, 'Oscar');
@@ -14067,7 +14085,6 @@ strip.innerHTML = `<div class="history-card" style="margin-bottom:0; padding:10p
 <div>
 <div style="font-size:12.5px; font-weight:800; color:var(--text-main); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
 <span>⏱ Chef Timesheets &amp; Payroll</span>
-<span style="font-size:10px; font-weight:800; color:var(--brand-teal);">v170</span>
 ${liveTag}
 </div>
 <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
@@ -24003,6 +24020,13 @@ function updateMarginThresholdSetting(key, rawVal) {
   if (typeof renderAdminMarginSummaryCard === 'function') renderAdminMarginSummaryCard();
 }
 
+var _miShowThresholds = false;
+
+function toggleMarginIntelThresholds() {
+  _miShowThresholds = !_miShowThresholds;
+  renderMarginIntelView();
+}
+
 function openMarginIntelView(initialTab) {
   if (!isAdminUser(currentLoggedInUser)) {
     if (typeof showTopToast === 'function') {
@@ -24012,6 +24036,30 @@ function openMarginIntelView(initialTab) {
   }
   if (initialTab) _miActiveTab = initialTab;
   if (typeof switchView === 'function') switchView('margin-intel');
+  if (_miActiveTab === 'graph') {
+    document.querySelectorAll('.menu-item, .rail-nav-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById('nav-price-history')?.classList.add('active');
+    document.getElementById('rail-price-history')?.classList.add('active');
+  }
+}
+
+function openProductPriceHistoryView() {
+  openMarginIntelView('graph');
+}
+
+function openMonthlyPnlView() {
+  if (!isAdminUser(currentLoggedInUser)) {
+    if (typeof showTopToast === 'function') {
+      showTopToast({ title: 'Admin Access Required', message: 'Monthly P&L & Ledger is available for Admin accounts.', variant: 'amber', durationMs: 2600 });
+    }
+    return;
+  }
+  if (typeof switchView === 'function') switchView('cashout');
+  if (typeof setCashOutActiveTab === 'function') setCashOutActiveTab('reconcile');
+  if (typeof setAdminCashOutSubTab === 'function') setAdminCashOutSubTab('ledger');
+  document.querySelectorAll('.menu-item, .rail-nav-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('nav-monthly-pnl')?.classList.add('active');
+  document.getElementById('rail-monthly-pnl')?.classList.add('active');
 }
 
 function getPriceGraphProductPool_() {
@@ -25230,11 +25278,40 @@ function renderMarginIntelView() {
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
         ${_saReturnToProductName ? `<button type="button" class="co-subtle-toggle-btn active-chip" style="padding:6px 11px; font-size:11px;" onclick="const pn=_saReturnToProductName; _saReturnToProductName=''; openProductAnalyticsFor(pn);">← Back to ${escapeCashOutHtml(_saReturnToProductName)}</button>` : ''}
+        <button type="button" class="co-subtle-toggle-btn ${_miShowThresholds ? 'active-chip' : ''}" style="padding:6px 10px; font-size:11px;" onclick="toggleMarginIntelThresholds()" title="Adjust red/amber/target margin and cost spike % thresholds">⚙ Thresholds</button>
         <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${_miSyncProgress.active ? 'disabled' : ''} onclick="syncMarginIntelPosPricesFast(true)">${_miSyncProgress.active ? '⏳ Syncing…' : '↻ Sync POS Prices'}</button>
       </div>
     </div>
 
     ${progressBannerHtml}
+
+    <!-- 4-Tab Switcher (Prominent right at top) -->
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'alerts' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('alerts')">⚠ Margin Alerts (${stats.allFlagged.length})</button>
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'graph' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800; ${_miActiveTab === 'graph' ? '' : 'border-color:var(--brand-teal); color:var(--brand-teal);'}" onclick="setMarginIntelTab('graph')">📈 Product Price History</button>
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'spikes' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('spikes')">🔥 Cost Spikes &amp; Creep${_miSpikesCache && Array.isArray(_miSpikesCache.spikes) ? (' (' + _miSpikesCache.spikes.length + ')') : ''}</button>
+      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'scorecard' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('scorecard')">📊 Supplier Scorecard${_miScorecardCache && Array.isArray(_miScorecardCache.suppliers) ? (' (' + _miScorecardCache.suppliers.length + ')') : ''}</button>
+    </div>
+
+    ${_miShowThresholds ? `<!-- Configurable Warning Threshold Bar (Toggle via ⚙ Thresholds) -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px; padding:10px 12px; background:var(--card-bg); border:1px solid var(--brand-teal); border-radius:11px;">
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:var(--brand-red); text-transform:uppercase; margin-bottom:3px;">Critical Red ≤ %</label>
+        <input type="number" min="0" max="75" value="${cfg.criticalPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('criticalPct', this.value)">
+      </div>
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase; margin-bottom:3px;">Low Amber ≤ %</label>
+        <input type="number" min="5" max="85" value="${cfg.lowPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('lowPct', this.value)">
+      </div>
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase; margin-bottom:3px;">Target Margin %</label>
+        <input type="number" min="15" max="85" value="${cfg.targetPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('targetPct', this.value)">
+      </div>
+      <div>
+        <label style="display:block; font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase; margin-bottom:3px;">Cost Spike ≥ %</label>
+        <input type="number" min="5" max="200" value="${cfg.spikePct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('spikePct', this.value)">
+      </div>
+    </div>` : ''}
 
     <!-- Top Margin KPI Strip (Clickable quick-nav back to Margin Alerts) -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:12px;">
@@ -25266,34 +25343,6 @@ function renderMarginIntelView() {
         </div>
         <div style="font-size:18px; font-weight:900; color:var(--text-main); margin-top:2px;">${stats.pricedCount}${stats.missing.length > 0 ? ` <span style="font-size:10.5px; font-weight:700; color:var(--text-muted);">(${stats.missing.length} missing)</span>` : ''}</div>
       </button>
-    </div>
-
-    <!-- Configurable Warning Threshold Bar -->
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px; padding:10px 12px; background:var(--card-bg); border:1px solid var(--card-border); border-radius:11px;">
-      <div>
-        <label style="display:block; font-size:10px; font-weight:800; color:var(--brand-red); text-transform:uppercase; margin-bottom:3px;">Critical Red ≤ %</label>
-        <input type="number" min="0" max="75" value="${cfg.criticalPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('criticalPct', this.value)">
-      </div>
-      <div>
-        <label style="display:block; font-size:10px; font-weight:800; color:var(--amber-zone); text-transform:uppercase; margin-bottom:3px;">Low Amber ≤ %</label>
-        <input type="number" min="5" max="85" value="${cfg.lowPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('lowPct', this.value)">
-      </div>
-      <div>
-        <label style="display:block; font-size:10px; font-weight:800; color:var(--green-zone); text-transform:uppercase; margin-bottom:3px;">Target Margin %</label>
-        <input type="number" min="15" max="85" value="${cfg.targetPct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('targetPct', this.value)">
-      </div>
-      <div>
-        <label style="display:block; font-size:10px; font-weight:800; color:#38BDF8; text-transform:uppercase; margin-bottom:3px;">Cost Spike ≥ %</label>
-        <input type="number" min="5" max="200" value="${cfg.spikePct}" class="notes-box" style="min-height:32px; margin-bottom:0; padding:4px 8px; font-size:12.5px; font-weight:800;" onchange="updateMarginThresholdSetting('spikePct', this.value)">
-      </div>
-    </div>
-
-    <!-- 4-Tab Switcher -->
-    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
-      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'alerts' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('alerts')">⚠ Margin Alerts (${stats.allFlagged.length})</button>
-      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'spikes' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('spikes')">🔥 Cost Spikes &amp; Creep${_miSpikesCache && Array.isArray(_miSpikesCache.spikes) ? (' (' + _miSpikesCache.spikes.length + ')') : ''}</button>
-      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'scorecard' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('scorecard')">📊 Supplier Scorecard${_miScorecardCache && Array.isArray(_miScorecardCache.suppliers) ? (' (' + _miScorecardCache.suppliers.length + ')') : ''}</button>
-      <button type="button" class="co-subtle-toggle-btn ${_miActiveTab === 'graph' ? 'active-chip' : ''}" style="padding:7px 12px; font-size:12px; font-weight:800;" onclick="setMarginIntelTab('graph')">📈 Price History Graph</button>
     </div>
   `;
 
@@ -25720,9 +25769,20 @@ function renderMarginIntelView() {
 }
 
 // =========================================================================
-// PERSISTENT ADMIN DASHBOARD CARD MINIMIZER (Remembers Collapsed State!)
-// + Slim Pricing & Margin Alerts Quick-Link Card on Admin Dashboard
+// QUIET-UNTIL-NEEDED ADMIN DASHBOARD + PERSISTENT CARD MINIMIZER (v269)
 // =========================================================================
+const ADMIN_DASHBOARD_DEFAULT_COLLAPSED_ = {
+  adm_pnl_pulse: true,
+  adm_sales_pulse: true,
+  adm_margin_watch: true,
+  adm_ask_ai: true,
+  adm_today_shifts: true,
+  adm_checklists_status: true,
+  adm_incoming_orders: true,
+  adm_low_supplies: true,
+  adm_requests_feedback: true
+};
+
 function getAdminCollapsedCardsMap_() {
   try {
     const raw = safeStorageGet(SOMBREROS_ADMIN_COLLAPSE_KEY, '');
@@ -25734,15 +25794,191 @@ function getAdminCollapsedCardsMap_() {
   return {};
 }
 
+function isAdminCardCollapsed_(cardId) {
+  const map = getAdminCollapsedCardsMap_();
+  if (Object.prototype.hasOwnProperty.call(map, cardId)) return Boolean(map[cardId]);
+  if (cardId === 'adm_incoming_orders') {
+    const hasPending = (sessionHistory || []).some(s => s && s.items && Object.keys(s.items).length > 0 && ((s.orderStatus || 'requested') === 'requested' || s.orderStatus === 'partial'));
+    return !hasPending;
+  }
+  return Boolean(ADMIN_DASHBOARD_DEFAULT_COLLAPSED_[cardId]);
+}
+
 function setAdminCardCollapsedState_(cardId, isCollapsed) {
   const map = getAdminCollapsedCardsMap_();
   map[cardId] = Boolean(isCollapsed);
   safeStorageSet(SOMBREROS_ADMIN_COLLAPSE_KEY, JSON.stringify(map));
 }
 
+function updateAdminCalmToggleBtn_() {
+  const btn = document.getElementById('adm-calm-toggle-btn');
+  if (!btn) return;
+  const ids = Object.keys(ADMIN_DASHBOARD_DEFAULT_COLLAPSED_);
+  const expandedCount = ids.filter(id => !isAdminCardCollapsed_(id)).length;
+  if (expandedCount > 2) {
+    btn.textContent = '▸ Calm Mode';
+    btn.title = 'Collapse all reference cards into 1-line summaries';
+  } else {
+    btn.textContent = '▾ Expand All';
+    btn.title = 'Expand all reference cards on the Admin Dashboard';
+  }
+}
+
+function toggleAllAdminDashboardCards() {
+  const ids = Object.keys(ADMIN_DASHBOARD_DEFAULT_COLLAPSED_);
+  const expandedCount = ids.filter(id => !isAdminCardCollapsed_(id)).length;
+  const collapseAll = expandedCount > 2;
+  const map = getAdminCollapsedCardsMap_();
+  ids.forEach(id => { map[id] = collapseAll; });
+  safeStorageSet(SOMBREROS_ADMIN_COLLAPSE_KEY, JSON.stringify(map));
+  attachCollapsibleToAllAdminDashboardCards();
+}
+
+function renderAdminAttentionInbox_() {
+  const box = document.getElementById('admin-attention-inbox');
+  if (!box) return;
+  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+
+  const items = [];
+  const realOrders = (sessionHistory || []).filter(s => s && s.items && Object.keys(s.items).length > 0 && (s.orderStatus || 'requested') !== 'synced');
+  const reqOrders = realOrders.filter(s => (s.orderStatus || 'requested') === 'requested');
+  const partialOrders = realOrders.filter(s => s.orderStatus === 'partial');
+  if (reqOrders.length > 0) {
+    items.push({
+      accent: '#EF4444',
+      icon: '📋',
+      title: `${reqOrders.length} Pending Order Request${reqOrders.length === 1 ? '' : 's'}`,
+      sub: 'Staff requests waiting to be ordered',
+      btnLabel: 'Review Orders ➔',
+      onclick: "switchView('history')"
+    });
+  }
+  if (partialOrders.length > 0) {
+    items.push({
+      accent: 'var(--red-zone)',
+      icon: '⚠',
+      title: `${partialOrders.length} Short / Missing Deliver${partialOrders.length === 1 ? 'y' : 'ies'}`,
+      sub: 'Items marked short on delivery',
+      btnLabel: 'Inspect ➔',
+      onclick: "switchView('history')"
+    });
+  }
+
+  const grocReq = (typeof groceryRestockOrders !== 'undefined' && Array.isArray(groceryRestockOrders))
+    ? groceryRestockOrders.filter(g => g && (g.status || 'requested') === 'requested').length
+    : 0;
+  if (grocReq > 0) {
+    items.push({
+      accent: 'var(--amber-zone)',
+      icon: '🛒',
+      title: `${grocReq} Grocery Restock Request${grocReq === 1 ? '' : 's'}`,
+      sub: 'Retail items flagged by staff for restock',
+      btnLabel: 'Open Restock ➔',
+      onclick: "switchView('history'); setTimeout(()=>{ const el=document.getElementById('history-grocery-restock-section'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 120);"
+    });
+  }
+
+  const pendingCO = (cashOutEntries || []).filter(e => (e.status || 'Pending') !== 'Verified').length;
+  if (pendingCO > 0) {
+    items.push({
+      accent: 'var(--amber-zone)',
+      icon: '💵',
+      title: `${pendingCO} Unverified Cash-Out Envelope${pendingCO === 1 ? '' : 's'}`,
+      sub: 'Waiting for admin recount & sign-off',
+      btnLabel: 'Verify ➔',
+      onclick: "switchView('cashout')"
+    });
+  }
+
+  const pendingTs = (typeof timesheetEntries !== 'undefined' && Array.isArray(timesheetEntries))
+    ? timesheetEntries.filter(t => t && !t.deleted && t.status === 'pending').length
+    : 0;
+  if (pendingTs > 0) {
+    items.push({
+      accent: '#38BDF8',
+      icon: '⏱',
+      title: `${pendingTs} Timesheet Entr${pendingTs === 1 ? 'y' : 'ies'} Pending Approval`,
+      sub: 'Logged hours ready for payroll check',
+      btnLabel: 'Approve ➔',
+      onclick: "switchView('timesheets')"
+    });
+  }
+
+  if (typeof getExpirationStats === 'function') {
+    const expSt = getExpirationStats();
+    const expNeed = (expSt.expiredCount || 0) + (expSt.requestsCount || 0);
+    if (expNeed > 0) {
+      items.push({
+        accent: expSt.expiredCount > 0 ? 'var(--red-zone)' : 'var(--amber-zone)',
+        icon: '⏳',
+        title: `${expSt.expiredCount > 0 ? (expSt.expiredCount + ' Expired') : ''}${expSt.expiredCount > 0 && expSt.requestsCount > 0 ? ' · ' : ''}${expSt.requestsCount > 0 ? (expSt.requestsCount + ' Discount Request' + (expSt.requestsCount === 1 ? '' : 's')) : ''}`,
+        sub: 'Grocery shelf expiration alerts',
+        btnLabel: 'Expiration ➔',
+        onclick: "switchView('expiration')"
+      });
+    }
+  }
+
+  const openFeedback = (typeof teamFeedbackItems !== 'undefined' && Array.isArray(teamFeedbackItems))
+    ? teamFeedbackItems.filter(f => f && (f.status || 'open') === 'open').length
+    : 0;
+  if (openFeedback > 0) {
+    items.push({
+      accent: '#A855F7',
+      icon: '💡',
+      title: `${openFeedback} Open Team Idea${openFeedback === 1 ? '' : 's'} / Bottleneck${openFeedback === 1 ? '' : 's'}`,
+      sub: 'Staff suggestions awaiting review',
+      btnLabel: 'View ➔',
+      onclick: "switchView('feedback')"
+    });
+  }
+
+  const activeCoinReqs = (typeof getActiveChangeRequestsList === 'function') ? getActiveChangeRequestsList().length : 0;
+
+  if (items.length === 0 && activeCoinReqs === 0) {
+    box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 13px; background:rgba(16,185,129,0.09); border:1px solid rgba(16,185,129,0.35); border-left:4px solid var(--green-zone); border-radius:11px;">
+      <div style="font-size:12px; font-weight:800; color:var(--green-zone);">✓ All caught up — no pending orders, cash-outs, restock requests, or approvals right now.</div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="openStoreAnalyticsView('today','store')">📊 Sales</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="openProductPriceHistoryView()">📈 Price History</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="openMonthlyPnlView()">💵 Monthly P&amp;L</button>
+      </div>
+    </div>`;
+    return;
+  }
+
+  if (items.length === 0) {
+    box.innerHTML = '';
+    return;
+  }
+
+  box.innerHTML = `<div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--amber-zone); border-radius:12px; padding:10px 12px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+      <span style="font-size:11px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">⚡ Needs Your Attention (${items.length})</span>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="openProductPriceHistoryView()">📈 Price History</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="openMonthlyPnlView()">💵 Monthly P&amp;L</button>
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:7px;">
+      ${items.map(it => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${it.accent}; border-radius:9px;">
+        <div style="min-width:0; flex:1;">
+          <div style="font-size:12px; font-weight:800; color:var(--text-main);">${it.icon} ${it.title}</div>
+          <div style="font-size:10.5px; color:var(--text-muted);">${it.sub}</div>
+        </div>
+        <button type="button" onclick="${it.onclick}" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:10.5px; font-weight:800; border-color:${it.accent}; color:${it.accent}; white-space:nowrap;">${it.btnLabel}</button>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
 function applyAdminCardCollapseVisual_(cardEl, cardId) {
   if (!cardEl || !cardId) return;
-  const collapsed = Boolean(getAdminCollapsedCardsMap_()[cardId]);
+  const collapsed = isAdminCardCollapsed_(cardId);
   const children = Array.from(cardEl.children);
   if (children.length < 2) return;
   const headerEl = children[0];
@@ -25754,9 +25990,10 @@ function applyAdminCardCollapseVisual_(cardEl, cardId) {
     btn.style.cssText = 'padding:3px 8px; font-size:11px; font-weight:900; line-height:1.2; margin-left:6px; flex:none;';
     btn.onclick = function(ev) {
       ev.stopPropagation();
-      const next = !Boolean(getAdminCollapsedCardsMap_()[cardId]);
+      const next = !isAdminCardCollapsed_(cardId);
       setAdminCardCollapsedState_(cardId, next);
       applyAdminCardCollapseVisual_(cardEl, cardId);
+      updateAdminCalmToggleBtn_();
     };
     headerEl.appendChild(btn);
   }
@@ -25791,7 +26028,7 @@ function renderAdminMarginSummaryCard() {
   card.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
       <div>
-        <div style="font-size:10.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">📈 Pricing &amp; Margin Watch</div>
+        <div style="font-size:10.5px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">📈 Pricing, Margins &amp; Price History</div>
         <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
           <strong style="color:var(--brand-red);">${stats.critical.length} critical (≤${stats.cfg.criticalPct}%)</strong> ·
           <strong style="color:var(--amber-zone);">${stats.low.length} low margin</strong> ·
@@ -25799,12 +26036,13 @@ function renderAdminMarginSummaryCard() {
         </div>
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openMarginIntelView('alerts')">Open Pricing &amp; Margins ➔</button>
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openMarginIntelView('alerts')">Open ➔</button>
       </div>
     </div>
     <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="openProductPriceHistoryView()">📈 Product Price History</button>
       <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="openMarginIntelView('spikes')">🔥 Cost Spikes</button>
-      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="openMarginIntelView('graph')">📈 Price History Graph</button>
+      <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;" onclick="openMarginIntelView('scorecard')">📊 Supplier Scorecard</button>
     </div>
   `;
 }
@@ -25814,10 +26052,13 @@ function attachCollapsibleToAllAdminDashboardCards() {
   const wrap = document.getElementById('admin-overview-panels');
   if (!wrap) return;
 
-  // Map every dashboard card inside #admin-overview-panels to a stable persistent ID
+  // Map every dashboard card inside Admin Overview to a stable persistent ID
   const candidates = [];
   const pnlCard = document.querySelector('#admin-pnl-pulse-home-slot > .levels-widget');
   if (pnlCard) candidates.push({ id: 'adm_pnl_pulse', el: pnlCard });
+
+  const salesCard = document.getElementById('admin-store-sales-pulse-card');
+  if (salesCard) candidates.push({ id: 'adm_sales_pulse', el: salesCard });
 
   const marginCard = document.getElementById('admin-margin-alerts-link-card');
   if (marginCard) candidates.push({ id: 'adm_margin_watch', el: marginCard });
@@ -25825,8 +26066,11 @@ function attachCollapsibleToAllAdminDashboardCards() {
   const aiCard = wrap.querySelector('.ask-gemini-card') || document.querySelector('#view-home .ask-gemini-card');
   if (aiCard) candidates.push({ id: 'adm_ask_ai', el: aiCard });
 
+  const shiftCard = document.getElementById('admin-today-shift-bar');
+  if (shiftCard && shiftCard.style.display !== 'none') candidates.push({ id: 'adm_today_shifts', el: shiftCard });
+
   wrap.querySelectorAll('.levels-widget').forEach((el, idx) => {
-    if (el === pnlCard || el === marginCard) return;
+    if (el === pnlCard || el === marginCard || el === salesCard) return;
     let cid = '';
     if (el.querySelector('#admin-incoming-orders-feed')) cid = 'adm_incoming_orders';
     else if (el.querySelector('#admin-checklists-status-grid')) cid = 'adm_checklists_status';
@@ -25837,6 +26081,7 @@ function attachCollapsibleToAllAdminDashboardCards() {
   });
 
   candidates.forEach(c => applyAdminCardCollapseVisual_(c.el, c.id));
+  updateAdminCalmToggleBtn_();
 }
 
 (function hookMarginIntelAndDashboardCollapseV214() {
@@ -26782,8 +27027,9 @@ function renderStoreAnalyticsView() {
         <div class="section-title" style="margin:0;">Store Sales &amp; Analytics</div>
         <div style="font-size:11.5px; color:var(--text-muted);">Track whole-store sales vs. last week, or switch to Product Analytics to inspect any item by hour &amp; filling.</div>
       </div>
-      <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;" onclick="openMarginIntelView('all_products')">📈 Pricing &amp; Margins</button>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="openProductPriceHistoryView()">📈 Price History</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;" onclick="openMarginIntelView('alerts')">⚠ Margins</button>
         <button type="button" class="co-subtle-toggle-btn" style="padding:6px 11px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" ${(_saLoading || _saProdDetailLoading) ? 'disabled' : ''} onclick="${_saMainTab === 'product' ? 'loadSelectedProductAnalyticsNow(true)' : 'loadStoreAnalyticsDataNow(true)'}">${(_saLoading || _saProdDetailLoading) ? '⏳ Loading…' : '↻ Refresh'}</button>
       </div>
     </div>
@@ -27267,15 +27513,14 @@ function renderAdminSalesPulseMiniCard() {
   if (!todayData) {
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <div>
-          <div style="font-size:12px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Store Sales Pulse (Today vs. Last Week)</div>
-          <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">See today's live sales pace, Kitchen vs. Store split, and profit kept.</div>
+        <div style="font-size:11.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Store Sales Pulse (Today vs. Last Week)</div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="_saMainTab='store'; _saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; setAdminCardCollapsedState_('adm_sales_pulse', false); loadStoreAnalyticsDataNow(false);">↻ Load Today</button>
+          <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:4px 9px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Open ➔</button>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="_saMainTab='store'; _saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(false);">↻ Load Today</button>
-          <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 10px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Open Analytics ➔</button>
-        </div>
-      </div>`;
+      </div>
+      <div style="font-size:11.5px; color:var(--text-muted); margin-top:6px;">Tap <strong>↻ Load Today</strong> to pull live sales pace, Kitchen vs. Store split, and profit kept.</div>`;
+    if (typeof attachCollapsibleToAllAdminDashboardCards === 'function') setTimeout(attachCollapsibleToAllAdminDashboardCards, 30);
     return;
   }
 
@@ -27299,21 +27544,20 @@ function renderAdminSalesPulseMiniCard() {
 
   card.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-      <div style="flex:1; min-width:210px;">
-        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-          <span style="font-size:11.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Today's Sales:</span>
-          <strong style="font-size:16px; color:var(--text-main);">$${rev.toFixed(2)}</strong>
-          ${diffP !== null && diffP !== undefined ? `<span style="font-size:11px; font-weight:900; color:${isUp ? 'var(--green-zone)' : 'var(--brand-red)'};">${isUp ? '▲ +' : '▼ -'}${Math.abs(diffP)}% vs last wk</span>` : ''}
-        </div>
-        <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">
-          🌮 Kitchen <strong style="color:var(--amber-zone);">${kitPct}%</strong> ($${kitS.toFixed(0)}) · 🛒 Store <strong style="color:#38BDF8;">${stoPct}%</strong> ($${stoS.toFixed(0)}) · Est. Margin <strong style="color:var(--green-zone);">~${todayData.overallMarginPct}%</strong>
-        </div>
+      <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+        <span style="font-size:11.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Today's Sales:</span>
+        <strong style="font-size:15px; color:var(--text-main);">$${rev.toFixed(2)}</strong>
+        ${diffP !== null && diffP !== undefined ? `<span style="font-size:11px; font-weight:900; color:${isUp ? 'var(--green-zone)' : 'var(--brand-red)'};">${isUp ? '▲ +' : '▼ -'}${Math.abs(diffP)}% vs last wk</span>` : ''}
       </div>
       <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;" onclick="_saMainTab='store'; _saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(true)">↻</button>
-        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:5px 11px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Full Analytics ➔</button>
+        <button type="button" class="co-subtle-toggle-btn" style="padding:4px 8px; font-size:11px;" onclick="_saMainTab='store'; _saPeriod='today'; _saTargetDate='${escapeCashOutHtml(todayK)}'; loadStoreAnalyticsDataNow(true)">↻</button>
+        <button type="button" class="co-subtle-toggle-btn active-chip" style="padding:4px 9px; font-size:11px;" onclick="openStoreAnalyticsView('today', 'store')">Open ➔</button>
       </div>
+    </div>
+    <div style="font-size:11.5px; color:var(--text-muted); margin-top:6px;">
+      🌮 Kitchen <strong style="color:var(--amber-zone);">${kitPct}%</strong> ($${kitS.toFixed(0)}) · 🛒 Store <strong style="color:#38BDF8;">${stoPct}%</strong> ($${stoS.toFixed(0)}) · Est. Margin <strong style="color:var(--green-zone);">~${todayData.overallMarginPct}%</strong>
     </div>`;
+  if (typeof attachCollapsibleToAllAdminDashboardCards === 'function') setTimeout(attachCollapsibleToAllAdminDashboardCards, 30);
 }
 
 // Hook mini-card into renderAdminMarginSummaryCard so it always appears on the Admin Dashboard
@@ -27329,6 +27573,8 @@ function renderAdminSalesPulseMiniCard() {
   }
 })();
 if (typeof openStoreStockCountView === 'function' && !window.openStoreStockCountView) window.openStoreStockCountView = openStoreStockCountView;
+if (typeof openProductPriceHistoryView === 'function' && !window.openProductPriceHistoryView) window.openProductPriceHistoryView = openProductPriceHistoryView;
+if (typeof openMonthlyPnlView === 'function' && !window.openMonthlyPnlView) window.openMonthlyPnlView = openMonthlyPnlView;
 if (typeof openPinLoginOverlay === 'function' && !window.openPinLoginOverlay) window.openPinLoginOverlay = openPinLoginOverlay;
 if (typeof closePinLoginOverlay === 'function' && !window.closePinLoginOverlay) window.closePinLoginOverlay = closePinLoginOverlay;
 if (typeof switchView === 'function' && !window.switchView) window.switchView = switchView;
