@@ -5861,21 +5861,505 @@ let cateringEvents = [];
 let cateringPricingConfig = {
 tacoPrice: 4.50,
 quesabirriaPrice: 4.50,
-tamaleDozenPrice: 82.00,
+tamaleDozenPrice: 95.00,
 ricePerGuest: 1.99,
 beansPerGuest: 1.99,
-salsaJarPrice: 8.99,
-horchataPerGuest: 4.00,
+salsaJarPrice: 14.99,
+horchataPerGuest: 4.40,
 tresLechesPerGuest: 4.75,
 aluminumTraysFee: 20.00,
 chafingKitFee: 45.00,
-deliveryFee: 40.00,
+deliveryFee: 60.00,
 staff1Fee: 120.00,
 staff2Fee: 225.00,
 gstRate: 0.05,
 depositRate: 0.50,
 sendCustomerCopyEmail: true
 };
+
+function getDefaultCateringMatrixLocal_() {
+  return {
+    currency: 'CAD',
+    gstRate: 0.05,
+    depositRate: 0.5,
+    salsaJarSize: '500ml',
+    salsaJarPrice: 14.99,
+    salsaMlPerGuest: 35,
+    jarVolumeMl: 500,
+    salsaMinJars: 1,
+    salsaJarsPerGuests: 10,
+    salsaCostPerGuest: 0.5,
+    volumeDiscounts: [
+      { minGuests: 50, rate: 0.05, label: '50+ guests (5% off)' },
+      { minGuests: 75, rate: 0.07, label: '75+ guests (7% off)' },
+      { minGuests: 100, rate: 0.10, label: '100+ guests (10% off)' }
+    ],
+    optionalAddOns: {
+      aluminumPansFlat: 20.0,
+      deliveryFee: 60.0,
+      chafingRacksAndFuel: 45.0,
+      serviceAssistantPerHour: 40.0,
+      serviceAssistantMinHours: 3
+    },
+    items: [
+      { id: 'tacos', label: 'Street Tacos', unitLabel: 'tacos', perGuest: 3, roundUpTo: null, step: 5, min: 0, unitPrice: 4.5, dozenPrice: null, unitCost: 1.61, defaultSelected: true, note: 'Build-your-own kit with warm corn tortillas, cilantro, onion & lime' },
+      { id: 'tamales', label: 'Banana-Leaf Tamales', unitLabel: 'tamales', perGuest: 0.6, roundUpTo: 6, step: 6, min: 0, unitPrice: 7.92, dozenPrice: 95.0, unitCost: 2.95, defaultSelected: true, note: 'Verde (chicken) or Roja (beef) — $95.00/dozen discounted rate' },
+      { id: 'quesabirria', label: 'Mini Quesabirria (4")', unitLabel: 'tacos', perGuest: 1, roundUpTo: null, step: 5, min: 0, unitPrice: 4.5, dozenPrice: null, unitCost: 1.52, defaultSelected: false, note: 'Crisped corn tortillas with Oaxaca cheese, birria & dipping consomé' },
+      { id: 'enchiladas', label: 'Verde Enchiladas', unitLabel: 'enchiladas', perGuest: 1.5, roundUpTo: 3, step: 3, min: 0, unitPrice: 5.5, dozenPrice: null, unitCost: 1.9, defaultSelected: false, note: 'Rolled corn tortillas in roasted tomatillo sauce' },
+      { id: 'riceAndBeans', label: 'Rice & Refried Beans', unitLabel: 'servings', perGuest: 1, roundUpTo: null, step: 5, min: 0, unitPrice: 3.98, dozenPrice: null, unitCost: 1.25, defaultSelected: false, note: 'Mexican red rice & refried beans ($1.99 per side)' },
+      { id: 'horchata', label: 'Horchata Jugs', unitLabel: 'servings', perGuest: 1, roundUpTo: null, step: 5, min: 0, unitPrice: 4.4, dozenPrice: null, unitCost: 1.1, defaultSelected: false, note: 'Cinnamon-rice agua fresca (14 oz/guest incl. jug)' },
+      { id: 'tresLeches', label: 'Tres Leches Cake', unitLabel: 'cakes', perGuest: 1, roundUpTo: null, step: 5, min: 0, unitPrice: 4.75, dozenPrice: null, unitCost: 1.85, defaultSelected: false, note: 'Individual three-milk sponge cake cups' }
+    ],
+    updatedAt: '',
+    updatedBy: ''
+  };
+}
+
+function normalizeCateringMatrixLocal_(raw) {
+  const def = getDefaultCateringMatrixLocal_();
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const add = (src.optionalAddOns && typeof src.optionalAddOns === 'object') ? src.optionalAddOns : {};
+  const num = (v, fb) => { const n = Number(v); return (v !== '' && v !== null && v !== undefined && isFinite(n)) ? n : fb; };
+  const optNum = (v) => { const n = Number(v); return (v !== '' && v !== null && v !== undefined && isFinite(n) && n > 0) ? n : null; };
+  const tiers = (Array.isArray(src.volumeDiscounts) && src.volumeDiscounts.length ? src.volumeDiscounts : def.volumeDiscounts)
+    .map(t => {
+      if (!t || typeof t !== 'object') return null;
+      const mg = Math.max(1, Math.round(num(t.minGuests, 0)));
+      let rt = num(t.rate !== undefined ? t.rate : t.discountRate, 0);
+      if (rt > 1) rt = rt / 100;
+      rt = Math.max(0, Math.min(0.75, Math.round(rt * 10000) / 10000));
+      return mg ? { minGuests: mg, rate: rt, label: String(t.label || (mg + '+ guests (' + Math.round(rt * 100) + '% off)')).trim() } : null;
+    }).filter(Boolean).sort((a, b) => a.minGuests - b.minGuests);
+  const items = (Array.isArray(src.items) && src.items.length ? src.items : def.items)
+    .map((it, idx) => {
+      if (!it || typeof it !== 'object') return null;
+      const id = String(it.id || ('item_' + (idx + 1))).trim();
+      const label = String(it.label || id).trim();
+      return {
+        id,
+        label,
+        unitLabel: String(it.unitLabel || 'units').trim(),
+        perGuest: Math.max(0, Math.round(num(it.perGuest, 1) * 1000) / 1000),
+        roundUpTo: optNum(it.roundUpTo),
+        step: Math.max(1, Math.round(num(it.step, 1))),
+        min: Math.max(0, Math.round(num(it.min, 0))),
+        unitPrice: Math.max(0, Math.round(num(it.unitPrice, 0) * 100) / 100),
+        dozenPrice: optNum(it.dozenPrice),
+        unitCost: Math.max(0, Math.round(num(it.unitCost, 0) * 100) / 100),
+        defaultSelected: Boolean(it.defaultSelected === true || String(it.defaultSelected).toLowerCase() === 'true'),
+        note: String(it.note || '').trim()
+      };
+    }).filter(Boolean);
+  return {
+    currency: String(src.currency || def.currency).trim().toUpperCase() || 'CAD',
+    gstRate: Math.max(0, Math.min(0.5, Math.round(num(src.gstRate, def.gstRate) * 10000) / 10000)),
+    depositRate: Math.max(0, Math.min(1, Math.round(num(src.depositRate, def.depositRate) * 10000) / 10000)),
+    salsaJarSize: String(src.salsaJarSize || def.salsaJarSize).trim() || '500ml',
+    salsaJarPrice: Math.max(0, Math.round(num(src.salsaJarPrice, def.salsaJarPrice) * 100) / 100),
+    salsaMlPerGuest: Math.max(0, Math.round(num(src.salsaMlPerGuest, def.salsaMlPerGuest) * 100) / 100),
+    jarVolumeMl: Math.max(1, Math.round(num(src.jarVolumeMl, def.jarVolumeMl))),
+    salsaMinJars: Math.max(0, Math.round(num(src.salsaMinJars, def.salsaMinJars))),
+    salsaJarsPerGuests: Math.max(1, Math.round(num(src.salsaJarsPerGuests, def.salsaJarsPerGuests))),
+    salsaCostPerGuest: Math.max(0, Math.round(num(src.salsaCostPerGuest, def.salsaCostPerGuest) * 100) / 100),
+    volumeDiscounts: tiers.length ? tiers : def.volumeDiscounts,
+    optionalAddOns: {
+      aluminumPansFlat: Math.max(0, Math.round(num(add.aluminumPansFlat, def.optionalAddOns.aluminumPansFlat) * 100) / 100),
+      deliveryFee: Math.max(0, Math.round(num(add.deliveryFee, def.optionalAddOns.deliveryFee) * 100) / 100),
+      chafingRacksAndFuel: Math.max(0, Math.round(num(add.chafingRacksAndFuel, def.optionalAddOns.chafingRacksAndFuel) * 100) / 100),
+      serviceAssistantPerHour: Math.max(0, Math.round(num(add.serviceAssistantPerHour, def.optionalAddOns.serviceAssistantPerHour) * 100) / 100),
+      serviceAssistantMinHours: Math.max(1, Math.round(num(add.serviceAssistantMinHours, def.optionalAddOns.serviceAssistantMinHours)))
+    },
+    items: items.length ? items : def.items,
+    updatedAt: String(src.updatedAt || ''),
+    updatedBy: String(src.updatedBy || '')
+  };
+}
+
+let cateringMatrixData = getDefaultCateringMatrixLocal_();
+let _cateringMatrixOpen = false;
+let _cateringMatrixLoading = false;
+let _cateringMatrixSaving = false;
+let _cateringMatrixLoadedOnce = false;
+let _cateringMatrixDirty = false;
+let _cateringMatrixLastStatus = '';
+
+function getCateringMatrixFeedUrl() {
+  const base = String(window.SOMBREROS_WEBAPP_URL || cloudWebAppUrl || '').trim().split('?')[0];
+  return base ? (base + '?action=getCateringMatrix') : '';
+}
+
+function copyCateringMatrixFeedUrl() {
+  const url = getCateringMatrixFeedUrl();
+  if (!url) {
+    showInfo('Pair this device with your Apps Script Web App URL in App Settings first.');
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      showTopToast({ title: '✓ JSON Feed URL Copied', message: 'Read-only Catering_Matrix JSON endpoint copied to clipboard.', variant: 'ordered', durationMs: 2800 });
+    }).catch(() => showInfo(url));
+  } else {
+    showInfo(url);
+  }
+}
+
+function loadCateringMatrixFromCloud(forceRefresh) {
+  if (_cateringMatrixLoading) return;
+  if (_cateringMatrixLoadedOnce && !forceRefresh) return;
+  _cateringMatrixLoading = true;
+  if (_cateringMatrixOpen) renderCateringStaffWorkspace();
+  callAppsScriptApi('getCateringMatrix', {}, function(res) {
+    _cateringMatrixLoading = false;
+    _cateringMatrixLoadedOnce = true;
+    if (res && res.ok && Array.isArray(res.items)) {
+      cateringMatrixData = normalizeCateringMatrixLocal_(res);
+      _cateringMatrixDirty = false;
+      _cateringMatrixLastStatus = 'Synced from Catering_Matrix sheet' + (res.updatedBy ? (' · last saved by ' + res.updatedBy) : '');
+    } else if (forceRefresh) {
+      _cateringMatrixLastStatus = 'Using Hub defaults (' + ((res && res.error) || 'deploy latest Code.gs to enable sheet sync') + ')';
+    }
+    if (document.getElementById('view-catering')?.classList.contains('active')) {
+      renderCateringStaffWorkspace();
+    }
+  });
+}
+
+function toggleCateringMatrixEditorPanel(forceOpen) {
+  _cateringMatrixOpen = (forceOpen !== undefined) ? Boolean(forceOpen) : !_cateringMatrixOpen;
+  if (_cateringMatrixOpen && !_cateringMatrixLoadedOnce) {
+    loadCateringMatrixFromCloud(false);
+  }
+  renderCateringStaffWorkspace();
+  if (_cateringMatrixOpen) {
+    setTimeout(() => {
+      const el = document.getElementById('catering-matrix-editor-card');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
+}
+
+function updateCateringMatrixConfigField(fieldPath, rawVal) {
+  const m = cateringMatrixData || getDefaultCateringMatrixLocal_();
+  if (fieldPath.indexOf('optionalAddOns.') === 0) {
+    const k = fieldPath.slice('optionalAddOns.'.length);
+    if (!m.optionalAddOns) m.optionalAddOns = {};
+    m.optionalAddOns[k] = Number(rawVal) || 0;
+  } else if (fieldPath === 'currency' || fieldPath === 'salsaJarSize') {
+    m[fieldPath] = String(rawVal || '').trim();
+  } else {
+    m[fieldPath] = Number(rawVal);
+  }
+  cateringMatrixData = m;
+  _cateringMatrixDirty = true;
+}
+
+function updateCateringMatrixTierField(idx, field, rawVal) {
+  if (!cateringMatrixData || !Array.isArray(cateringMatrixData.volumeDiscounts) || !cateringMatrixData.volumeDiscounts[idx]) return;
+  const t = cateringMatrixData.volumeDiscounts[idx];
+  if (field === 'minGuests') {
+    t.minGuests = Math.max(1, Math.round(Number(rawVal) || 0));
+    t.label = t.minGuests + '+ guests (' + Math.round((Number(t.rate) || 0) * 100) + '% off)';
+  } else if (field === 'rate') {
+    let r = Number(rawVal);
+    if (!isFinite(r) || r < 0) r = 0;
+    if (r > 1) r = r / 100;
+    t.rate = Math.round(r * 10000) / 10000;
+    t.label = t.minGuests + '+ guests (' + Math.round(t.rate * 100) + '% off)';
+  } else if (field === 'label') {
+    t.label = String(rawVal || '').trim();
+  }
+  _cateringMatrixDirty = true;
+}
+
+function addCateringMatrixTierRow() {
+  if (!cateringMatrixData) cateringMatrixData = getDefaultCateringMatrixLocal_();
+  if (!Array.isArray(cateringMatrixData.volumeDiscounts)) cateringMatrixData.volumeDiscounts = [];
+  const lastMin = cateringMatrixData.volumeDiscounts.length
+    ? Number(cateringMatrixData.volumeDiscounts[cateringMatrixData.volumeDiscounts.length - 1].minGuests || 100)
+    : 25;
+  cateringMatrixData.volumeDiscounts.push({ minGuests: lastMin + 25, rate: 0.12, label: (lastMin + 25) + '+ guests (12% off)' });
+  _cateringMatrixDirty = true;
+  renderCateringStaffWorkspace();
+}
+
+function removeCateringMatrixTierRow(idx) {
+  if (!cateringMatrixData || !Array.isArray(cateringMatrixData.volumeDiscounts)) return;
+  cateringMatrixData.volumeDiscounts.splice(idx, 1);
+  _cateringMatrixDirty = true;
+  renderCateringStaffWorkspace();
+}
+
+function updateCateringMatrixItemField(idx, field, rawVal) {
+  if (!cateringMatrixData || !Array.isArray(cateringMatrixData.items) || !cateringMatrixData.items[idx]) return;
+  const it = cateringMatrixData.items[idx];
+  if (field === 'defaultSelected') {
+    it.defaultSelected = Boolean(rawVal);
+  } else if (field === 'id' || field === 'label' || field === 'unitLabel' || field === 'note') {
+    it[field] = String(rawVal || '');
+  } else if (field === 'roundUpTo' || field === 'dozenPrice') {
+    const s = String(rawVal === undefined || rawVal === null ? '' : rawVal).trim();
+    it[field] = s === '' ? null : (Number(s) || null);
+  } else {
+    it[field] = Number(rawVal) || 0;
+  }
+  _cateringMatrixDirty = true;
+  if (field === 'unitPrice' || field === 'unitCost') {
+    const mEl = document.getElementById('cat-mat-margin-' + idx);
+    if (mEl) {
+      const p = Number(it.unitPrice || 0);
+      const c = Number(it.unitCost || 0);
+      const pct = p > 0 ? Math.round(((p - c) / p) * 100) : 0;
+      mEl.textContent = p > 0 ? (pct + '%') : '—';
+      mEl.style.color = pct >= 60 ? 'var(--green-zone)' : (pct >= 45 ? 'var(--amber-zone)' : 'var(--brand-red)');
+    }
+  }
+}
+
+function addCateringMatrixItemRow() {
+  if (!cateringMatrixData) cateringMatrixData = getDefaultCateringMatrixLocal_();
+  if (!Array.isArray(cateringMatrixData.items)) cateringMatrixData.items = [];
+  const nextNum = cateringMatrixData.items.length + 1;
+  cateringMatrixData.items.push({
+    id: 'item' + nextNum,
+    label: 'New Catering Item',
+    unitLabel: 'servings',
+    perGuest: 1,
+    roundUpTo: null,
+    step: 5,
+    min: 0,
+    unitPrice: 5.00,
+    dozenPrice: null,
+    unitCost: 1.75,
+    defaultSelected: false,
+    note: ''
+  });
+  _cateringMatrixDirty = true;
+  renderCateringStaffWorkspace();
+}
+
+function removeCateringMatrixItemRow(idx) {
+  if (!cateringMatrixData || !Array.isArray(cateringMatrixData.items)) return;
+  if (cateringMatrixData.items.length <= 1) {
+    showInfo('Keep at least one item in the Catering Matrix.');
+    return;
+  }
+  cateringMatrixData.items.splice(idx, 1);
+  _cateringMatrixDirty = true;
+  renderCateringStaffWorkspace();
+}
+
+function saveCateringMatrixToCloud() {
+  if (!isAdminUser(currentLoggedInUser)) {
+    showInfo('Admin PIN required to save Catering_Matrix.');
+    return;
+  }
+  if (_cateringMatrixSaving) return;
+  const clean = normalizeCateringMatrixLocal_(cateringMatrixData);
+  cateringMatrixData = clean;
+
+  // Also mirror key pricing into local cateringPricingConfig immediately
+  const byId = {};
+  (clean.items || []).forEach(it => { byId[it.id] = it; });
+  if (byId.tacos) cateringPricingConfig.tacoPrice = byId.tacos.unitPrice;
+  if (byId.quesabirria) cateringPricingConfig.quesabirriaPrice = byId.quesabirria.unitPrice;
+  if (byId.tamales) cateringPricingConfig.tamaleDozenPrice = byId.tamales.dozenPrice || Math.round(byId.tamales.unitPrice * 12 * 100) / 100;
+  if (byId.riceAndBeans) {
+    cateringPricingConfig.ricePerGuest = Math.round((byId.riceAndBeans.unitPrice / 2) * 100) / 100;
+    cateringPricingConfig.beansPerGuest = Math.round((byId.riceAndBeans.unitPrice / 2) * 100) / 100;
+  }
+  if (byId.horchata) cateringPricingConfig.horchataPerGuest = byId.horchata.unitPrice;
+  if (byId.tresLeches) cateringPricingConfig.tresLechesPerGuest = byId.tresLeches.unitPrice;
+  cateringPricingConfig.salsaJarPrice = clean.salsaJarPrice;
+  cateringPricingConfig.gstRate = clean.gstRate;
+  cateringPricingConfig.depositRate = clean.depositRate;
+  if (clean.optionalAddOns) {
+    cateringPricingConfig.aluminumTraysFee = clean.optionalAddOns.aluminumPansFlat;
+    cateringPricingConfig.chafingKitFee = clean.optionalAddOns.chafingRacksAndFuel;
+    cateringPricingConfig.deliveryFee = clean.optionalAddOns.deliveryFee;
+    cateringPricingConfig.staff1Fee = Math.round(clean.optionalAddOns.serviceAssistantPerHour * clean.optionalAddOns.serviceAssistantMinHours * 100) / 100;
+  }
+
+  _cateringMatrixSaving = true;
+  renderCateringStaffWorkspace();
+
+  callAppsScriptApi('saveCateringMatrix', { matrix: clean }, function(res) {
+    _cateringMatrixSaving = false;
+    if (res && res.ok) {
+      if (res.matrix) cateringMatrixData = normalizeCateringMatrixLocal_(res.matrix);
+      _cateringMatrixDirty = false;
+      _cateringMatrixLastStatus = 'Saved directly to Catering_Matrix sheet · ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      saveSombrerosState(true);
+      showTopToast({
+        title: '✓ Catering_Matrix Saved & Live',
+        message: 'Updated Google Sheet Catering_Matrix tab & live read-only JSON feed — no manual exports needed.',
+        variant: 'ordered',
+        durationMs: 3600
+      });
+    } else {
+      _cateringMatrixLastStatus = '⚠ Save error: ' + ((res && res.error) || 'Could not reach Apps Script backend');
+      showTopToast({
+        title: 'Could Not Save Catering_Matrix',
+        message: (res && res.error) || 'Check that the latest Code.gs is deployed to Apps Script.',
+        variant: 'amber',
+        durationMs: 4200
+      });
+    }
+    renderCateringStaffWorkspace();
+  });
+}
+
+function renderCateringMatrixEditorPanelHtml_() {
+  if (!isAdminUser(currentLoggedInUser)) return '';
+  const m = cateringMatrixData || getDefaultCateringMatrixLocal_();
+  const feedUrl = getCateringMatrixFeedUrl();
+  const addOns = m.optionalAddOns || getDefaultCateringMatrixLocal_().optionalAddOns;
+
+  if (!_cateringMatrixOpen) {
+    return `<div id="catering-matrix-editor-card" class="cat-card" style="border-left:4px solid var(--brand-teal); margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div style="min-width:220px; flex:1;">
+          <div style="font-size:12px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Catering Pricing Matrix (Google Sheet &amp; Live JSON Feed)</div>
+          <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+            ${(m.items || []).length} menu items · ${(m.volumeDiscounts || []).length} volume tiers · Salsa ${escapeCashOutHtml(m.salsaJarSize)} $${Number(m.salsaJarPrice || 0).toFixed(2)} · GST ${Math.round(Number(m.gstRate || 0) * 100)}%
+            ${_cateringMatrixLastStatus ? (' · <span style="color:var(--green-zone);">' + escapeCashOutHtml(_cateringMatrixLastStatus) + '</span>') : ''}
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          ${feedUrl ? `<button type="button" onclick="copyCateringMatrixFeedUrl()" class="co-subtle-toggle-btn" style="padding:6px 10px; font-size:11px;">🔗 Copy JSON Feed</button>` : ''}
+          <button type="button" onclick="toggleCateringMatrixEditorPanel(true)" class="co-subtle-toggle-btn active-chip" style="padding:6px 12px; font-size:11.5px; font-weight:800;">✎ Edit Catering_Matrix ▾</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const cfgInput = (label, path, val, typeStr, stepStr) => `
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; padding:7px 9px;">
+      <label style="display:block; font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:3px;">${label}</label>
+      <input type="${typeStr || 'number'}" ${stepStr ? `step="${stepStr}"` : ''} value="${escapeCashOutHtml(val === null || val === undefined ? '' : String(val))}" onchange="updateCateringMatrixConfigField('${path}', this.value)" class="notes-box" style="min-height:30px; margin-bottom:0; padding:4px 7px; font-size:12.5px; font-weight:800;">
+    </div>`;
+
+  const tierRowsHtml = (m.volumeDiscounts || []).map((t, idx) => `
+    <div style="display:grid; grid-template-columns:110px 110px 1fr 34px; gap:6px; align-items:center; margin-bottom:6px;">
+      <input type="number" min="1" step="1" value="${Number(t.minGuests || 0)}" onchange="updateCateringMatrixTierField(${idx}, 'minGuests', this.value)" class="notes-box" style="min-height:30px; margin-bottom:0; padding:4px 7px; font-size:12px; font-weight:800;" placeholder="Min guests">
+      <input type="number" min="0" max="0.75" step="0.01" value="${Number(t.rate || 0)}" onchange="updateCateringMatrixTierField(${idx}, 'rate', this.value)" class="notes-box" style="min-height:30px; margin-bottom:0; padding:4px 7px; font-size:12px; font-weight:800;" placeholder="0.05">
+      <input type="text" value="${escapeCashOutHtml(t.label || '')}" onchange="updateCateringMatrixTierField(${idx}, 'label', this.value)" class="notes-box" style="min-height:30px; margin-bottom:0; padding:4px 7px; font-size:11.5px;" placeholder="Tier label">
+      <button type="button" onclick="removeCateringMatrixTierRow(${idx})" title="Remove tier" style="height:30px; border-radius:7px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.12); color:var(--red-zone); font-weight:900; cursor:pointer;">✕</button>
+    </div>`).join('');
+
+  const itemRowsHtml = (m.items || []).map((it, idx) => {
+    const p = Number(it.unitPrice || 0);
+    const c = Number(it.unitCost || 0);
+    const mPct = p > 0 ? Math.round(((p - c) / p) * 100) : 0;
+    const mCol = mPct >= 60 ? 'var(--green-zone)' : (mPct >= 45 ? 'var(--amber-zone)' : 'var(--brand-red)');
+    return `<tr style="border-bottom:1px solid var(--separator-color);">
+      <td style="padding:5px 4px;"><input type="text" value="${escapeCashOutHtml(it.id)}" onchange="updateCateringMatrixItemField(${idx}, 'id', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 6px; font-size:11px; font-family:monospace; width:96px;"></td>
+      <td style="padding:5px 4px;"><input type="text" value="${escapeCashOutHtml(it.label)}" onchange="updateCateringMatrixItemField(${idx}, 'label', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 6px; font-size:11.5px; font-weight:700; width:150px;"></td>
+      <td style="padding:5px 4px;"><input type="text" value="${escapeCashOutHtml(it.unitLabel)}" onchange="updateCateringMatrixItemField(${idx}, 'unitLabel', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 6px; font-size:11px; width:76px;"></td>
+      <td style="padding:5px 4px;"><input type="number" step="0.1" min="0" value="${it.perGuest}" onchange="updateCateringMatrixItemField(${idx}, 'perGuest', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 5px; font-size:11.5px; width:56px;"></td>
+      <td style="padding:5px 4px;"><input type="number" step="1" min="0" value="${it.roundUpTo != null ? it.roundUpTo : ''}" placeholder="—" onchange="updateCateringMatrixItemField(${idx}, 'roundUpTo', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 5px; font-size:11.5px; width:52px;"></td>
+      <td style="padding:5px 4px;"><input type="number" step="1" min="1" value="${it.step}" onchange="updateCateringMatrixItemField(${idx}, 'step', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 5px; font-size:11.5px; width:50px;"></td>
+      <td style="padding:5px 4px;"><input type="number" step="0.01" min="0" value="${it.unitPrice}" onchange="updateCateringMatrixItemField(${idx}, 'unitPrice', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 5px; font-size:11.5px; font-weight:800; color:var(--brand-teal); width:68px;"></td>
+      <td style="padding:5px 4px;"><input type="number" step="0.01" min="0" value="${it.dozenPrice != null ? it.dozenPrice : ''}" placeholder="—" onchange="updateCateringMatrixItemField(${idx}, 'dozenPrice', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 5px; font-size:11.5px; width:64px;"></td>
+      <td style="padding:5px 4px;"><input type="number" step="0.01" min="0" value="${it.unitCost}" onchange="updateCateringMatrixItemField(${idx}, 'unitCost', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 5px; font-size:11.5px; width:64px;"></td>
+      <td style="padding:5px 4px; text-align:center; font-size:11px; font-weight:900; color:${mCol};" id="cat-mat-margin-${idx}">${p > 0 ? (mPct + '%') : '—'}</td>
+      <td style="padding:5px 4px; text-align:center;"><input type="checkbox" ${it.defaultSelected ? 'checked' : ''} onchange="updateCateringMatrixItemField(${idx}, 'defaultSelected', this.checked)" style="width:16px; height:16px; cursor:pointer;"></td>
+      <td style="padding:5px 4px;"><input type="text" value="${escapeCashOutHtml(it.note || '')}" onchange="updateCateringMatrixItemField(${idx}, 'note', this.value)" class="notes-box" style="min-height:28px; margin-bottom:0; padding:3px 6px; font-size:11px; min-width:190px;"></td>
+      <td style="padding:5px 4px; text-align:center;"><button type="button" onclick="removeCateringMatrixItemRow(${idx})" title="Remove item" style="padding:3px 7px; border-radius:6px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.12); color:var(--red-zone); font-weight:900; cursor:pointer;">✕</button></td>
+    </tr>`;
+  }).join('');
+
+  return `<div id="catering-matrix-editor-card" class="cat-card" style="border:1.5px solid var(--brand-teal); border-left:5px solid var(--brand-teal); margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+      <div>
+        <div style="font-size:13px; font-weight:900; color:var(--brand-teal); text-transform:uppercase;">📊 Catering_Matrix Editor (Live Sheet &amp; JSON Feed)</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Edit config, volume tiers, or item rates below and tap <strong>Save / Apply</strong> to write straight to the <code>Catering_Matrix</code> tab — no manual file exports.</div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <button type="button" onclick="loadCateringMatrixFromCloud(true)" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px;" ${_cateringMatrixLoading ? 'disabled' : ''}>${_cateringMatrixLoading ? '⏳ Loading…' : '↻ Reload Sheet'}</button>
+        <button type="button" onclick="saveCateringMatrixToCloud()" class="btn btn-green" style="flex:none; padding:7px 14px; font-size:12px; border-radius:9px;" ${_cateringMatrixSaving ? 'disabled' : ''}>${_cateringMatrixSaving ? '⏳ Saving…' : '✓ Save / Apply to Catering_Matrix'}</button>
+        <button type="button" onclick="toggleCateringMatrixEditorPanel(false)" class="co-subtle-toggle-btn" style="padding:5px 9px; font-size:11px;">✕ Hide</button>
+      </div>
+    </div>
+
+    ${feedUrl ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; margin-bottom:10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px;">
+      <div style="min-width:0; flex:1;">
+        <span style="font-size:10px; font-weight:900; color:#38BDF8; text-transform:uppercase;">Read-Only JSON Feed URL:</span>
+        <div style="font-family:monospace; font-size:10.5px; color:var(--text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeCashOutHtml(feedUrl)}</div>
+      </div>
+      <div style="display:flex; gap:6px; flex-shrink:0;">
+        <button type="button" onclick="copyCateringMatrixFeedUrl()" class="co-subtle-toggle-btn active-chip" style="padding:4px 9px; font-size:10.5px;">🔗 Copy URL</button>
+        <a href="${escapeCashOutHtml(feedUrl)}" target="_blank" rel="noopener" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:10.5px; text-decoration:none;">Open JSON ↗</a>
+      </div>
+    </div>` : ''}
+
+    ${_cateringMatrixLastStatus ? `<div style="font-size:11px; font-weight:700; color:var(--brand-teal); margin-bottom:9px;">${escapeCashOutHtml(_cateringMatrixLastStatus)}${_cateringMatrixDirty ? ' · <span style="color:var(--amber-zone);">Unsaved edits</span>' : ''}</div>` : ''}
+
+    <div style="font-size:10.5px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; margin-bottom:6px;">1. General Config &amp; Salsa Rules</div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:7px; margin-bottom:12px;">
+      ${cfgInput('Currency', 'currency', m.currency, 'text')}
+      ${cfgInput('GST Rate (0.05)', 'gstRate', m.gstRate, 'number', '0.01')}
+      ${cfgInput('Deposit Rate (0.5)', 'depositRate', m.depositRate, 'number', '0.05')}
+      ${cfgInput('Salsa Jar Size', 'salsaJarSize', m.salsaJarSize, 'text')}
+      ${cfgInput('Salsa Jar Price ($)', 'salsaJarPrice', m.salsaJarPrice, 'number', '0.01')}
+      ${cfgInput('Salsa ml / Guest', 'salsaMlPerGuest', m.salsaMlPerGuest, 'number', '1')}
+      ${cfgInput('Jar Volume (ml)', 'jarVolumeMl', m.jarVolumeMl, 'number', '10')}
+      ${cfgInput('Salsa Min Jars', 'salsaMinJars', m.salsaMinJars, 'number', '1')}
+      ${cfgInput('Salsa Cost / Guest ($)', 'salsaCostPerGuest', m.salsaCostPerGuest, 'number', '0.05')}
+    </div>
+
+    <div style="font-size:10.5px; font-weight:900; color:var(--text-secondary); text-transform:uppercase; margin-bottom:6px;">2. Optional Add-Ons &amp; Staffing</div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:7px; margin-bottom:12px;">
+      ${cfgInput('Aluminum Pans Flat ($)', 'optionalAddOns.aluminumPansFlat', addOns.aluminumPansFlat, 'number', '1')}
+      ${cfgInput('Delivery Fee ($)', 'optionalAddOns.deliveryFee', addOns.deliveryFee, 'number', '1')}
+      ${cfgInput('Chafing Racks & Fuel ($)', 'optionalAddOns.chafingRacksAndFuel', addOns.chafingRacksAndFuel, 'number', '1')}
+      ${cfgInput('Assistant / Hr ($)', 'optionalAddOns.serviceAssistantPerHour', addOns.serviceAssistantPerHour, 'number', '1')}
+      ${cfgInput('Assistant Min Hrs', 'optionalAddOns.serviceAssistantMinHours', addOns.serviceAssistantMinHours, 'number', '1')}
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <span style="font-size:10.5px; font-weight:900; color:var(--text-secondary); text-transform:uppercase;">3. Volume Discount Tiers (Min Guests → Rate)</span>
+      <button type="button" onclick="addCateringMatrixTierRow()" class="co-subtle-toggle-btn" style="padding:3px 9px; font-size:10.5px;">＋ Add Tier</button>
+    </div>
+    <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; padding:8px; margin-bottom:12px;">
+      <div style="display:grid; grid-template-columns:110px 110px 1fr 34px; gap:6px; font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; margin-bottom:5px;">
+        <span>Min Guests</span><span>Rate (e.g. 0.05)</span><span>Label</span><span></span>
+      </div>
+      ${tierRowsHtml}
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <span style="font-size:10.5px; font-weight:900; color:var(--text-secondary); text-transform:uppercase;">4. Catering Menu Items (${(m.items || []).length})</span>
+      <button type="button" onclick="addCateringMatrixItemRow()" class="co-subtle-toggle-btn" style="padding:3px 9px; font-size:10.5px;">＋ Add Item</button>
+    </div>
+    <div style="overflow-x:auto; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; padding:6px; margin-bottom:10px;">
+      <table style="width:100%; border-collapse:collapse; font-size:11px;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--card-border); text-align:left; font-size:9.5px; color:var(--text-muted); text-transform:uppercase;">
+            <th style="padding:5px 4px;">ID</th>
+            <th style="padding:5px 4px;">Label</th>
+            <th style="padding:5px 4px;">Unit</th>
+            <th style="padding:5px 4px;">/Guest</th>
+            <th style="padding:5px 4px;">RoundUp</th>
+            <th style="padding:5px 4px;">Step</th>
+            <th style="padding:5px 4px;">Unit $</th>
+            <th style="padding:5px 4px;">Dozen $</th>
+            <th style="padding:5px 4px;">Cost $</th>
+            <th style="padding:5px 4px; text-align:center;">Margin</th>
+            <th style="padding:5px 4px; text-align:center;">Default</th>
+            <th style="padding:5px 4px;">Note</th>
+            <th style="padding:5px 4px;"></th>
+          </tr>
+        </thead>
+        <tbody>${itemRowsHtml}</tbody>
+      </table>
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span style="font-size:11px; color:var(--text-muted);">Saves straight to Google Sheet tab <strong>Catering_Matrix</strong> without touching customer leads.</span>
+      <button type="button" onclick="saveCateringMatrixToCloud()" class="btn btn-green" style="flex:none; padding:9px 18px; font-size:12.5px; border-radius:10px;" ${_cateringMatrixSaving ? 'disabled' : ''}>${_cateringMatrixSaving ? '⏳ Saving to Sheet…' : '✓ Save / Apply to Catering_Matrix'}</button>
+    </div>
+  </div>`;
+}
 
 const CATERING_PROTEIN_OPTIONS = [
 { key: 'Carnitas', label: 'Pork Carnitas', hubMeat: 'Pork - 1 Pack [Trimpac - Mon-Fri]' },
@@ -6546,6 +7030,10 @@ renderCateringQuoteBuilderInto('catering-staff-workspace', false);
 }
 
 function openCateringPricingModal() {
+if (isAdminUser(currentLoggedInUser) && document.getElementById('view-catering')?.classList.contains('active')) {
+  toggleCateringMatrixEditorPanel(true);
+  return;
+}
 const p = getEffectiveCateringPricing();
 const editorEl = document.getElementById('modal-editor-container');
 if (editorEl) {
@@ -6838,9 +7326,11 @@ box.innerHTML = `
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
 <button type="button" onclick="openCateringEditorForEvent(null)" class="btn btn-green" style="flex:none; padding:9px 15px; font-size:12px; border-radius:10px;">＋ New Quote</button>
-<button type="button" onclick="openCateringPricingModal()" class="co-subtle-toggle-btn" style="padding:8px 12px;">⚙ Edit Prices</button>
+<button type="button" onclick="toggleCateringMatrixEditorPanel()" class="co-subtle-toggle-btn ${_cateringMatrixOpen ? 'active-chip' : ''}" style="padding:8px 12px;">⚙ Edit Catering_Matrix</button>
 </div>
 </div>
+
+${renderCateringMatrixEditorPanelHtml_()}
 
 <div class="cat-card" style="border-left:4px solid #38BDF8; background:linear-gradient(135deg, rgba(56,189,248,0.10), rgba(32,227,178,0.05));">
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -18753,6 +19243,8 @@ function callAppsScriptApi(actionName, payload, callback) {
       else if (actionName === 'syncEmployeesFromAuphan') runner.syncEmployeesFromAuphan(body);
       else if (actionName === 'getProductPriceHistory') runner.getProductPriceHistoryServer(body);
       else if (actionName === 'getSupplierCostSpikes') runner.getSupplierCostSpikesServer(body);
+      else if (actionName === 'getCateringMatrix') runner.getCateringMatrixPublicFeed(Boolean(body.publicOnly));
+      else if (actionName === 'saveCateringMatrix') runner.saveCateringMatrixServer(body.matrix || body, currentLoggedInUser || 'Admin');
       else done({ ok: false, error: 'Unsupported Apps Script action: ' + actionName });
     } catch (e) {
       done({ ok: false, error: String(e) });

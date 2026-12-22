@@ -244,7 +244,7 @@ function hasValidWebAuthSession() {
           try { payload = JSON.parse(opts.body); } catch (e) { payload = {}; }
         }
 
-        const isPublicCateringAction = (payload.action === 'getCateringPricing') ||
+        const isPublicCateringAction = (payload.action === 'getCateringPricing' || payload.action === 'getCateringMatrix' || payload.action === 'cateringMatrix') ||
           (payload.action === 'submitCateringQuote' && typeof isCateringPublicPortalMode !== 'undefined' && isCateringPublicPortalMode);
 
         if (!isPublicCateringAction) {

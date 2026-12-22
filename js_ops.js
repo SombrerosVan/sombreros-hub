@@ -2969,6 +2969,9 @@ cateringEvents = data.cateringEvents;
 if (data.cateringPricingConfig && typeof data.cateringPricingConfig === 'object') {
 cateringPricingConfig = Object.assign({}, cateringPricingConfig, data.cateringPricingConfig);
 }
+if (data.cateringMatrix && typeof data.cateringMatrix === 'object' && typeof normalizeCateringMatrixLocal_ === 'function') {
+cateringMatrixData = normalizeCateringMatrixLocal_(data.cateringMatrix);
+}
 if (data.businessBaseline && typeof data.businessBaseline === 'object') {
 businessBaseline = Object.assign({}, businessBaseline, data.businessBaseline);
 }
@@ -6603,6 +6606,7 @@ customCatalogItems: JSON.parse(JSON.stringify(customCatalogItems || [])),
 useAuphanNamesForPackagingEmails: Boolean(useAuphanNamesForPackagingEmails),
 cateringEvents: JSON.parse(JSON.stringify(cateringEvents || [])),
 cateringPricingConfig: Object.assign({}, cateringPricingConfig || {}),
+cateringMatrix: (typeof cateringMatrixData === 'object' && cateringMatrixData) ? JSON.parse(JSON.stringify(cateringMatrixData)) : null,
 businessBaseline: JSON.parse(JSON.stringify(businessBaseline || {})),
 expirationItems: JSON.parse(JSON.stringify(expirationItems || [])),
 expirationInspections: JSON.parse(JSON.stringify(expirationInspections || [])),
