@@ -1272,7 +1272,7 @@ confirmLabel: 'Done / Close'
 fetchAuphanCatalogIfNeeded(() => {
 const stEl = document.getElementById('auphan-cat-loaded-pill');
 if (stEl) stEl.innerText = auphanCatalogCache.length > 0 ? `✓ ${auphanCatalogCache.length} Auphan items ready` : 'Offline catalog';
-if (auphanLinkerPickingHubName) renderAuphanItemLinkerModalContent();
+if (auphanLinkerPickingHubName && (stEl || document.getElementById('auphan-cat-picker-results') || document.getElementById('auphan-linker-hub-list'))) renderAuphanItemLinkerModalContent();
 });
 setTimeout(() => {
 const inp = document.getElementById('auphan-cat-search-input');
@@ -1571,7 +1571,7 @@ if (stEl) stEl.innerText = '↻ Reloading Auphan catalog…';
 fetchAuphanCatalogIfNeeded(() => {
 const stEl2 = document.getElementById('auphan-cat-loaded-pill');
 if (stEl2) stEl2.innerText = auphanCatalogCache.length > 0 ? `✓ ${auphanCatalogCache.length} Auphan items loaded` : 'Offline catalog';
-renderAuphanItemLinkerModalContent();
+if (stEl2 || document.getElementById('auphan-linker-hub-list') || document.getElementById('auphan-cat-picker-results')) renderAuphanItemLinkerModalContent();
 });
 }
 
@@ -1670,7 +1670,7 @@ confirmLabel: 'Done / Close'
 fetchAuphanCatalogIfNeeded(() => {
 const stEl = document.getElementById('auphan-cat-loaded-pill');
 if (stEl) stEl.innerText = auphanCatalogCache.length > 0 ? `✓ ${auphanCatalogCache.length} Auphan items ready` : 'Offline catalog';
-if (auphanLinkerPickingHubName) renderAuphanItemLinkerModalContent();
+if (auphanLinkerPickingHubName && (stEl || document.getElementById('auphan-cat-picker-results') || document.getElementById('auphan-linker-hub-list'))) renderAuphanItemLinkerModalContent();
 });
 }
 

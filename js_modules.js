@@ -5388,13 +5388,20 @@ if (typeof saveBarcodePhotoCache === 'function') saveBarcodePhotoCache();
 }
 saveSombrerosState(true);
 renderAuphanVisualLightboxContent();
-if (document.getElementById('auphan-cat-picker-results')) renderAuphanCatalogPickerResults();
-else if (document.getElementById('modal-editor-container') && document.getElementById('custom-modal')?.style.display === 'flex') {
+const isCustomModalOpen = document.getElementById('custom-modal')?.style.display === 'flex';
+if (isCustomModalOpen && document.getElementById('auphan-cat-picker-results')) {
+renderAuphanCatalogPickerResults();
+} else if (isCustomModalOpen && document.getElementById('ssc-fb-modal-photo-slot') && typeof renderFohBohModalPhotoSlot_ === 'function' && typeof _sscActiveFohBohModalKey === 'string' && _sscActiveFohBohModalKey) {
+renderFohBohModalPhotoSlot_(_sscActiveFohBohModalKey);
+} else if (isCustomModalOpen && document.getElementById('modal-editor-container')) {
 if (_internalSupplyLinkerRows && _internalSupplyLinkerRows.length > 0 && document.getElementById('modal-title')?.innerText.includes('Internal Supplies')) {
 renderInternalSupplyReviewModalBody();
-} else {
+} else if (document.getElementById('auphan-linker-hub-list') || document.getElementById('auphan-cat-loaded-pill')) {
 renderAuphanItemLinkerModalContent();
 }
+}
+if (typeof refreshDeliveredRowThumbByPhotoItem_ === 'function') {
+refreshDeliveredRowThumbByPhotoItem_(item);
 }
 }
 
@@ -5404,8 +5411,19 @@ if (!item) return;
 const keys = getAuphanPhotoKeysForItem(item);
 if (keys.skuKey) delete auphanProductPhotoIndex[keys.skuKey];
 if (keys.nameKey) delete auphanProductPhotoIndex[keys.nameKey];
+if (typeof barcodePhotoCache === 'object' && barcodePhotoCache) {
+if (keys.digits && keys.digits.length >= 8) delete barcodePhotoCache[keys.digits];
+if (keys.nameKey) delete barcodePhotoCache[keys.nameKey];
+if (typeof saveBarcodePhotoCache === 'function') saveBarcodePhotoCache();
+}
 saveSombrerosState(true);
 renderAuphanVisualLightboxContent();
+if (document.getElementById('custom-modal')?.style.display === 'flex' && document.getElementById('ssc-fb-modal-photo-slot') && typeof renderFohBohModalPhotoSlot_ === 'function' && typeof _sscActiveFohBohModalKey === 'string' && _sscActiveFohBohModalKey) {
+renderFohBohModalPhotoSlot_(_sscActiveFohBohModalKey);
+}
+if (typeof refreshDeliveredRowThumbByPhotoItem_ === 'function') {
+refreshDeliveredRowThumbByPhotoItem_(item);
+}
 }
 
 function promptPasteAuphanPhotoUrl() {
@@ -5443,6 +5461,8 @@ reader.readAsDataURL(file);
 }
 
 var _auphanPhotoLookupInFlight = {};
+var _auphanPhotoFetchActive = {};
+var _auphanPhotoLookupWaiters = {};
 var _sscBatchPhotoProgress = {}; // { [batchIdx]: { done: number, total: number, active: boolean } }
 
 function extractProductImageUrlFromOffProduct_(p) {
@@ -5508,13 +5528,18 @@ function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete, forceRefres
 
   const keys = getAuphanPhotoKeysForItem(item);
   const flightKey = (keys.skuKey || keys.nameKey || 'item_' + (++_auphanVisualLookupSeq));
-  if (_auphanPhotoLookupInFlight[flightKey]) {
-    if (typeof onComplete === 'function') onComplete('');
+  if (_auphanPhotoFetchActive[flightKey]) {
+    if (typeof onComplete === 'function') {
+      if (!Array.isArray(_auphanPhotoLookupWaiters[flightKey])) _auphanPhotoLookupWaiters[flightKey] = [];
+      _auphanPhotoLookupWaiters[flightKey].push(onComplete);
+    }
     return;
   }
+  _auphanPhotoFetchActive[flightKey] = true;
   _auphanPhotoLookupInFlight[flightKey] = true;
 
   const done = (url, sourceNote) => {
+    delete _auphanPhotoFetchActive[flightKey];
     delete _auphanPhotoLookupInFlight[flightKey];
     if (url) {
       savePhotoToAuphanIndex(item, url);
@@ -5539,7 +5564,13 @@ function fetchAuphanPhotoFromOpenFoodFacts(item, silent, onComplete, forceRefres
         durationMs: 3200
       });
     }
-    if (typeof onComplete === 'function') onComplete(url || '');
+    const finalUrl = url || '';
+    if (typeof onComplete === 'function') onComplete(finalUrl);
+    const waiters = _auphanPhotoLookupWaiters[flightKey];
+    if (Array.isArray(waiters) && waiters.length) {
+      delete _auphanPhotoLookupWaiters[flightKey];
+      waiters.forEach(cb => { try { cb(finalUrl); } catch (e) {} });
+    }
   };
 
   const prodName = String(item.product || item.auphanProduct || item.name || '').trim();
@@ -5629,17 +5660,13 @@ function requestStoreStockItemPhoto(batchIdx, itemIdx) {
     openAuphanVisualLightbox(it);
     return;
   }
-  const key = getAuphanPhotoKeysForItem(it);
-  const fKey = key.skuKey || key.nameKey || (batchIdx + '_' + itemIdx);
-  _auphanPhotoLookupInFlight[fKey] = true;
-  renderStoreStockCountHistory(batchIdx);
   fetchAuphanPhotoFromOpenFoodFacts(it, true, function(foundUrl) {
-    delete _auphanPhotoLookupInFlight[fKey];
     renderStoreStockCountHistory(batchIdx);
     if (!foundUrl) {
       openAuphanVisualLightbox(it);
     }
   });
+  renderStoreStockCountHistory(batchIdx);
 }
 
 var _sscGlobalPhotoProgress = { done: 0, total: 0, active: false };
@@ -20826,7 +20853,8 @@ var _sscDeliveredSearch = '';
 var _sscDeliveriesSyncing = false;
 var _sscLastDeliveriesMap = {};
 var _sscDeliveredPhotoAttempted = {};
-var _sscDeliveredPhotoQueueRunning = false;
+var _sscDeliveredPhotoDesiredRows = [];
+var _sscDeliveredPhotoActiveWorkers = 0;
 var _sscActiveFohBohModalKey = '';
 
 function buildDeliveredPhotoItemObj_(rec) {
@@ -20838,6 +20866,47 @@ function buildDeliveredPhotoItemObj_(rec) {
     productId: rec.productId || '',
     category: rec.category || ''
   };
+}
+
+function buildDeliveredRowThumbHtml_(r) {
+  if (!r) return '';
+  const escKey = encodeJsSingleQuoteAttr_(r.key);
+  const itPhotoObj = buildDeliveredPhotoItemObj_(r);
+  const thumbUrl = (typeof getSavedPhotoForAuphanItem === 'function') ? getSavedPhotoForAuphanItem(itPhotoObj) : '';
+  const pKeys = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(itPhotoObj) : {};
+  const fKey = pKeys.skuKey || pKeys.nameKey || r.key;
+  const isPhotoLoading = Boolean(typeof _auphanPhotoLookupInFlight === 'object' && _auphanPhotoLookupInFlight[fKey]);
+  if (thumbUrl) {
+    const escImgUrl = encodeJsSingleQuoteAttr_(thumbUrl);
+    const escProdTitle = encodeJsSingleQuoteAttr_(r.product || r.sku || '');
+    return `<button type="button" onmouseenter="if(typeof showSscThumbHoverPreview==='function') showSscThumbHoverPreview(event, '${escImgUrl}', '${escProdTitle}')" onmousemove="if(typeof moveSscThumbHoverPreview==='function') moveSscThumbHoverPreview(event)" onmouseleave="if(typeof hideSscThumbHoverPreview==='function') hideSscThumbHoverPreview()" onclick="openDeliveredItemPhotoLightbox('${escKey}', event)" title="Hover to enlarge · Click to expand or replace photo" style="flex:none; width:38px; height:38px; padding:1px; border-radius:7px; border:1.5px solid var(--brand-teal); background:#FFFFFF; overflow:hidden; cursor:zoom-in; display:inline-flex; align-items:center; justify-content:center;"><img src="${escapeCashOutHtml(thumbUrl)}" alt="" style="width:100%; height:100%; object-fit:contain;"></button>`;
+  }
+  return `<button type="button" onclick="openDeliveredItemPhotoLightbox('${escKey}', event)" title="${isPhotoLoading ? 'Finding product photo…' : 'Click to find or upload product photo'}" style="flex:none; width:38px; height:38px; padding:0; border-radius:7px; border:1.5px dashed ${isPhotoLoading ? '#38BDF8' : 'var(--card-border)'}; background:var(--bg-layer-2); color:var(--text-main); font-size:13px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${isPhotoLoading ? '<span class="ssc-thumb-spinner"></span>' : '📷'}</button>`;
+}
+
+function refreshDeliveredRowThumbInDom_(rec) {
+  if (!rec || !rec.key) return;
+  const container = document.getElementById('ssc-delivered-list-scroll');
+  if (!container) return;
+  const slots = container.querySelectorAll('[data-deliv-thumb-key]');
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i].getAttribute('data-deliv-thumb-key') === rec.key) {
+      slots[i].innerHTML = buildDeliveredRowThumbHtml_(rec);
+    }
+  }
+}
+
+function refreshDeliveredRowThumbByPhotoItem_(item) {
+  if (!item || !_sscShowDeliveredDrawer || !_sscLastDeliveriesMap) return;
+  const targetKeys = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(item) : {};
+  Object.keys(_sscLastDeliveriesMap).forEach(k => {
+    const rec = _sscLastDeliveriesMap[k];
+    if (!rec) return;
+    const rk = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(buildDeliveredPhotoItemObj_(rec)) : {};
+    if ((targetKeys.skuKey && rk.skuKey === targetKeys.skuKey) || (targetKeys.nameKey && rk.nameKey === targetKeys.nameKey)) {
+      refreshDeliveredRowThumbInDom_(rec);
+    }
+  });
 }
 
 function openDeliveredItemPhotoLightbox(itemKey, evt) {
@@ -20853,18 +20922,21 @@ function openDeliveredItemPhotoLightbox(itemKey, evt) {
   }
   const k = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(itObj) : {};
   const fk = k.skuKey || k.nameKey || itemKey;
-  if (typeof _auphanPhotoLookupInFlight === 'object') _auphanPhotoLookupInFlight[fk] = true;
-  updateStoreStockPostDeliveryUI();
-  renderFohBohModalPhotoSlot_(itemKey);
+  if (_sscDeliveredPhotoAttempted[fk] && !(typeof _auphanPhotoFetchActive === 'object' && _auphanPhotoFetchActive[fk])) {
+    if (typeof openAuphanVisualLightbox === 'function') openAuphanVisualLightbox(itObj);
+    return;
+  }
+  _sscDeliveredPhotoAttempted[fk] = true;
   if (typeof fetchAuphanPhotoFromOpenFoodFacts === 'function') {
     fetchAuphanPhotoFromOpenFoodFacts(itObj, true, function(foundUrl) {
-      if (typeof _auphanPhotoLookupInFlight === 'object') delete _auphanPhotoLookupInFlight[fk];
-      updateStoreStockPostDeliveryUI();
+      refreshDeliveredRowThumbInDom_(rec);
       renderFohBohModalPhotoSlot_(itemKey);
       if (!foundUrl && typeof openAuphanVisualLightbox === 'function') {
         openAuphanVisualLightbox(itObj);
       }
     }, false);
+    refreshDeliveredRowThumbInDom_(rec);
+    renderFohBohModalPhotoSlot_(itemKey);
   }
 }
 
@@ -20888,12 +20960,10 @@ function renderFohBohModalPhotoSlot_(itemKey) {
   }
 }
 
-function autoFetchVisibleDeliveredPhotos_(rowsList) {
-  if (_sscDeliveredPhotoQueueRunning || !Array.isArray(rowsList) || !rowsList.length) return;
-  if (typeof fetchAuphanPhotoFromOpenFoodFacts !== 'function' || typeof getSavedPhotoForAuphanItem !== 'function') return;
-  const toFetch = [];
-  for (let i = 0; i < rowsList.length && toFetch.length < 24; i++) {
-    const r = rowsList[i];
+function pickNextDeliveredPhotoTask_() {
+  if (!Array.isArray(_sscDeliveredPhotoDesiredRows) || !_sscDeliveredPhotoDesiredRows.length) return null;
+  for (let i = 0; i < _sscDeliveredPhotoDesiredRows.length; i++) {
+    const r = _sscDeliveredPhotoDesiredRows[i];
     if (!r) continue;
     const itObj = buildDeliveredPhotoItemObj_(r);
     if (getSavedPhotoForAuphanItem(itObj)) continue;
@@ -20901,25 +20971,41 @@ function autoFetchVisibleDeliveredPhotos_(rowsList) {
     const fk = k.skuKey || k.nameKey || r.key;
     if (_sscDeliveredPhotoAttempted[fk]) continue;
     _sscDeliveredPhotoAttempted[fk] = true;
-    toFetch.push({ rec: r, itObj, fk });
+    return { rec: r, itObj, fk };
   }
-  if (!toFetch.length) return;
-  _sscDeliveredPhotoQueueRunning = true;
-  (async function runDelivPhotoBatch_() {
-    for (let i = 0; i < toFetch.length; i++) {
-      const entry = toFetch[i];
-      if (!_sscShowDeliveredDrawer) break;
-      if (typeof _auphanPhotoLookupInFlight === 'object') _auphanPhotoLookupInFlight[entry.fk] = true;
-      await new Promise(resolve => {
-        fetchAuphanPhotoFromOpenFoodFacts(entry.itObj, true, () => resolve(), false);
-      });
-      if (typeof _auphanPhotoLookupInFlight === 'object') delete _auphanPhotoLookupInFlight[entry.fk];
-      if (_sscShowDeliveredDrawer) updateStoreStockPostDeliveryUI();
-      if (_sscActiveFohBohModalKey === entry.rec.key) renderFohBohModalPhotoSlot_(entry.rec.key);
-      if (i + 1 < toFetch.length) await new Promise(r => setTimeout(r, 420));
-    }
-    _sscDeliveredPhotoQueueRunning = false;
-  })();
+  return null;
+}
+
+function autoFetchVisibleDeliveredPhotos_(rowsList) {
+  if (!Array.isArray(rowsList) || !rowsList.length) return;
+  if (typeof fetchAuphanPhotoFromOpenFoodFacts !== 'function' || typeof getSavedPhotoForAuphanItem !== 'function') return;
+  _sscDeliveredPhotoDesiredRows = rowsList.slice(0, 80);
+  const maxWorkers = 2;
+  while (_sscDeliveredPhotoActiveWorkers < maxWorkers) {
+    const firstTask = pickNextDeliveredPhotoTask_();
+    if (!firstTask) break;
+    _sscDeliveredPhotoActiveWorkers++;
+    (async function runDelivPhotoWorker_(initialTask) {
+      let task = initialTask;
+      try {
+        while (task && _sscShowDeliveredDrawer) {
+          const cur = task;
+          await new Promise(resolve => {
+            fetchAuphanPhotoFromOpenFoodFacts(cur.itObj, true, () => resolve(), false);
+            refreshDeliveredRowThumbInDom_(cur.rec);
+            if (_sscActiveFohBohModalKey === cur.rec.key) renderFohBohModalPhotoSlot_(cur.rec.key);
+          });
+          refreshDeliveredRowThumbInDom_(cur.rec);
+          if (_sscActiveFohBohModalKey === cur.rec.key) renderFohBohModalPhotoSlot_(cur.rec.key);
+          if (!_sscShowDeliveredDrawer) break;
+          task = pickNextDeliveredPhotoTask_();
+          if (task) await new Promise(r => setTimeout(r, 260));
+        }
+      } finally {
+        _sscDeliveredPhotoActiveWorkers = Math.max(0, _sscDeliveredPhotoActiveWorkers - 1);
+      }
+    })(firstTask);
+  }
 }
 
 function getStoreStockBohZoneName_() {
@@ -21237,16 +21323,7 @@ function updateStoreStockPostDeliveryUI() {
           const prevTxt = r.countedRec
             ? `Counted ${r.countedQty} in ${r.countedZones.join(', ') || 'Store'}${r.countedWhen ? ' (' + r.countedWhen + ')' : ''}`
             : 'Not counted yet in this cycle';
-          const itPhotoObj = buildDeliveredPhotoItemObj_(r);
-          const thumbUrl = (typeof getSavedPhotoForAuphanItem === 'function') ? getSavedPhotoForAuphanItem(itPhotoObj) : '';
-          const pKeys = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(itPhotoObj) : {};
-          const fKey = pKeys.skuKey || pKeys.nameKey || r.key;
-          const isPhotoLoading = Boolean(typeof _auphanPhotoLookupInFlight === 'object' && _auphanPhotoLookupInFlight[fKey]);
-          const escImgUrl = encodeJsSingleQuoteAttr_(thumbUrl);
-          const escProdTitle = encodeJsSingleQuoteAttr_(r.product || r.sku || '');
-          const thumbEl = thumbUrl
-            ? `<button type="button" onmouseenter="if(typeof showSscThumbHoverPreview==='function') showSscThumbHoverPreview(event, '${escImgUrl}', '${escProdTitle}')" onmousemove="if(typeof moveSscThumbHoverPreview==='function') moveSscThumbHoverPreview(event)" onmouseleave="if(typeof hideSscThumbHoverPreview==='function') hideSscThumbHoverPreview()" onclick="openDeliveredItemPhotoLightbox('${escKey}', event)" title="Hover to enlarge · Click to expand or replace photo" style="flex:none; width:38px; height:38px; padding:1px; border-radius:7px; border:1.5px solid var(--brand-teal); background:#FFFFFF; overflow:hidden; cursor:zoom-in; display:inline-flex; align-items:center; justify-content:center;"><img src="${escapeCashOutHtml(thumbUrl)}" alt="" style="width:100%; height:100%; object-fit:contain;"></button>`
-            : `<button type="button" onclick="openDeliveredItemPhotoLightbox('${escKey}', event)" title="${isPhotoLoading ? 'Finding product photo…' : 'Click to find or upload product photo'}" style="flex:none; width:38px; height:38px; padding:0; border-radius:7px; border:1.5px dashed ${isPhotoLoading ? '#38BDF8' : 'var(--card-border)'}; background:var(--bg-layer-2); color:var(--text-main); font-size:13px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">${isPhotoLoading ? '<span class="ssc-thumb-spinner"></span>' : '📷'}</button>`;
+          const thumbEl = `<span data-deliv-thumb-key="${escapeCashOutHtml(r.key)}" style="display:inline-flex; flex:none;">${buildDeliveredRowThumbHtml_(r)}</span>`;
           const actionBtn = r.status === 'confirmed'
             ? `<button type="button" onclick="openStoreStockFohBohConfirmModal('${escKey}')" class="co-subtle-toggle-btn" style="padding:5px 10px; font-size:11px; border-color:var(--green-zone); color:var(--green-zone);">✓ Confirmed (${r.countedQty}) · Edit</button>`
             : `<button type="button" onclick="openStoreStockFohBohConfirmModal('${escKey}')" style="padding:6px 11px; border-radius:8px; font-size:11px; font-weight:900; cursor:pointer; background:${r.status === 'reconfirm' ? 'var(--amber-zone)' : '#38BDF8'}; border:none; color:#0F172A; white-space:nowrap;">${r.status === 'reconfirm' ? '✓ Confirm FOH + BOH' : '+ Count FOH + BOH'}</button>`;
@@ -21476,13 +21553,13 @@ function openStoreStockFohBohConfirmModal(itemKey) {
   if (modalPhotoObj && typeof getSavedPhotoForAuphanItem === 'function' && !getSavedPhotoForAuphanItem(modalPhotoObj) && typeof fetchAuphanPhotoFromOpenFoodFacts === 'function') {
     const mk = (typeof getAuphanPhotoKeysForItem === 'function') ? getAuphanPhotoKeysForItem(modalPhotoObj) : {};
     const mfk = mk.skuKey || mk.nameKey || itemKey;
-    if (typeof _auphanPhotoLookupInFlight === 'object') _auphanPhotoLookupInFlight[mfk] = true;
-    renderFohBohModalPhotoSlot_(itemKey);
+    _sscDeliveredPhotoAttempted[mfk] = true;
     fetchAuphanPhotoFromOpenFoodFacts(modalPhotoObj, true, function() {
-      if (typeof _auphanPhotoLookupInFlight === 'object') delete _auphanPhotoLookupInFlight[mfk];
       renderFohBohModalPhotoSlot_(itemKey);
-      if (_sscShowDeliveredDrawer) updateStoreStockPostDeliveryUI();
+      refreshDeliveredRowThumbInDom_(rec);
     }, false);
+    renderFohBohModalPhotoSlot_(itemKey);
+    refreshDeliveredRowThumbInDom_(rec);
   }
 }
 
