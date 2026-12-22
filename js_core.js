@@ -16,7 +16,82 @@ let cloudSyncDebounceTimer = null;
 const SOMBREROS_SETUP_KEY_STORAGE = 'sombreros_store_setup_key_v1';
 const SOMBREROS_SESSION_STORAGE = 'sombreros_auth_session_v1';
 const SOMBREROS_DEVICE_ID_STORAGE = 'sombreros_device_id_v1';
+const SOMBREROS_PIN_HINT_STORAGE = 'sombreros_pin_hint_cache_v1';
 let _pinVerifyInFlight = false;
+
+function computeSaltedPinHintHash_(pinStr) {
+  const raw = getStoreSetupKey() + '::smbr_v1::' + String(pinStr || '').trim();
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= (c + i * 31);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return ((h1 >>> 0).toString(36) + '_' + (h2 >>> 0).toString(36));
+}
+
+function getCachedPinHintMap_() {
+  try {
+    const raw = safeStorageGet(SOMBREROS_PIN_HINT_STORAGE, '');
+    if (raw) {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === 'object') return obj;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function saveCachedPinHint_(pinStr, user, role) {
+  if (!pinStr || !user || role === 'temp_stock_count') return;
+  try {
+    const map = getCachedPinHintMap_();
+    const h = computeSaltedPinHintHash_(pinStr);
+    // Remove any older hash belonging to this same user so PIN changes don't leave stale entries
+    Object.keys(map).forEach(k => {
+      if (map[k] && map[k].user === user && k !== h) delete map[k];
+    });
+    map[h] = { user: String(user), role: String(role || 'cashier'), cachedAt: Date.now() };
+    safeStorageSet(SOMBREROS_PIN_HINT_STORAGE, JSON.stringify(map));
+  } catch (e) {}
+}
+
+function removeCachedPinHint_(pinStr) {
+  if (!pinStr) return;
+  try {
+    const map = getCachedPinHintMap_();
+    const h = computeSaltedPinHintHash_(pinStr);
+    if (map[h]) {
+      delete map[h];
+      safeStorageSet(SOMBREROS_PIN_HINT_STORAGE, JSON.stringify(map));
+    }
+  } catch (e) {}
+}
+
+function clearAllCachedPinHints_() {
+  try { window.localStorage.removeItem(SOMBREROS_PIN_HINT_STORAGE); } catch (e) {
+    safeStorageSet(SOMBREROS_PIN_HINT_STORAGE, '');
+  }
+}
+
+function lookupCachedPinHint_(pinStr) {
+  try {
+    const map = getCachedPinHintMap_();
+    const hit = map[computeSaltedPinHintHash_(pinStr)];
+    if (hit && hit.user && hit.role !== 'temp_stock_count') return hit;
+  } catch (e) {}
+  return null;
+}
+
+function setPinKeypadBusyUI_(isBusy) {
+  const kp = document.querySelector('#pin-keypad-wrap .pin-keypad');
+  if (kp) {
+    kp.style.opacity = isBusy ? '0.52' : '';
+    kp.style.pointerEvents = isBusy ? 'none' : '';
+  }
+}
 
 function getOrCreateSombrerosDeviceId() {
   let id = safeStorageGet(SOMBREROS_DEVICE_ID_STORAGE, '');
@@ -175,6 +250,7 @@ function hasValidWebAuthSession() {
           if (sessionToken && !payload.sessionToken) payload.sessionToken = sessionToken;
         }
 
+        const sentToken = payload.sessionToken || '';
         const secureInit = {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -186,6 +262,13 @@ function hasValidWebAuthSession() {
           resp.json = function() {
             return origJson().then(data => {
               if (data && data.authError && !isPublicCateringAction && payload.action !== 'verifyPin' && payload.action !== 'pingDevice' && payload.action !== 'validateSession') {
+                if (data.authError === 'SESSION_EXPIRED') {
+                  const activeSess = getStoredAuthSession();
+                  const activeToken = activeSess ? activeSess.token : '';
+                  if (_pinVerifyInFlight || (activeToken && activeToken !== sentToken)) {
+                    return data;
+                  }
+                }
                 handleServerAuthRejection(data.authError, data.error);
               }
               return data;
@@ -202,11 +285,13 @@ function hasValidWebAuthSession() {
 function handleServerAuthRejection(authError, msg) {
   if (authError === 'INVALID_SETUP_KEY') {
     clearStoredAuthSession();
+    clearAllCachedPinHints_();
     isUserAuthenticated = false;
     currentLoggedInUser = '';
     if (typeof stopInlineGroceryCamera === 'function') stopInlineGroceryCamera();
     openDevicePairingPanel(msg || 'Store Setup Key changed or invalid. Re-enter Setup Key.');
   } else if (authError === 'SESSION_EXPIRED') {
+    if (_pinVerifyInFlight) return;
     clearStoredAuthSession();
     isUserAuthenticated = false;
     currentLoggedInUser = '';
@@ -215,7 +300,7 @@ function handleServerAuthRejection(authError, msg) {
     const mEl = document.getElementById('pin-status-msg');
     if (mEl) {
       mEl.style.color = 'var(--amber-zone)';
-      mEl.innerText = msg || '12-hour shift session expired — please enter your 4-digit PIN.';
+      mEl.innerText = msg || 'Shift session expired — please enter your 4-digit PIN.';
     }
   } else if (authError === 'FORBIDDEN_TEMP_SCOPE') {
     showInfo(msg || 'This temporary 24-hour PIN is scoped strictly to Store Stock Count.');
@@ -348,10 +433,10 @@ function processAutoPairingFromUrl() {
 
 setInterval(function() {
   if (typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript()) return;
-  if (!isUserAuthenticated) return;
+  if (!isUserAuthenticated || _pinVerifyInFlight) return;
   const sess = getStoredAuthSession();
   if (!sess || Number(sess.expiresAt || 0) <= Date.now()) {
-    handleServerAuthRejection('SESSION_EXPIRED', 'Your 12-hour shift session has ended. Enter your 4-digit PIN to continue.');
+    handleServerAuthRejection('SESSION_EXPIRED', 'Your shift session has ended. Enter your 4-digit PIN to continue.');
   }
 }, 60000);
 
@@ -1787,6 +1872,7 @@ pill.style.borderColor = 'rgba(56,189,248,0.35)';
 }
 function openPinLoginOverlay(customMsg) {
 enteredPinBuffer = '';
+setPinKeypadBusyUI_(false);
 updatePinDotsUI();
 const msg = document.getElementById('pin-status-msg');
 if (msg) {
@@ -1878,7 +1964,8 @@ if (stored && stored === target) return emp;
 }
 return null;
 }
-function completeAuthenticatedSignIn(empName, serverRole) {
+function completeAuthenticatedSignIn(empName, serverRole, opts) {
+const deferCloudSync = Boolean(opts && opts.deferCloudSync);
 const isTempNow = (serverRole === 'temp_stock_count' || empName === 'Temp Admin' || String(empName || '').indexOf('Temp Stock') === 0);
 if (isTempNow) {
   employeeRoles[empName] = 'temp_stock_count';
@@ -1898,7 +1985,7 @@ if (isTempNow || isTempStockCountUser() || (wantStockCount && isAdminUser(empNam
   if (typeof applyTempStockScopeUI === 'function') applyTempStockScopeUI();
   switchView('home');
 }
-if (!(typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript())) {
+if (!deferCloudSync && !(typeof isRunningInsideGoogleAppsScript === 'function' && isRunningInsideGoogleAppsScript())) {
 hasCompletedInitialCloudSync = false;
 pullSombrerosStateFromCloud(false);
 }
@@ -1925,36 +2012,62 @@ updatePinDotsUI();
 openDevicePairingPanel('Pair this device with your Store Setup Key first.');
 return;
 }
-const optimisticEmp = findEmployeeByPin(attemptPin);
+const rosterMatch = findEmployeeByPin(attemptPin);
+const hintMatch = !rosterMatch ? lookupCachedPinHint_(attemptPin) : null;
+const optimisticEmp = rosterMatch || (hintMatch ? hintMatch.user : null);
+const optimisticRole = rosterMatch ? getUserRoleType(rosterMatch) : (hintMatch ? hintMatch.role : null);
 const msg = document.getElementById('pin-status-msg');
 const prevLoggedUser = String(currentLoggedInUser || '').trim();
 if (prevLoggedUser && prevLoggedUser !== 'Temp Admin' && prevLoggedUser !== 'Locked' && !isTempStockCountUser()) {
   window._sscPreviousCashierName = prevLoggedUser;
 }
-if (optimisticEmp) {
-// Instant visual unlock from cached roster while server mints the 12h session token in background
-completeAuthenticatedSignIn(optimisticEmp, getUserRoleType(optimisticEmp));
-} else {
 _pinVerifyInFlight = true;
+if (optimisticEmp) {
+// Instant zero-wait unlock from local roster / salted device hint; defer cloud pulls until server mints sessionToken!
+try { loadSombrerosState(); } catch (e) {}
+completeAuthenticatedSignIn(optimisticEmp, optimisticRole, { deferCloudSync: true });
+} else {
+setPinKeypadBusyUI_(true);
 if (msg) {
 msg.style.color = '#38BDF8';
-msg.innerText = currentLang === 'es' ? '🔐 Verificando PIN…' : '🔐 Verifying PIN…';
+msg.innerText = currentLang === 'es' ? '🔐 Verificando PIN… espera un momento' : '🔐 Signing in… please wait';
 }
 }
 verifyPinAgainstServer(attemptPin, {}).then(res => {
 _pinVerifyInFlight = false;
+setPinKeypadBusyUI_(false);
 if (res && res.ok && res.token && res.user) {
 saveStoredAuthSession(res);
 const resIsTemp = Boolean(res.isTempAdminPin || res.role === 'temp_stock_count');
+if (!resIsTemp) saveCachedPinHint_(attemptPin, res.user, res.role);
 if (!optimisticEmp || currentLoggedInUser !== res.user || resIsTemp) {
 completeAuthenticatedSignIn(res.user, resIsTemp ? 'temp_stock_count' : res.role);
-} else if (res.role) {
-employeeRoles[res.user] = res.role;
+} else {
+if (res.role) employeeRoles[res.user] = res.role;
+hasCompletedInitialCloudSync = false;
+pullSombrerosStateFromCloud(false);
 }
 } else if (res && res.authError === 'INVALID_SETUP_KEY') {
 handleServerAuthRejection('INVALID_SETUP_KEY', res.error || 'Store Setup Key invalid or rotated.');
 } else {
+const isNetworkErr = Boolean(res && res.error && String(res.error).toLowerCase().indexOf('network error') !== -1);
+if (optimisticEmp && isNetworkErr) {
+if (typeof showTopToast === 'function') {
+showTopToast({ title: '☁ Connection Slow', message: 'Signed in locally — retrying server session in background…', variant: 'amber', durationMs: 3200 });
+}
+setTimeout(() => {
+verifyPinAgainstServer(attemptPin, {}).then(retryRes => {
+if (retryRes && retryRes.ok && retryRes.token && retryRes.user) {
+saveStoredAuthSession(retryRes);
+hasCompletedInitialCloudSync = false;
+pullSombrerosStateFromCloud(false);
+}
+}).catch(() => {});
+}, 2500);
+return;
+}
 if (optimisticEmp) {
+removeCachedPinHint_(attemptPin);
 clearStoredAuthSession();
 isUserAuthenticated = false;
 currentLoggedInUser = '';

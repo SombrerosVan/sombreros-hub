@@ -4063,8 +4063,26 @@ pullSombrerosStateFromCloud(false);
 }
 }, 60000);
 document.addEventListener('visibilitychange', function() {
-if (!document.hidden && !isUserActivelyEditingInputOrModal()) {
+if (document.hidden) return;
+if (!isUserAuthenticated && typeof getStoredAuthSession === 'function') {
+const freshSess = getStoredAuthSession();
+if (freshSess && freshSess.token && freshSess.user && Number(freshSess.expiresAt || 0) > Date.now()) {
+try { loadSombrerosState(); } catch (e) {}
+completeAuthenticatedSignIn(freshSess.user, freshSess.role);
+return;
+}
+}
+if (!_pinVerifyInFlight && !isUserActivelyEditingInputOrModal()) {
 pullSombrerosStateFromCloud(false);
+}
+});
+window.addEventListener('storage', function(ev) {
+if (ev && ev.key === SOMBREROS_SESSION_STORAGE && !isUserAuthenticated) {
+const freshSess = getStoredAuthSession();
+if (freshSess && freshSess.token && freshSess.user && Number(freshSess.expiresAt || 0) > Date.now()) {
+try { loadSombrerosState(); } catch (e) {}
+completeAuthenticatedSignIn(freshSess.user, freshSess.role);
+}
 }
 });
 let currentAdminWorkspaceMode = 'admin'; // 'admin' | 'kitchen' | 'cashier'
@@ -5553,22 +5571,26 @@ return;
 closeDevicePairingPanelToKeypad();
 const savedSess = getStoredAuthSession();
 if (savedSess && savedSess.token && savedSess.user && Number(savedSess.expiresAt || 0) > Date.now()) {
-// INSTANT ZERO-LATENCY RESUME: Unlock immediately using valid 12h session & verify silently in background!
+// INSTANT ZERO-LATENCY RESUME: Unlock immediately using valid session & verify silently in background!
+const bootToken = savedSess.token;
 try { loadSombrerosState(); } catch (e) {}
 completeAuthenticatedSignIn(savedSess.user, savedSess.role);
 const fn = window._sombrerosNativeFetch || window.fetch;
 fn(cloudWebAppUrl.split('?')[0], {
 method: 'POST',
 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-body: JSON.stringify({ action: 'validateSession', setupKey: getStoreSetupKey(), sessionToken: savedSess.token })
+body: JSON.stringify({ action: 'validateSession', setupKey: getStoreSetupKey(), sessionToken: bootToken })
 })
 .then(r => r.json())
 .then(res => {
+const curSessNow = getStoredAuthSession();
 if (res && res.ok && res.user) {
-saveStoredAuthSession({ token: savedSess.token, user: res.user, role: res.role, issuedAt: savedSess.issuedAt, expiresAt: res.expiresAt });
+saveStoredAuthSession({ token: bootToken, user: res.user, role: res.role, issuedAt: savedSess.issuedAt, expiresAt: res.expiresAt || savedSess.expiresAt });
 if (res.role) employeeRoles[res.user] = res.role;
 } else if (res && (res.authError === 'INVALID_SETUP_KEY' || res.authError === 'SESSION_EXPIRED')) {
+if (!_pinVerifyInFlight && (!curSessNow || curSessNow.token === bootToken)) {
 handleServerAuthRejection(res.authError, res.error);
+}
 }
 })
 .catch(() => {});
