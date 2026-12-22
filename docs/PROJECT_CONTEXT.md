@@ -36,3 +36,4 @@
 1. Never commit Apps Script `Code.js`, real staff PINs, setup keys, or API keys to GitHub.
 2. Whenever editing CSS or JS, bump the `?v=` query strings in `index.html` consistently across `manifest.json`, `styles.css`, `js_core.js`, `js_ops.js`, and `js_modules.js`.
 3. Verify DOM IDs and global function names across `index.html` and all three `js_*.js` files before saving.
+4. Before making major edits to `index.html`, save a timestamped backup snapshot into the gitignored `backups/` folder so previous versions are always locally recoverable between GitHub Desktop commits.

@@ -7200,7 +7200,7 @@ if (prep.tortillasNeeded > 0) {
 activeManualVeggies['Tortilla Taquera (Min 7) [Store Restock]'] = { qty: Math.max(1, Math.ceil(prep.tortillasNeeded / 50)), unit: 'Packs' };
 }
 const notesEl = document.getElementById('kitchen-order-notes');
-if (notesEl) notesEl.value = `CATERING EVENT ORDER (${ev.id}): ${ev.customerName} · ${ev.eventDate} · ${ev.guests} guests (${prep.totalTacos} tacos).`;
+if (notesEl) notesEl.value = `[CATERING CATEGORY · ${ev.id}] ${ev.eventDate || 'Date TBD'} ${ev.eventTime || ''} · ${ev.customerName} · ${ev.guests} guests (${prep.totalTacos} tacos${ev.tamalesDozens > 0 ? ', ' + ev.tamalesDozens + ' doz tamales' : ''}).`;
 
 renderMeatList();
 renderAutoVeggieList();
@@ -7258,9 +7258,20 @@ if (diffD === 0) daysBadge = `<span class="co-var-pill co-var-red">TODAY</span>`
 else if (diffD > 0 && diffD <= 7) daysBadge = `<span class="co-var-pill co-var-amber">In ${diffD}d</span>`;
 else if (diffD > 7) daysBadge = `<span class="co-var-pill co-var-muted">In ${diffD}d</span>`;
 }
+const isChefView = (typeof currentRole !== 'undefined' && currentRole === 'kitchen');
 const escId = String(ev.id || '').replace(/'/g, "\\'");
 const statusOpts = CATERING_STATUS_LIST.map(s => `<option value="${s.key}" ${ev.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('');
 const prepListHtml = prep.lines.map(l => `<div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid var(--separator-color); font-size:12px;"><span>${escapeCashOutHtml(l.name)} (${l.qty})</span><strong style="color:var(--brand-teal);">${prep.fmtW(l.minG)} – ${prep.fmtW(l.maxG)}</strong></div>`).join('');
+const setupLabelMap = {
+  pickup: '🏪 Pickup (Build-Your-Own Kit)',
+  delivery_disposable: '🔥 Delivery + Disposable Warmers',
+  delivery_warmers: '🔌 Delivery + Electric Warmers',
+  onsite_taquero: '👨‍🍳 On-Site Taquero Station'
+};
+const setupLabel = setupLabelMap[ev.serviceStyle] || (ev.serviceType === 'delivery' ? '🚚 Delivery' : '🏪 Pickup');
+const salsaFlavStr = ev.salsaFlavors && typeof ev.salsaFlavors === 'object'
+  ? Object.keys(ev.salsaFlavors).filter(k => Number(ev.salsaFlavors[k] || 0) > 0).map(k => `${k}: ${ev.salsaFlavors[k]}`).join(', ')
+  : '';
 
 return `<div class="history-card" style="padding:14px 16px; margin-bottom:12px; border-left:4px solid ${stObj.color};">
 <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; padding-bottom:9px; margin-bottom:9px; border-bottom:1px solid var(--card-border);">
@@ -7272,81 +7283,83 @@ ${daysBadge}
 <span style="font-size:10.5px; color:var(--text-muted);">${escapeCashOutHtml(ev.id)}</span>
 </div>
 <div style="font-size:13.5px; font-weight:800; color:var(--brand-teal); margin-top:3px;">
-${escapeCashOutHtml(ev.customerName)} · ${ev.guests} Guests · ${ev.serviceType === 'delivery' ? '🚚 Delivery' : '🏪 Pickup'}
+${escapeCashOutHtml(ev.customerName)} · ${ev.guests} Guests · ${setupLabel}
 </div>
-<div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+${!isChefView ? `<div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
 ${[ev.customerPhone, ev.customerEmail, ev.deliveryAddress].filter(Boolean).map(escapeCashOutHtml).join(' · ')}
-</div>
+</div>` : ''}
 </div>
 <div style="display:flex; flex-direction:column; align-items:flex-end; gap:5px;">
-<select onchange="updateCateringEventStatus('${escId}', this.value)" style="background:var(--bg-dark); color:${stObj.color}; border:1.5px solid ${stObj.color}; border-radius:999px; padding:4px 10px; font-size:11px; font-weight:800; cursor:pointer;">
+${!isChefView ? `<select onchange="updateCateringEventStatus('${escId}', this.value)" style="background:var(--bg-dark); color:${stObj.color}; border:1.5px solid ${stObj.color}; border-radius:999px; padding:4px 10px; font-size:11px; font-weight:800; cursor:pointer;">
 ${statusOpts}
 </select>
 <div style="text-align:right; font-variant-numeric:tabular-nums;">
 <strong style="font-size:16px; color:var(--green-zone);">${fmtCad(ev.total)}</strong>
 <div style="font-size:10.5px; color:var(--text-muted);">50% Dep: ${fmtCad(ev.deposit)}</div>
-</div>
+</div>` : `<span style="background:var(--bg-dark); color:${stObj.color}; border:1.5px solid ${stObj.color}; border-radius:999px; padding:4px 10px; font-size:11px; font-weight:800;">${stObj.label}</span>`}
 </div>
 </div>
 
 <div style="display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px; color:var(--text-secondary); margin-bottom:9px;">
 ${ev.totalTacos > 0 ? `<span>🌮 <strong>${ev.totalTacos}</strong> Tacos</span>` : ''}
 ${ev.includeQuesabirria && ev.quesabirriaQty > 0 ? `<span>🔥 <strong>${ev.quesabirriaQty}</strong> Mini Quesabirrias</span>` : ''}
-${ev.tamalesDozens > 0 ? `<span>🫔 <strong>${ev.tamalesDozens} doz</strong> Tamales (${ev.tamalesRoja}R/${ev.tamalesVerde}V)</span>` : ''}
+${ev.tamalesDozens > 0 ? `<span>🫔 <strong>${ev.tamalesDozens} doz</strong> Tamales (${ev.tamalesRoja || 0}R / ${ev.tamalesVerde || 0}V${ev.tamalesRajas ? ' / ' + ev.tamalesRajas + 'Veg' : ''})</span>` : ''}
+${ev.extraSalsaJars > 0 ? `<span>🫙 <strong>${ev.extraSalsaJars}</strong> Salsa Jars${salsaFlavStr ? ' (' + escapeCashOutHtml(salsaFlavStr) + ')' : ''}</span>` : ''}
 ${ev.includeRice ? `<span>🍚 Rice (${ev.guests})</span>` : ''}
 ${ev.includeBeans ? `<span>🫘 Beans (${ev.guests})</span>` : ''}
 ${ev.includeHorchata ? `<span>🥤 Horchata (${ev.guests})</span>` : ''}
 ${ev.includeTresLeches ? `<span>🍰 Tres Leches (${ev.guests})</span>` : ''}
-${ev.includeChafingKit ? `<span>🔥 Chafing Kit</span>` : ''}
+${ev.includeChafingKit ? `<span>🔥 Warmers / Chafing Kit</span>` : ''}
 ${Number(ev.staffCount || 0) > 0 ? `<span>👨‍🍳 ${ev.staffCount} Staff</span>` : ''}
 </div>
 ${ev.notes ? `<div style="font-size:11.5px; color:var(--amber-zone); background:rgba(245,158,11,0.08); border-radius:8px; padding:6px 9px; margin-bottom:9px;"><strong>Note:</strong> ${escapeCashOutHtml(ev.notes)}</div>` : ''}
 
-<div id="cat-prep-drawer-${ev.id}" style="display:none; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-bottom:9px;">
+<div id="cat-prep-drawer-${ev.id}" style="display:${isChefView ? 'block' : 'none'}; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:10px; padding:10px 12px; margin-bottom:9px;">
 <div style="font-size:10.5px; font-weight:900; color:var(--brand-teal); text-transform:uppercase; margin-bottom:6px;">Kitchen Stew Prep Weights (60g – 70g per Taco)</div>
-${prepListHtml || '<div style="font-size:11.5px; color:var(--text-muted);">No taco fillings in this order.</div>'}
+${prepListHtml || '<div style="font-size:11.5px; color:var(--text-muted);">No taco fillings assigned yet.</div>'}
 <div style="font-size:11.5px; color:var(--text-main); font-weight:800; margin-top:6px;">Total Cooked Stew: ${prep.fmtW(prep.minTotalG)} – ${prep.fmtW(prep.maxTotalG)} · Tortillas (+10%): ${prep.tortillasNeeded} pcs</div>
 </div>
 
 <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
 <button type="button" onclick="const d=document.getElementById('cat-prep-drawer-${ev.id}'); if(d) d.style.display=d.style.display==='none'?'block':'none';" class="co-subtle-toggle-btn">⚖ Stew Weights ▾</button>
 <button type="button" onclick="copyCateringKitchenPrepWhatsApp('${escId}')" class="co-subtle-toggle-btn">📋 Copy Kitchen Prep</button>
-<button type="button" onclick="generateSupplierOrderFromCatering('${escId}')" class="co-subtle-toggle-btn active-chip">🛒 Order Ingredients in Hub ➔</button>
-<button type="button" onclick="copyCateringClientQuoteText('${escId}')" class="co-subtle-toggle-btn" style="border-color:#38BDF8; color:#38BDF8;">💬 Copy Client Quote</button>
-<button type="button" onclick="openCateringEditorForEvent('${escId}')" class="co-subtle-toggle-btn">✎ Edit</button>
+<button type="button" onclick="generateSupplierOrderFromCatering('${escId}')" class="co-subtle-toggle-btn active-chip">🛒 Order Catering Ingredients ➔</button>
+${!isChefView && ev.portalUrl ? `<a href="${escapeCashOutHtml(ev.portalUrl)}" target="_blank" rel="noopener" class="co-subtle-toggle-btn" style="border-color:#20E3B2; color:#20E3B2; text-decoration:none;">🌐 Customer Portal ↗</a>` : ''}
+${!isChefView ? `<button type="button" onclick="copyCateringClientQuoteText('${escId}')" class="co-subtle-toggle-btn" style="border-color:#38BDF8; color:#38BDF8;">💬 Copy Client Quote</button>` : ''}
+${!isChefView ? `<button type="button" onclick="openCateringEditorForEvent('${escId}')" class="co-subtle-toggle-btn">✎ Edit</button>` : ''}
 </div>
 </div>`;
 }).join('');
 
+const isChefPage = (typeof currentRole !== 'undefined' && currentRole === 'kitchen');
 box.innerHTML = `
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
 <div>
-<h2 style="font-size:20px; font-weight:900; color:var(--brand-red);">CATERING &amp; CLIENT QUOTES</h2>
-<p style="font-size:12px; color:var(--text-muted);">Track catering dates, auto-calculate kitchen stew weights (60–70g/taco), and receive instant client quotes straight from your website.</p>
+<h2 style="font-size:20px; font-weight:900; color:var(--brand-red);">${isChefPage ? '👨‍🍳 CATERING KITCHEN PREP SCHEDULE' : 'CATERING &amp; CLIENT QUOTES'}</h2>
+<p style="font-size:12px; color:var(--text-muted);">${isChefPage ? 'Upcoming catering dates, exact taco/tamale flavor splits, cooked stew weights (60–70g/taco), and 1-click Catering ingredient orders.' : 'Track catering dates, auto-calculate kitchen stew weights (60–70g/taco), and sync live with your Customer Catering Portal.'}</p>
 </div>
-<div style="display:flex; gap:6px; flex-wrap:wrap;">
+${!isChefPage ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
 <button type="button" onclick="openCateringEditorForEvent(null)" class="btn btn-green" style="flex:none; padding:9px 15px; font-size:12px; border-radius:10px;">＋ New Quote</button>
 <button type="button" onclick="toggleCateringMatrixEditorPanel()" class="co-subtle-toggle-btn ${_cateringMatrixOpen ? 'active-chip' : ''}" style="padding:8px 12px;">⚙ Edit Catering_Matrix</button>
-</div>
+</div>` : ''}
 </div>
 
-${renderCateringMatrixEditorPanelHtml_()}
+${!isChefPage ? renderCateringMatrixEditorPanelHtml_() : ''}
 
-<div class="cat-card" style="border-left:4px solid #38BDF8; background:linear-gradient(135deg, rgba(56,189,248,0.10), rgba(32,227,178,0.05));">
+${!isChefPage ? `<div class="cat-card" style="border-left:4px solid #38BDF8; background:linear-gradient(135deg, rgba(56,189,248,0.10), rgba(32,227,178,0.05));">
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
 <div style="flex:1; min-width:220px;">
-<div style="font-size:12px; font-weight:900; color:#38BDF8; text-transform:uppercase;">🌐 Live Client Catering Quote Link (For Your Wix Website &amp; DMs)</div>
+<div style="font-size:12px; font-weight:900; color:#38BDF8; text-transform:uppercase;">🌐 Live Website Catering Builder &amp; Customer Portal</div>
 <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px; line-height:1.4;">
-Customers build their own quote using your live matrix — <strong>no staff PIN needed</strong>. Submissions appear right here and ping leadership immediately!
+Customers build their own quote and customize flavors on your website — <strong>no staff PIN needed</strong>. Updates sync right here and ping Telegram immediately!
 </div>
 </div>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
 <button type="button" onclick="copyCateringPublicLink(false)" class="co-subtle-toggle-btn active-chip" style="padding:7px 11px;">🔗 Copy Client Link</button>
-<button type="button" onclick="copyCateringPublicLink(true)" class="co-subtle-toggle-btn" style="padding:7px 11px; border-color:#38BDF8; color:#38BDF8;">&lt;/&gt; Copy Wix Embed</button>
 ${publicUrl ? `<a href="${escapeCashOutHtml(publicUrl)}" target="_blank" rel="noopener" class="co-subtle-toggle-btn" style="padding:7px 11px; text-decoration:none;">Preview ↗</a>` : ''}
 </div>
 </div>
-</div>
+</div>` : ''}
 
 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:9px; margin-bottom:12px;">
 <div class="history-card" style="margin-bottom:0; padding:10px 12px; border-left:3.5px solid #38BDF8;">
@@ -7357,10 +7370,10 @@ ${publicUrl ? `<a href="${escapeCashOutHtml(publicUrl)}" target="_blank" rel="no
 <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Upcoming Events</div>
 <div style="font-size:20px; font-weight:900; color:var(--amber-zone);">${upcomingCount}</div>
 </div>
-<div class="history-card" style="margin-bottom:0; padding:10px 12px; border-left:3.5px solid var(--green-zone);">
+${!isChefPage ? `<div class="history-card" style="margin-bottom:0; padding:10px 12px; border-left:3.5px solid var(--green-zone);">
 <div style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Confirmed Pipeline</div>
 <div style="font-size:20px; font-weight:900; color:var(--green-zone);">${fmtCad(confirmedTotal)}</div>
-</div>
+</div>` : ''}
 </div>
 
 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">${filterBtns}</div>
