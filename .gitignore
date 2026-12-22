@@ -1,0 +1,5 @@
+﻿.env
+*.gs
+Code.js
+backups/
+*.bak

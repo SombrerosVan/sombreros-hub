@@ -4883,15 +4883,16 @@ const _v68SwitchView = switchView;
 switchView = function(viewName, isFromBack = false) {
 injectV69StylesAndChrome();
 closeMenuDrawer();
-if (!isFromBack && viewName !== currentActiveViewName) {
-viewHistoryStack.push(viewName);
-try { history.pushState({ view: viewName }, '', '#view-' + viewName); } catch (e) {}
+const resolvedView = _v68SwitchView(viewName) || viewName;
+if (!isFromBack && resolvedView !== currentActiveViewName) {
+viewHistoryStack.push(resolvedView);
+try { history.pushState({ view: resolvedView }, '', '#view-' + resolvedView); } catch (e) {}
 }
-currentActiveViewName = viewName;
-_v68SwitchView(viewName);
-renderAdminSubmittedHeaderForView(viewName);
+currentActiveViewName = resolvedView;
+renderAdminSubmittedHeaderForView(resolvedView);
 updateBackButtonVisibility();
 try { window.scrollTo(0, 0); } catch (e) {}
+return resolvedView;
 };
 function goBackView() {
 const modal = document.getElementById('custom-modal');

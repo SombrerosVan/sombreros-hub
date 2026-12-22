@@ -90,8 +90,10 @@ function applyTempStockScopeUI() {
   const isTemp = isTempStockCountUser();
   const adminCmd = document.getElementById('admin-command-center-wrap');
   const adminPanels = document.getElementById('admin-overview-panels');
-  if (adminCmd) adminCmd.style.display = isTemp ? 'none' : '';
-  if (adminPanels) adminPanels.style.display = isTemp ? 'none' : '';
+  const showAdminCmd = !isTemp && typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser);
+  const showAdminPanels = showAdminCmd && (typeof currentAdminWorkspaceMode === 'undefined' || currentAdminWorkspaceMode === 'admin');
+  if (adminCmd) adminCmd.style.display = showAdminCmd ? 'block' : 'none';
+  if (adminPanels) adminPanels.style.display = showAdminPanels ? 'block' : 'none';
   const admCtrl = document.getElementById('ssc-admin-controls');
   if (admCtrl) admCtrl.style.display = isTemp ? 'none' : 'flex';
   const counterLabel = getEffectiveStockCounterDisplayName_();
@@ -2148,6 +2150,7 @@ renderSingleUseAuditList(viewName);
 renderDepartmentOrderView(viewName);
 setSingleUseMode(viewName, singleUsePageMode[viewName] || 'count', true);
 }
+return viewName;
 }
 function showModal({ title, text, type, listItems, showCancel = true, confirmLabel = 'Confirm', wide = false, fullscreen = false, onConfirm }) {
 const modal = document.getElementById('custom-modal');
