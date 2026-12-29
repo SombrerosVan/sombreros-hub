@@ -1126,7 +1126,25 @@ if (!existingRec) {
 const cNorm = normalizeHubItemKeyForAuphan(catItem.name);
 if (catItem.name === hubName || tItem(catItem.name).toLowerCase() === hubClean || (hubNormKey && cNorm === hubNormKey)) {
 catItem.stock = Math.round((Number(catItem.stock || 0) + effQty) * 100) / 100;
-if (unitCost > 0 && !isNaN(unitCost)) catItem.lastUnitCost = unitCost;
+if (unitCost > 0 && !isNaN(unitCost)) {
+const prevCost = Number(catItem.lastUnitCost || 0);
+if (prevCost > 0 && ((unitCost - prevCost) / prevCost) >= 0.05) {
+if (!Array.isArray(window.supplierPriceJumpAlerts)) window.supplierPriceJumpAlerts = [];
+const pctJump = Math.round(((unitCost - prevCost) / prevCost) * 1000) / 10;
+window.supplierPriceJumpAlerts.unshift({
+id: 'pj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+item: catItem.name,
+supplier: entry.supplier || '',
+prevCost,
+newCost: unitCost,
+pctJump,
+date: entry.receiveDate || getLocalDateKey(),
+createdAt: Date.now()
+});
+window.supplierPriceJumpAlerts = window.supplierPriceJumpAlerts.slice(0, 40);
+}
+catItem.lastUnitCost = unitCost;
+}
 const tracker = singleUseOrderedTracker[catItem.name];
 if (tracker) {
 const rem = Math.round(((Number(tracker.qty || 0)) - effQty) * 100) / 100;
@@ -2598,6 +2616,10 @@ recentlyOrderedItems,
 meatOrderedInSession,
 singleUseStocks,
 singleUseSnapshot,
+singleUseShelfOrder: (typeof singleUseShelfOrder !== 'undefined' && singleUseShelfOrder) ? singleUseShelfOrder : { 'foh-single': [], 'boh-single': [] },
+supplierPriceJumpAlerts: Array.isArray(window.supplierPriceJumpAlerts) ? window.supplierPriceJumpAlerts : [],
+wasteLogEntries: Array.isArray(window.wasteLogEntries) ? window.wasteLogEntries : [],
+singleUseBaselineResetV274: true,
 userTipsEnabled,
 auphanConfig,
 auphanItemLinks,
@@ -2656,11 +2678,12 @@ if (!data || typeof data !== 'object') return;
 const todayDateStr = new Date().toDateString();
 const isSameDay = !data.savedDate || data.savedDate === todayDateStr;
 if (data.singleUseStocks) {
+const _hasV274Reset = Boolean(data.singleUseBaselineResetV274);
 ['foh-single', 'boh-single'].forEach(dKey => {
 const map = data.singleUseStocks[dKey] || {};
 (departmentCatalogs[dKey] || []).forEach(it => {
 if (map[it.id] !== undefined) {
-it.stock = map[it.id].stock;
+it.stock = _hasV274Reset ? (map[it.id].stock !== undefined ? map[it.id].stock : null) : null;
 if (map[it.id].lastUnitCost) it.lastUnitCost = map[it.id].lastUnitCost;
 }
 });
@@ -2674,6 +2697,16 @@ if (pm.par !== undefined) match.thresholdAmber = Number(pm.par) || match.thresho
 if (pm.red !== undefined) match.thresholdRed = Number(pm.red) || match.thresholdRed;
 }
 });
+}
+if (data.singleUseShelfOrder && typeof data.singleUseShelfOrder === 'object' && typeof singleUseShelfOrder !== 'undefined') {
+if (Array.isArray(data.singleUseShelfOrder['foh-single'])) singleUseShelfOrder['foh-single'] = data.singleUseShelfOrder['foh-single'];
+if (Array.isArray(data.singleUseShelfOrder['boh-single'])) singleUseShelfOrder['boh-single'] = data.singleUseShelfOrder['boh-single'];
+}
+if (Array.isArray(data.supplierPriceJumpAlerts)) {
+window.supplierPriceJumpAlerts = data.supplierPriceJumpAlerts;
+}
+if (Array.isArray(data.wasteLogEntries)) {
+window.wasteLogEntries = data.wasteLogEntries;
 }
 applyUserTipsUI_(safeStorageGet(SOMBREROS_LOCAL_TIPS_KEY, '0') === '1');
 if (data.monthlyStockCountDay) {
@@ -2945,11 +2978,12 @@ useAuphanNamesUpdatedAt = incU;
 if (typeof syncDepartmentCatalogsWithUserCustomization === 'function') {
 syncDepartmentCatalogsWithUserCustomization();
 if (data.singleUseStocks) {
+const _hasV274Reset = Boolean(data.singleUseBaselineResetV274);
 ['foh-single', 'boh-single'].forEach(dKey => {
 const map = data.singleUseStocks[dKey] || {};
 (departmentCatalogs[dKey] || []).forEach(it => {
 if (map[it.id] !== undefined) {
-it.stock = map[it.id].stock;
+it.stock = _hasV274Reset ? (map[it.id].stock !== undefined ? map[it.id].stock : null) : null;
 if (map[it.id].lastUnitCost) it.lastUnitCost = map[it.id].lastUnitCost;
 }
 });
@@ -4248,8 +4282,8 @@ ensureAdminDashboardInjected();
 if (!isAdminUser(currentLoggedInUser)) return;
 const kpiStrip = document.getElementById('admin-live-kpi-strip');
 const lowKitchenItems = proteins.filter(p => countState[p.id] !== null && countState[p.id] <= p.thresholdAmber);
-const lowFohSupplies = (departmentCatalogs['foh-single'] || []).filter(i => i.stock <= i.par);
-const lowBohSupplies = (departmentCatalogs['boh-single'] || []).filter(i => i.stock <= i.par);
+const lowFohSupplies = (departmentCatalogs['foh-single'] || []).filter(i => typeof isSingleUseLow === 'function' ? isSingleUseLow(i) : (i.stock !== null && i.stock !== undefined && i.stock <= i.par));
+const lowBohSupplies = (departmentCatalogs['boh-single'] || []).filter(i => typeof isSingleUseLow === 'function' ? isSingleUseLow(i) : (i.stock !== null && i.stock !== undefined && i.stock <= i.par));
 const realOrderSessions = (sessionHistory || []).filter(s => s && s.items && Object.keys(s.items).length > 0 && (s.orderStatus || 'requested') !== 'synced');
 const requestedOrders = realOrderSessions.filter(s => (s.orderStatus || 'requested') === 'requested');
 const confirmedOrders = realOrderSessions.filter(s => s.orderStatus === 'ordered' || s.orderStatus === 'partial_ordered');
@@ -4271,42 +4305,88 @@ return tot > 0 ? Math.round((dn / tot) * 100) : 0;
 const kWeeklyPct = calcModPct(trainingModules.find(m => m.category === 'kitchen_weekly'));
 const cWeeklyPct = calcModPct(trainingModules.find(m => m.category === 'caja_weekly'));
 if (kpiStrip) {
-kpiStrip.innerHTML = `
-<div class="history-card" onclick="openLowPrepAlertsModal()" style="margin-bottom:0; padding:12px 14px; cursor:pointer; border-left:4px solid var(--amber-zone);">
-<div style="font-size:10.5px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Kitchen Low Prep</div>
-<div style="font-size:20px; font-weight:900; color:var(--amber-zone); margin-top:2px;">${lowKitchenItems.length} / ${proteins.length}</div>
-<div style="font-size:10.5px; color:var(--text-muted);">At or below Par${(typeof getActiveCookingList === 'function' && getActiveCookingList().length > 0) ? (' · <span style="color:#38BDF8; font-weight:800;">' + getActiveCookingList().length + ' Cooking Now</span>') : ''}</div>
-</div>
-<div class="history-card" onclick="switchView('history')" style="position:relative; margin-bottom:0; padding:12px 14px; cursor:pointer; border-left:4px solid ${requestedOrders.length > 0 ? '#EF4444' : '#38BDF8'};">
-${requestedOrders.length > 0 ? `<span style="position:absolute; top:-8px; right:-8px; min-width:24px; height:24px; padding:0 6px; border-radius:999px; background:#EF4444; color:#FFFFFF; font-size:12px; font-weight:900; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(239,68,68,0.55); border:2px solid var(--bg-dark);">${requestedOrders.length}</span>` : ''}
-<div style="font-size:10.5px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Orders Today</div>
-<div style="font-size:20px; font-weight:900; color:${requestedOrders.length > 0 ? '#EF4444' : '#38BDF8'}; margin-top:2px;">${requestedOrders.length} Pending</div>
-<div style="font-size:10.5px; color:var(--text-muted);">${confirmedOrders.length} Ordered • ${realOrderSessions.length} Total Orders</div>
-</div>
-<div class="history-card" onclick="switchView('checklist-history')" style="margin-bottom:0; padding:12px 14px; cursor:pointer; border-left:4px solid var(--green-zone);">
-<div style="font-size:10.5px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Daily Checklists</div>
-<div style="font-size:20px; font-weight:900; color:var(--green-zone); margin-top:2px;">${completedChkCount} / ${totalChkCount} Done</div>
-<div style="font-size:10.5px; color:var(--text-secondary); margin-top:2px; font-weight:700;">
-              Kitchen: <span style="color:${kDailyDone >= kitchenDailyMods.length ? 'var(--green-zone)' : 'var(--amber-zone)'};">${kDailySub ? '✓ ' + kDailySub.staff : kDailyDone + '/' + kitchenDailyMods.length}</span>
-              · Cashier: <span style="color:${cDailyDone >= cashierDailyMods.length ? 'var(--green-zone)' : '#38BDF8'};">${cDailyDone}/${cashierDailyMods.length}</span>
-</div>
-<div style="font-size:10px; color:var(--text-muted); margin-top:1px;">Weekly: K ${kWeeklyPct}% · C ${cWeeklyPct}% · Tap for History</div>
-</div>
-<div class="history-card" onclick="switchView('foh-single')" style="margin-bottom:0; padding:12px 14px; cursor:pointer; border-left:4px solid var(--brand-red);">
-<div style="font-size:10.5px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Low Store Supplies</div>
-<div style="font-size:20px; font-weight:900; color:var(--brand-red); margin-top:2px;">${lowFohSupplies.length + lowBohSupplies.length} Items</div>
-<div style="font-size:10.5px; color:var(--text-muted);">FOH: ${lowFohSupplies.length} low • BOH: ${lowBohSupplies.length} low</div>
-</div>
-${(function() {
+const _marginAlertsStats = (typeof computeCatalogMarginAlerts_ === 'function') ? computeCatalogMarginAlerts_() : { critical: [], low: [] };
+const _critMarginCnt = Array.isArray(_marginAlertsStats.critical) ? _marginAlertsStats.critical.length : (Number(_marginAlertsStats.critical) || 0);
+const _lowMarginCnt = Array.isArray(_marginAlertsStats.low) ? _marginAlertsStats.low.length : (Number(_marginAlertsStats.low) || 0);
+const _recentJumps = (Array.isArray(window.supplierPriceJumpAlerts) ? window.supplierPriceJumpAlerts : []).filter(a => a && (Date.now() - Number(a.createdAt || 0)) < 14 * 86400000);
+const _priceAlertTotal = _critMarginCnt + _recentJumps.length;
+const _wasteList = Array.isArray(window.wasteLogEntries) ? window.wasteLogEntries : [];
+const _weekWasteEntries = _wasteList.filter(w => w && (Date.now() - Number(w.createdAt || 0)) < 7 * 86400000);
+const _weekWasteDollars = _weekWasteEntries.reduce((s, w) => s + (Number(w.estCost) || 0), 0);
+const _expStats = (typeof getExpirationStats === 'function') ? getExpirationStats() : { expiredCount: 0, requestsCount: 0 };
+const _expiredCnt = Number(_expStats.expiredCount || 0);
+const _expReqCnt = Number(_expStats.requestsCount || 0);
+const _partialOrdersCnt = realOrderSessions.filter(s => s.orderStatus === 'partial').length;
+const _pendingTsCnt = (typeof timesheetEntries !== 'undefined' && Array.isArray(timesheetEntries))
+  ? timesheetEntries.filter(t => t && !t.deleted && t.status === 'pending').length
+  : 0;
+const _openIdeasCnt = (typeof teamFeedbackItems !== 'undefined' && Array.isArray(teamFeedbackItems))
+  ? teamFeedbackItems.filter(f => f && (f.status || 'open') === 'open').length
+  : 0;
+const _coinReqsCnt = (typeof getActiveChangeRequestsList === 'function') ? getActiveChangeRequestsList().length : 0;
 const pendingCO = (cashOutEntries || []).filter(e => (e.status || 'Pending') !== 'Verified').length;
 const unbankedSum = (cashOutEntries || []).filter(e => !e.bankDeposited).reduce((sum, e) => sum + Number(e.adminEnvelopeRecount != null && e.adminEnvelopeRecount !== '' ? e.adminEnvelopeRecount : (e.envelopeCash || 0)), 0);
-const col = pendingCO > 0 ? 'var(--amber-zone)' : 'var(--green-zone)';
-return `<div class="history-card" onclick="switchView('cashout')" style="margin-bottom:0; padding:12px 14px; cursor:pointer; border-left:4px solid ${col};">
-<div style="font-size:10.5px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Cash-Outs &amp; Safe</div>
-<div style="font-size:20px; font-weight:900; color:${col}; margin-top:2px;">${pendingCO > 0 ? pendingCO + ' Pending' : 'All Verified'}</div>
-<div style="font-size:10.5px; color:var(--text-muted);">In Safe: $${unbankedSum.toFixed(2)}</div>
-</div>`;
-})()}
+const cookingCnt = (typeof getActiveCookingList === 'function') ? getActiveCookingList().length : 0;
+const _oscarSt = (typeof getOscarEndOfShiftStockTakeStatus_ === 'function') ? getOscarEndOfShiftStockTakeStatus_() : { doneToday: true, isPastShiftEnd: false, oscarScheduledToday: false };
+const _ordersAlertBadge = requestedOrders.length + _partialOrdersCnt;
+
+kpiStrip.innerHTML = `
+<div class="mm-kpi-card" onclick="switchView('history')">
+${_ordersAlertBadge > 0 ? `<span class="mm-kpi-badge">${_ordersAlertBadge}</span>` : ''}
+<div class="mm-kpi-top">
+<span class="mm-kpi-label">Orders &amp; Receiving</span>
+<span class="mm-kpi-dot" style="background:${_ordersAlertBadge > 0 ? 'var(--red-zone)' : 'var(--green-zone)'};"></span>
+</div>
+<div class="mm-kpi-value">${requestedOrders.length} Pending</div>
+<div class="mm-kpi-sub">${_partialOrdersCnt > 0 ? `<span style="color:var(--red-zone); font-weight:700;">${_partialOrdersCnt} Missing</span> · ` : ''}${confirmedOrders.length} Ordered</div>
+</div>
+
+<div class="mm-kpi-card" onclick="switchView('stock-trends')">
+<div class="mm-kpi-top">
+<span class="mm-kpi-label">Kitchen Prep &amp; Count</span>
+<span class="mm-kpi-dot" style="background:${(_oscarSt.oscarScheduledToday && _oscarSt.isPastShiftEnd && !_oscarSt.doneToday) ? 'var(--red-zone)' : (lowKitchenItems.length > 0 ? 'var(--amber-zone)' : 'var(--green-zone)')};"></span>
+</div>
+<div class="mm-kpi-value">${lowKitchenItems.length} / ${proteins.length}</div>
+<div class="mm-kpi-sub">${!_oscarSt.doneToday ? 'Oscar count pending' : 'Count done today'}${cookingCnt > 0 ? ` · ${cookingCnt} cooking` : ''}</div>
+</div>
+
+<div class="mm-kpi-card" onclick="openMarginIntelView('alerts')">
+<div class="mm-kpi-top">
+<span class="mm-kpi-label">Price &amp; Margin Alerts</span>
+<span class="mm-kpi-dot" style="background:${_priceAlertTotal > 0 ? 'var(--red-zone)' : (_lowMarginCnt > 0 ? 'var(--amber-zone)' : 'var(--green-zone)')};"></span>
+</div>
+<div class="mm-kpi-value">${_priceAlertTotal > 0 ? _priceAlertTotal + ' Flagged' : 'Healthy'}</div>
+<div class="mm-kpi-sub">${_recentJumps.length > 0 ? `${_recentJumps.length} vendor spike${_recentJumps.length === 1 ? '' : 's'} (>5%)` : `${_lowMarginCnt} low margin`}</div>
+</div>
+
+<div class="mm-kpi-card" onclick="${_expiredCnt > 0 || _expReqCnt > 0 ? "switchView('expiration')" : "switchView('waste-log')"}">
+${(_expiredCnt + _expReqCnt) > 0 ? `<span class="mm-kpi-badge">${_expiredCnt + _expReqCnt}</span>` : ''}
+<div class="mm-kpi-top">
+<span class="mm-kpi-label">Expiry &amp; Waste (7d)</span>
+<span class="mm-kpi-dot" style="background:${_expiredCnt > 0 ? 'var(--red-zone)' : ((_expReqCnt > 0 || _weekWasteDollars > 0) ? 'var(--amber-zone)' : 'var(--green-zone)')};"></span>
+</div>
+<div class="mm-kpi-value">${_expiredCnt > 0 ? (_expiredCnt + ' Expired') : ('$' + _weekWasteDollars.toFixed(0))}</div>
+<div class="mm-kpi-sub">${_expiredCnt > 0 ? ('7d Waste: $' + _weekWasteDollars.toFixed(0)) : (_weekWasteEntries.length + ' waste logged')}${_expReqCnt > 0 ? (' · ' + _expReqCnt + ' disc req') : ''}</div>
+</div>
+
+<div class="mm-kpi-card" onclick="switchView('checklist-history')">
+<div class="mm-kpi-top">
+<span class="mm-kpi-label">Team &amp; Checklists</span>
+<span class="mm-kpi-dot" style="background:${completedChkCount < totalChkCount ? 'var(--amber-zone)' : 'var(--green-zone)'};"></span>
+</div>
+<div class="mm-kpi-value">${completedChkCount} / ${totalChkCount} Done</div>
+<div class="mm-kpi-sub">K: ${kDailyDone}/${kitchenDailyMods.length} · C: ${cDailyDone}/${cashierDailyMods.length}${_openIdeasCnt > 0 ? (' · ' + _openIdeasCnt + ' ideas') : ''}</div>
+</div>
+
+<div class="mm-kpi-card" onclick="switchView('cashout')">
+${(pendingCO + _coinReqsCnt) > 0 ? `<span class="mm-kpi-badge" style="background:var(--amber-zone);">${pendingCO}</span>` : ''}
+<div class="mm-kpi-top">
+<span class="mm-kpi-label">Cash-Outs &amp; Safe</span>
+<span class="mm-kpi-dot" style="background:${pendingCO > 0 || _coinReqsCnt > 0 ? 'var(--amber-zone)' : 'var(--green-zone)'};"></span>
+</div>
+<div class="mm-kpi-value">${pendingCO > 0 ? pendingCO + ' Pending' : 'Verified'}</div>
+<div class="mm-kpi-sub">Safe: $${unbankedSum.toFixed(0)}${_coinReqsCnt > 0 ? (' · ' + _coinReqsCnt + ' coin req') : ''}</div>
+</div>
 `;
 }
 const navHistEl = document.getElementById('nav-history');
@@ -4359,73 +4439,130 @@ const missingKeys = itemKeys.filter(k => {
 const it = s.items[k];
 return (st === 'partial' || s.receivingAttempted || it.missingAfterDelivery) && ((it.receivedQty || 0) < it.qty);
 });
+const receivedKeys = itemKeys.filter(k => (s.items[k].receivedQty || 0) >= s.items[k].qty);
+const pendingKeys = itemKeys.filter(k => (s.items[k].receivedQty || 0) < s.items[k].qty);
 const missingCount = missingKeys.length;
 const daysSinceLabel = waitDays === 0 ? 'Today' : `${waitDays}d ago`;
-let topStatusHtml = '';
-let cardBorderLeft = 'var(--amber-zone)';
+let statusDotColor = 'var(--text-muted)';
+let statusLabel = 'Requested';
+let statusIsUrgent = false;
 if (st === 'partial') {
-cardBorderLeft = 'var(--red-zone)';
-topStatusHtml = `<span style="font-size:10.5px; font-weight:800; color:var(--red-zone); background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); padding:2px 8px; border-radius:999px;">✕ ${missingCount} Missing · ${daysSinceLabel}${isOverdue ? ' (Overdue)' : ''}</span>`;
+statusDotColor = '#EB4C4B';
+statusLabel = `${missingCount} Missing · ${daysSinceLabel}${isOverdue ? ' · Overdue' : ''}`;
+statusIsUrgent = true;
 } else if (st === 'ordered') {
-cardBorderLeft = '#38BDF8';
-topStatusHtml = `<span style="font-size:10.5px; font-weight:800; color:${isOverdue ? 'var(--red-zone)' : '#38BDF8'}; background:${isOverdue ? 'rgba(239,68,68,0.12)' : 'rgba(56,189,248,0.14)'}; border:1px solid ${isOverdue ? 'rgba(239,68,68,0.45)' : 'rgba(56,189,248,0.45)'}; padding:2px 8px; border-radius:999px;">✓ Ordered · ${daysSinceLabel}${isOverdue ? ' (Overdue)' : ''}</span>`;
+statusDotColor = isOverdue ? '#EB4C4B' : 'var(--brand-teal)';
+statusLabel = `Ordered · ${daysSinceLabel}${isOverdue ? ' · Overdue' : ''}`;
+statusIsUrgent = isOverdue;
 } else if (st === 'partial_ordered') {
-cardBorderLeft = '#38BDF8';
-topStatusHtml = `<span style="font-size:10.5px; font-weight:800; color:#38BDF8; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.4); padding:2px 8px; border-radius:999px;">● Part Ordered · ${daysSinceLabel}</span>`;
+statusDotColor = 'var(--brand-teal)';
+statusLabel = `Part Ordered · ${daysSinceLabel}`;
 } else {
-cardBorderLeft = 'var(--amber-zone)';
-topStatusHtml = `<span style="font-size:10.5px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); padding:2px 8px; border-radius:999px;">● Requested</span>`;
+statusDotColor = 'var(--amber-zone)';
+statusLabel = `Requested · ${daysSinceLabel}`;
 }
-const summaryItemsHtml = itemKeys.map(k => {
+const topStatusHtml = `<span class="sombreros-status-pill${statusIsUrgent ? ' is-urgent' : ''}"><span class="sombreros-status-dot" style="background:${statusDotColor};"></span>${statusLabel}</span>`;
+const summaryItemsHtml = pendingKeys.map(k => {
 const it = s.items[k];
 const recDone = it.receivedQty || 0;
 const escK = k.replace(/'/g, "\\'");
 const reqKey = `${idx}__${k}`;
 const isQueuedReReq = Boolean(window.missingReRequestQueue[reqKey]);
 const itemOrdered = (st === 'ordered' || it.itemStatus === 'ordered' || it.itemStatus === 'self_buy' || (vSum.sentVendors || []).includes(classifyDistributorForItem(k, s.type || '')));
-if (recDone >= it.qty) {
-return `<span style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--green-zone); padding:2px 6px 2px 0; opacity:0.85;">✓ ${tItem(k)} (${it.qty} ${it.unit})</span>`;
-}
 if (st === 'partial' || s.receivingAttempted || it.missingAfterDelivery) {
 const missNote = recDone > 0 ? `${recDone}/${it.qty} rec` : `0/${it.qty}`;
-return `<span style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-main); padding:2px 6px 2px 0;"><span style="color:var(--red-zone); font-weight:800;">✕</span><span>${tItem(k)}</span><span style="color:var(--red-zone); font-size:11px;">(${missNote})</span><button type="button" onclick="toggleMissingReRequest(${idx}, '${escK}')" style="background:var(--bg-layer-2); border:1px solid ${isQueuedReReq ? 'var(--red-zone)' : 'var(--card-border)'}; color:${isQueuedReReq ? 'var(--red-zone)' : 'var(--text-main)'}; min-width:20px; height:20px; padding:0 5px; border-radius:5px; font-size:11px; font-weight:800; cursor:pointer; line-height:1;">${isQueuedReReq ? '✓' : '+'}</button></span>`;
+return `<span class="sombreros-order-item-chip is-missing"><span class="sombreros-item-dot" style="background:#EB4C4B;"></span><span>${tItem(k)}</span><span class="sombreros-item-meta">(${missNote})</span><button type="button" onclick="toggleMissingReRequest(${idx}, '${escK}')" class="sombreros-mini-icon-btn${isQueuedReReq ? ' is-selected' : ''}" title="Queue item for vendor re-request">${isQueuedReReq ? '✓' : '+'}</button></span>`;
 }
 if (itemOrdered) {
-const isSelf = it.itemStatus === 'self_buy';
-const dotCol = isSelf ? '#C084FC' : '#38BDF8';
-return `<span style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--text-main); padding:2px 6px 2px 0;"><span style="color:${dotCol}; font-weight:800;">✓</span><span>${tItem(k)}</span><span style="color:var(--text-muted); font-size:11px;">(${it.qty} ${it.unit})</span></span>`;
+return `<span class="sombreros-order-item-chip"><span class="sombreros-item-dot" style="background:var(--brand-teal);"></span><span>${tItem(k)}</span><span class="sombreros-item-meta">${it.qty} ${it.unit}</span></span>`;
 }
 const _dInfo = (typeof getRecentThreeDayDuplicateInfo === 'function') ? getRecentThreeDayDuplicateInfo().dupMap[normalizeOrderItemKeyForDup(k)] : null;
 const dupBadge = (_dInfo && _dInfo.orderCount >= 2 && st !== 'cancelled')
-? `<span title="Ordered ${_dInfo.orderCount}× within 3 days" style="font-size:9.5px; font-weight:800; color:var(--amber-zone); background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); padding:0px 5px; border-radius:999px;">! ${_dInfo.orderCount}×</span>`
+? `<span title="Ordered ${_dInfo.orderCount}× within 3 days" class="sombreros-item-meta" style="color:var(--amber-zone); font-weight:700;">${_dInfo.orderCount}×</span>`
 : '';
-return `<span style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-main); padding:2px 6px 2px 0;"><span style="color:var(--amber-zone); font-size:10px;">●</span><span>${tItem(k)}</span><span style="color:var(--text-muted); font-size:11px;">(${it.qty} ${it.unit})</span>${dupBadge}</span>`;
+return `<span class="sombreros-order-item-chip"><span class="sombreros-item-dot" style="background:var(--amber-zone);"></span><span>${tItem(k)}</span><span class="sombreros-item-meta">${it.qty} ${it.unit}</span>${dupBadge}</span>`;
 }).join('');
+const recToggleId = `ord-rec-drawer-${idx}`;
+const receivedCompactHtml = receivedKeys.length > 0
+? `<div style="margin-bottom:8px;">
+<button type="button" onclick="const el=document.getElementById('${recToggleId}'); if(el){ el.style.display=el.style.display==='none'?'flex':'none'; }" class="sombreros-quiet-toggle">✓ ${receivedKeys.length} item${receivedKeys.length === 1 ? '' : 's'} already received ▾</button>
+<div id="${recToggleId}" style="display:none; flex-wrap:wrap; gap:6px; margin-top:6px;">${receivedKeys.map(k => `<span class="sombreros-order-item-chip is-received">✓ ${tItem(k)} <span class="sombreros-item-meta">${s.items[k].qty} ${s.items[k].unit}</span></span>`).join('')}</div>
+</div>`
+: '';
 const selectedReReqCount = missingKeys.filter(k => Boolean(window.missingReRequestQueue[`${idx}__${k}`])).length;
 return `
-<div style="background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${cardBorderLeft}; border-radius:10px; padding:11px 12px; margin-bottom:8px;">
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-<div>
-<span style="font-size:13px; font-weight:800; color:var(--text-main);">${s.type || 'Order'} #${idx + 1}</span>
-<span style="font-size:11px; color:var(--text-muted); margin-left:6px;">by ${s.staff || 'Staff'} · ${s.time}</span>
+<div class="sombreros-order-card">
+<div class="sombreros-order-card-head">
+<div style="min-width:0;">
+<span class="sombreros-order-title">${s.type || 'Order'} #${idx + 1}</span>
+<span class="sombreros-order-byline">by ${s.staff || 'Staff'} · ${typeof formatSessionDateAndTime === 'function' ? formatSessionDateAndTime(s) : (s.dateKey ? s.dateKey + ', ' + (s.time || '') : (s.time || ''))}</span>
 </div>
 ${topStatusHtml}
 </div>
-<div style="display:flex; flex-wrap:wrap; gap:5px 12px; margin-bottom:8px; padding:2px 0;">${summaryItemsHtml}</div>
-${s.notes ? `<div style="font-size:11px; color:var(--text-muted); margin-bottom:7px;"><strong>Note:</strong> ${s.notes}</div>` : ''}
-<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-<button type="button" onclick="openSessionOrderReceivingModal(${idx})" style="padding:5px 11px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.55); color:var(--green-zone);">+ Receive Delivery</button>
-${(st === 'requested' || st === 'partial_ordered') ? `<button type="button" onclick="markSessionOrderAsOrdered(${idx})" style="padding:5px 11px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.55); color:#38BDF8;">✓ Mark Ordered</button>` : ''}
-<button type="button" class="govuk-btn-quiet-link" onclick="openHistoryDistributorDraftsModal(${idx})" style="font-size:11px; cursor:pointer;">Vendor Emails</button>
-${missingCount > 0 ? `<button type="button" onclick="reRequestMissingFromSession(${idx})" style="padding:5px 10px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.55); color:var(--red-zone);">✉ Re-request Missing (${selectedReReqCount > 0 ? selectedReReqCount : missingCount})</button>` : ''}
+${pendingKeys.length > 0 ? `<div class="sombreros-order-items-wrap">${summaryItemsHtml}</div>` : ''}
+${receivedCompactHtml}
+${s.notes ? `<div class="sombreros-order-note"><strong>Note:</strong> ${s.notes}</div>` : ''}
+<div class="sombreros-order-actions">
+<button type="button" onclick="openSessionOrderReceivingModal(${idx})" class="sombreros-btn-solid-sm">Receive Delivery</button>
+${(st === 'requested' || st === 'partial_ordered') ? `<button type="button" onclick="markSessionOrderAsOrdered(${idx})" class="sombreros-btn-outline-sm">Mark Ordered</button>` : ''}
+${missingCount > 0 ? `<button type="button" onclick="reRequestMissingFromSession(${idx})" class="sombreros-btn-danger-sm">Re-request Missing (${selectedReReqCount > 0 ? selectedReReqCount : missingCount})</button>` : ''}
+<button type="button" class="sombreros-btn-link-sm" onclick="openHistoryDistributorDraftsModal(${idx})">Vendor Emails</button>
 </div>
 </div>
 `;
 };
 
+const recentActionEntries = activeEntries.filter(({ s }) => {
+const st = s.orderStatus || 'requested';
+const waitDays = typeof getOrderWaitingDays === 'function' ? getOrderWaitingDays(s) : 0;
+return waitDays < 7 && st !== 'ordered';
+});
+const recentOrderedEntries = activeEntries.filter(({ s }) => {
+const st = s.orderStatus || 'requested';
+const waitDays = typeof getOrderWaitingDays === 'function' ? getOrderWaitingDays(s) : 0;
+return waitDays < 7 && st === 'ordered';
+});
+const olderActiveEntries = activeEntries.filter(({ s }) => {
+const waitDays = typeof getOrderWaitingDays === 'function' ? getOrderWaitingDays(s) : 0;
+return waitDays >= 7;
+});
+const orderedDrawerHtml = recentOrderedEntries.length > 0
+? `<details class="sombreros-order-drawer" style="margin-top:8px;">
+<summary class="sombreros-order-drawer-btn" style="list-style:none;">
+<span>Ordered · Awaiting Delivery (${recentOrderedEntries.length})</span>
+<span style="font-size:11px;">▾</span>
+</summary>
+<div style="margin-top:8px;">
+${recentOrderedEntries.slice().reverse().map(({ s, idx }) => {
+const dtStr = typeof formatSessionDateAndTime === 'function' ? formatSessionDateAndTime(s) : (s.time || '');
+const sumItems = Object.keys(s.items || {}).map(k => `${tItem(k)} (${s.items[k].qty})`).join(', ');
+return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:7px 2px; border-bottom:1px solid var(--separator-color); font-size:12px;">
+<div style="min-width:0; flex:1;">
+<strong style="color:var(--text-main);">${s.type || 'Order'} #${idx + 1}</strong>
+<span style="color:var(--text-muted); font-size:11px; margin-left:6px;">${dtStr} · ${s.staff || 'Staff'}</span>
+<div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${sumItems}</div>
+</div>
+<button type="button" onclick="openSessionOrderReceivingModal(${idx})" class="sombreros-btn-outline-sm" style="padding:4px 10px; font-size:11px;">+ Receive</button>
+</div>`;
+}).join('')}
+</div>
+</details>`
+: '';
+const olderDrawerOpen = Boolean((window._dashOpenDrawerMap || {})['dash-older-active-orders-body']);
+const olderActiveDrawerHtml = olderActiveEntries.length > 0
+? `<div class="sombreros-order-drawer">
+<button type="button" onclick="window._dashOpenDrawerMap=window._dashOpenDrawerMap||{}; const b=document.getElementById('dash-older-active-orders-body'); const c=document.getElementById('dash-older-active-orders-chev'); if(b){ const open=b.style.display==='none'; b.style.display=open?'block':'none'; window._dashOpenDrawerMap['dash-older-active-orders-body']=open; if(c) c.innerText=open?'▲':'▾'; }" class="sombreros-order-drawer-btn">
+<span>Older / Overdue Orders (${olderActiveEntries.length}) · 7+ days old</span>
+<span id="dash-older-active-orders-chev">${olderDrawerOpen ? '▲' : '▾'}</span>
+</button>
+<div id="dash-older-active-orders-body" style="display:${olderDrawerOpen ? 'block' : 'none'}; margin-top:10px;">
+${[...olderActiveEntries].reverse().map(renderActiveFeedCard).join('')}
+</div>
+</div>`
+: '';
 const activeHtml = activeEntries.length > 0
-? [...activeEntries].reverse().map(renderActiveFeedCard).join('')
-: `<div style="font-size:12px; color:var(--green-zone); padding:9px 11px; background:rgba(16,185,129,0.08); border-radius:9px; border:1px solid rgba(16,185,129,0.35); margin-bottom:8px;">✓ All recent orders have been delivered.</div>`;
+? `${recentActionEntries.length > 0 ? [...recentActionEntries].reverse().map(renderActiveFeedCard).join('') : `<div style="font-size:12.5px; color:var(--text-secondary); padding:10px 12px; background:var(--bg-layer-2); border-radius:10px; margin-bottom:8px;">No pending requests waiting to be ordered right now.</div>`}${orderedDrawerHtml}${olderActiveDrawerHtml}`
+: `<div style="font-size:12.5px; color:var(--text-secondary); padding:10px 12px; background:var(--bg-layer-2); border-radius:10px; border:1px solid var(--card-border); margin-bottom:8px;">✓ All recent orders have been delivered.</div>`;
 
 let deliveredCollapsedHtml = '';
 if (deliveredEntries.length > 0) {
@@ -4440,7 +4577,7 @@ const itemsSummary = keys.map(k => `${tItem(k)} (${s.items[k].qty} ${s.items[k].
 return `<div style="border-top:1px solid var(--separator-color); padding:7px 2px;">
 <div onclick="window._dashOpenDrawerMap=window._dashOpenDrawerMap||{}; const d=document.getElementById('${detId}'); if(d){ const o=d.style.display==='none'; d.style.display=o?'block':'none'; window._dashOpenDrawerMap['${detId}']=o; }" style="display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; font-size:11.5px;">
 <span style="color:var(--text-secondary); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><span style="color:${isCanc ? 'var(--red-zone)' : 'var(--green-zone)'}; font-weight:800;">${isCanc ? '✕' : '✓'}</span> <strong>#${idx + 1}</strong> ${s.type || 'Order'} · ${s.staff || 'Staff'} · ${keys.length} item${keys.length === 1 ? '' : 's'}</span>
-<span style="font-size:10.5px; color:var(--text-muted); flex-shrink:0;">${s.time || ''} ▾</span>
+<span style="font-size:10.5px; color:var(--text-muted); flex-shrink:0;">${typeof formatSessionDateAndTime === 'function' ? formatSessionDateAndTime(s) : (s.time || '')} ▾</span>
 </div>
 <div id="${detId}" style="display:${isRowOpen ? 'block' : 'none'}; margin-top:5px; padding:6px 8px; background:var(--bg-layer-2); border-radius:7px; font-size:11px; color:var(--text-muted); line-height:1.45;">
 <div>${itemsSummary}</div>
@@ -4889,8 +5026,8 @@ const titleReplacements = {
 'CASHIER VEGGIE & FRIDGE ORDER': 'VEGGIE & FRIDGE ORDER',
 'Cashier Order List': 'Order List',
 'Cashier Notes': 'Notes',
-'FOH SINGLE-USE COUNT & ORDER': 'FOH STORE SUPPLIES',
-'BOH SINGLE-USE COUNT & ORDER': 'BOH KITCHEN CONTAINERS',
+'FOH STORE SUPPLIES': 'FOH STORE SUPPLIES',
+'BOH KITCHEN SUPPLIES': 'BOH KITCHEN SUPPLIES',
 'Single-Use Count & Restock Review': 'Restock Review',
 'Auto-Recommended Restock Order': 'Restock Order',
 'Add Any Extra Supplies to Order': 'Extra Supplies',
@@ -4942,10 +5079,6 @@ function goBackView() {
 const modal = document.getElementById('custom-modal');
 if (modal && modal.style.display === 'flex') {
 modal.style.display = 'none';
-return;
-}
-if ((currentActiveViewName === 'foh-single' || currentActiveViewName === 'boh-single') && singleUsePageMode[currentActiveViewName] === 'order') {
-setSingleUseMode(currentActiveViewName, 'count', true);
 return;
 }
 if (viewHistoryStack.length > 1) {
@@ -5186,29 +5319,45 @@ else homeView.prepend(topBar);
 }
 if (!document.getElementById('admin-top-reports-only-bar')) {
 topBar.innerHTML = `
-<div style="background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;">
-<div style="font-size: 11.5px; font-weight: 800; color: var(--brand-red); text-transform: uppercase;">
-            ★ Admin View:
+<div class="sombreros-admin-hero-bar">
+<div class="sombreros-admin-hero-brand">
+<span class="sombreros-admin-hero-eyebrow">SOMBREROS OPERATIONS</span>
+<span class="sombreros-admin-hero-title">Command Center</span>
 </div>
-<div style="display: flex; gap: 6px; flex-wrap: wrap;">
-<button type="button" id="adm-mode-btn-admin" onclick="setAdminWorkspaceMode('admin')" class="training-filter-btn ${currentAdminWorkspaceMode === 'admin' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 12px;">
-              ★ Admin Overview
+<div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+<button type="button" id="adm-mode-btn-admin" onclick="setAdminWorkspaceMode('admin')" class="training-filter-btn ${currentAdminWorkspaceMode === 'admin' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 13px;">
+              Admin Overview
 </button>
-<button type="button" id="adm-mode-btn-kitchen" onclick="setAdminWorkspaceMode('kitchen')" class="training-filter-btn ${currentAdminWorkspaceMode === 'kitchen' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 12px;">
+<button type="button" id="adm-mode-btn-kitchen" onclick="setAdminWorkspaceMode('kitchen')" class="training-filter-btn ${currentAdminWorkspaceMode === 'kitchen' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 13px;">
               Kitchen View
 </button>
-<button type="button" id="adm-mode-btn-cashier" onclick="setAdminWorkspaceMode('cashier')" class="training-filter-btn ${currentAdminWorkspaceMode === 'cashier' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 12px;">
+<button type="button" id="adm-mode-btn-cashier" onclick="setAdminWorkspaceMode('cashier')" class="training-filter-btn ${currentAdminWorkspaceMode === 'cashier' ? 'active' : ''}" style="font-size: 11.5px; padding: 6px 13px;">
               Cashier View
 </button>
-<button type="button" id="adm-calm-toggle-btn" onclick="if(typeof toggleAllAdminDashboardCards==='function') toggleAllAdminDashboardCards()" class="co-subtle-toggle-btn" style="font-size: 11px; padding: 5px 10px; margin-left: 2px;" title="Collapse or expand all reference drawers on the Admin Dashboard">
+<button type="button" id="adm-calm-toggle-btn" onclick="if(typeof toggleAllAdminDashboardCards==='function') toggleAllAdminDashboardCards()" class="co-subtle-toggle-btn sombreros-hero-expand-btn" style="font-size: 11px; padding: 5px 11px; margin-left: 2px;" title="Collapse or expand all reference drawers on the Admin Dashboard">
               ▾ Expand All
 </button>
 </div>
 </div>
 <div id="admin-top-reports-only-bar">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 8px;" id="admin-live-kpi-strip"></div>
-<div id="admin-attention-inbox" style="margin-top: 6px; margin-bottom: 8px;"></div>
-<div id="admin-pnl-pulse-home-slot" style="margin-top: 6px; margin-bottom: 6px;"></div>
+<div class="mm-action-bar">
+<button type="button" class="mm-action-btn is-primary" onclick="openSuppliesOrderView('foh-single', 'order')">+ Order Supplies</button>
+<button type="button" class="mm-action-btn" onclick="goToManualOrder()">+ Kitchen Order</button>
+<button type="button" class="mm-action-btn" onclick="switchView('waste-log')">+ Log Waste</button>
+<button type="button" class="mm-action-btn" onclick="pullReceivingFromAuphanAPI(14, true)">↻ Sync Auphan POS</button>
+</div>
+<div style="margin-bottom: 12px;" id="admin-live-kpi-strip"></div>
+<div id="admin-kitchen-stock-top-card" class="levels-widget" style="max-width: 880px; margin-top: 0; margin-bottom: 12px;"></div>
+<div id="admin-attention-inbox" style="margin-top: 4px; margin-bottom: 10px;"></div>
+<details id="admin-secondary-reports-drawer" class="mm-more-reports-drawer" style="margin-top: 6px; margin-bottom: 8px;">
+<summary>
+<span>Reports, Sales Pulse, Shifts &amp; AI Tools</span>
+<span class="mm-nav-chev-box" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</summary>
+<div id="admin-secondary-reports-body" style="margin-top: 10px; display:flex; flex-direction:column; gap:10px;">
+<div id="admin-pnl-pulse-home-slot"></div>
+</div>
+</details>
 </div>
 `;
 } else {
@@ -5229,48 +5378,50 @@ chefChkCard.parentNode.insertBefore(resultsPanels, chefChkCard);
 }
 if (resultsPanels && !document.getElementById('admin-incoming-orders-feed')) {
 resultsPanels.innerHTML = `
-<div class="levels-widget" style="max-width: 880px; margin-top: 0; margin-bottom: 14px; border-left: 4px solid var(--green-zone);">
+<div class="levels-widget" style="max-width: 880px; margin-top: 0; margin-bottom: 12px;">
 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-<h3 style="font-size: 15px; font-weight: 800; color: var(--text-main);">Shift Checklists Status</h3>
-<button type="button" onclick="switchView('training')" style="background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--brand-teal); padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
-                All Checklists ➔
-</button>
-</div>
-<div id="admin-checklists-status-grid"></div>
-</div>
-<div class="levels-widget" style="max-width: 880px; margin-top: 0; margin-bottom: 14px; border-left: 4px solid #38BDF8;">
-<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
-<h3 style="font-size: 15px; font-weight: 800; color: var(--text-main);">Incoming Orders &amp; Receiving Log</h3>
+<h3 style="font-size: 15px; font-weight: 800; color: var(--text-main);">Incoming Orders &amp; Receiving</h3>
 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-<button type="button" onclick="pullReceivingFromAuphanAPI(14, true)" style="background: rgba(16,185,129,0.12); border: 1px solid var(--green-zone); color: var(--green-zone); padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
-↻ Sync Auphan
-</button>
-<button type="button" onclick="switchView('history')" style="background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--brand-teal); padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">
-Order History ➔
-</button>
+<button type="button" onclick="pullReceivingFromAuphanAPI(14, true)" class="sombreros-btn-outline-sm">↻ Sync Auphan</button>
+<button type="button" onclick="switchView('history')" class="sombreros-btn-outline-sm">All Orders →</button>
 </div>
 </div>
 <div id="admin-incoming-orders-feed"></div>
 </div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 14px;">
-<div class="levels-widget" style="margin-top: 0; border-left: 4px solid var(--amber-zone);">
+<details class="mm-more-reports-drawer" style="margin-bottom: 12px;">
+<summary>
+<span>Checklists, Supplies &amp; Team Requests</span>
+<span class="mm-nav-chev-box" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span>
+</summary>
+<div style="margin-top: 12px; display:flex; flex-direction:column; gap:12px;">
+<div class="levels-widget" style="max-width: 880px; margin-top: 0; margin-bottom: 0;">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+<h3 style="font-size: 14px; font-weight: 800; color: var(--text-main);">Shift Checklists Status</h3>
+<button type="button" onclick="switchView('training')" class="sombreros-btn-outline-sm">All Checklists →</button>
+</div>
+<div id="admin-checklists-status-grid"></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;">
+<div class="levels-widget" style="margin-top: 0;">
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-<span style="font-size: 12px; font-weight: 800; color: var(--amber-zone); text-transform: uppercase;">Supplies Below Par</span>
+<span style="font-size: 12px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">Supplies Below Par</span>
 <div style="display: flex; gap: 6px;">
-<button type="button" onclick="switchView('foh-single')" style="font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--text-main); cursor: pointer;">FOH</button>
-<button type="button" onclick="switchView('boh-single')" style="font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--text-main); cursor: pointer;">BOH</button>
+<button type="button" onclick="openSuppliesOrderView('foh-single', 'order')" class="sombreros-btn-outline-sm" style="padding:3px 8px; font-size:10.5px;">FOH</button>
+<button type="button" onclick="openSuppliesOrderView('boh-single', 'order')" class="sombreros-btn-outline-sm" style="padding:3px 8px; font-size:10.5px;">BOH</button>
 </div>
 </div>
 <div id="admin-low-supplies-list"></div>
 </div>
-<div class="levels-widget" style="margin-top: 0; border-left: 4px solid var(--brand-red);">
+<div class="levels-widget" style="margin-top: 0;">
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-<span style="font-size: 12px; font-weight: 800; color: var(--brand-red); text-transform: uppercase;">Admin Requests & Ideas</span>
-<button type="button" onclick="switchView('feedback')" style="font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; background: var(--bg-layer-2); border: 1px solid var(--card-border); color: var(--text-main); cursor: pointer;">Ideas</button>
+<span style="font-size: 12px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">Admin Requests &amp; Ideas</span>
+<button type="button" onclick="switchView('feedback')" class="sombreros-btn-outline-sm" style="padding:3px 8px; font-size:10.5px;">Ideas</button>
 </div>
 <div id="admin-requests-and-feedback-summary"></div>
 </div>
 </div>
+</div>
+</details>
 `;
 }
 };
@@ -5498,60 +5649,30 @@ return;
 if (!banner) {
 banner = document.createElement('div');
 banner.id = 'admin-submitted-top-' + viewName;
-banner.style.marginBottom = '14px';
+banner.style.marginBottom = '10px';
 viewEl.prepend(banner);
 }
 banner.style.display = 'block';
-const relevantSessions = sessionHistory.map((s, idx) => ({ s, idx })).filter(({ s }) => {
+const todayKey = getLocalDateKey();
+const todayMatches = (sessionHistory || []).filter(s => {
+if (!s) return false;
+let dKey = String(s.dateKey || '').trim();
+if (!dKey && s.createdAt) { try { dKey = getLocalDateKey(new Date(Number(s.createdAt))); } catch (e) {} }
+if (dKey !== todayKey) return false;
 const t = (s.type || '').toLowerCase();
 if (viewName === 'foh-veggies') return t.includes('veggie');
-if (viewName === 'foh-single') return t.includes('foh');
+if (viewName === 'foh-single') return t.includes('foh') && !t.includes('veggie');
 if (viewName === 'boh-single') return t.includes('boh');
-return t.includes('kitchen');
+if (viewName === 'count') return t.includes('count') && !t.includes('foh') && !t.includes('boh');
+return t.includes('kitchen') && s.items && Object.keys(s.items).length > 0;
 });
-const titleMap = {
-'count': 'Submitted Today — Kitchen Counts & Orders',
-'order': 'Submitted Today — Kitchen Orders',
-'foh-veggies': 'Submitted Today — Cashier Veggie Orders',
-'foh-single': 'Submitted Today — FOH Supplies Counts & Orders',
-'boh-single': 'Submitted Today — BOH Containers Counts & Orders'
-};
-let bodyHtml = '';
-if (relevantSessions.length === 0) {
-bodyHtml = `<div style="font-size:12px; color:var(--text-muted);">No submissions logged in this section yet today.</div>`;
-} else {
-bodyHtml = relevantSessions.reverse().map(({ s, idx }) => {
-const st = s.orderStatus || 'requested';
-const col = st === 'received' ? 'var(--green-zone)' : (st === 'ordered' ? '#38BDF8' : 'var(--amber-zone)');
-const keys = Object.keys(s.items || {});
-const itemsSummary = keys.length > 0
-? keys.map(k => `${tItem(k)} (${s.items[k].qty} ${s.items[k].unit})`).join(' • ')
-: 'Count synced (No restock items)';
-return `
-<div style="padding:8px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${col}; border-radius:8px; margin-bottom:6px;">
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
-<strong style="font-size:12.5px; color:var(--text-main);">${s.type || 'Order'} #${idx + 1} • ${s.staff || 'Staff'} (${s.time})</strong>
-<span style="font-size:10px; font-weight:800; color:${col}; text-transform:uppercase;">${st}</span>
-</div>
-<div style="font-size:11.5px; color:var(--text-muted); margin-bottom:${keys.length > 0 ? '6px' : '0'};">${itemsSummary}</div>
-${keys.length > 0 ? `
-<div style="display:flex; gap:6px; flex-wrap:wrap;">
-<button type="button" onclick="openHistoryDistributorDraftsModal(${idx})" style="font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:var(--bg-layer-2); border:1px solid var(--brand-teal); color:var(--brand-teal); cursor:pointer;">✉ Vendor Emails</button>
-${st === 'requested' ? `<button type="button" onclick="markSessionOrderAsOrdered(${idx}); renderAdminSubmittedHeaderForView('${viewName}');" style="font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:rgba(56,189,248,0.16); border:1px solid #38BDF8; color:#38BDF8; cursor:pointer;">✓ Mark Ordered</button>` : ''}
-${st !== 'received' ? `<button type="button" onclick="openSessionOrderReceivingModal(${idx})" style="font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:rgba(16,185,129,0.16); border:1px solid var(--green-zone); color:var(--green-zone); cursor:pointer;">+ Receive</button>` : ''}
-</div>
-              ` : ''}
-</div>
-`;
-}).join('');
-}
+const destTab = viewName === 'count' ? 'stock_takes' : ((viewName === 'foh-veggies' || viewName === 'foh-single') ? 'foh' : 'boh');
 banner.innerHTML = `
-<div class="history-card" style="padding:12px 14px; margin-bottom:0; border-left:4px solid #38BDF8;">
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-<span style="font-size:11.5px; font-weight:800; color:#38BDF8; text-transform:uppercase; letter-spacing:0.05em;">★ ${titleMap[viewName]}</span>
-<span style="font-size:11px; color:var(--text-muted); font-weight:700;">${relevantSessions.length} Today</span>
-</div>
-${bodyHtml}
+<div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 12px; border-radius:10px; background:var(--card-bg); border:1px solid var(--card-border); font-size:12px;">
+<span style="color:var(--text-secondary);">
+<strong style="color:var(--text-main);">Today (${todayKey}):</strong> ${todayMatches.length} submission${todayMatches.length === 1 ? '' : 's'} in this section
+</span>
+<button type="button" onclick="if(typeof setHistorySectionTab==='function'){ historyActiveSectionTab='${destTab}'; } switchView('history');" class="sombreros-btn-outline-sm" style="padding:3px 10px; font-size:11px;">View Full Log &amp; Dates →</button>
 </div>
 `;
 }
@@ -9848,3 +9969,597 @@ fresh:    { labelEn: 'Fresh / Dairy',   labelEs: 'Frescos / Lácteos',  descEn: 
 standard: { labelEn: 'Snacks / Bakery', labelEs: 'Snacks / Pan',       descEn: 'Chips, tostadas, cookies, pastries & standard shelf items (3-week ramp up to 50%)' },
 pantry:   { labelEn: 'Pantry / Canned', labelEs: 'Despensa / Latas',   descEn: 'Canned goods, rice, flour, dry mixes & slow movers (longer 30-day runway)' }
 };
+
+// ============================================================================
+// v275 — MARKETMAN-STYLE 2-TAP WASTE & SPOILAGE LOG + PRICE JUMP STATE
+// ============================================================================
+if (!Array.isArray(window.wasteLogEntries)) window.wasteLogEntries = [];
+if (!Array.isArray(window.supplierPriceJumpAlerts)) window.supplierPriceJumpAlerts = [];
+let _activeWasteReason = 'Spoilage / Expired';
+
+function selectWasteReason(reason, btnEl) {
+_activeWasteReason = reason || 'Spoilage / Expired';
+document.querySelectorAll('#waste-reason-pills button').forEach(b => {
+b.classList.toggle('active-chip', b === btnEl || b.getAttribute('data-waste-reason') === _activeWasteReason);
+});
+}
+
+function pickWasteQuickItem(itemName, defaultUnit) {
+const nameEl = document.getElementById('waste-item-input');
+const qtyEl = document.getElementById('waste-qty-input');
+if (nameEl) nameEl.value = itemName;
+if (qtyEl && !qtyEl.value) qtyEl.value = defaultUnit ? `1 ${defaultUnit}` : '1';
+if (qtyEl) qtyEl.focus();
+}
+
+function submitWasteLogEntry() {
+const nameEl = document.getElementById('waste-item-input');
+const qtyEl = document.getElementById('waste-qty-input');
+const costEl = document.getElementById('waste-cost-input');
+const noteEl = document.getElementById('waste-note-input');
+const item = String(nameEl ? nameEl.value : '').trim();
+if (!item) {
+showInfo('Please enter or tap an item name to log waste.');
+return;
+}
+const qty = String(qtyEl ? qtyEl.value : '').trim() || '1';
+const estCost = Math.max(0, Number(costEl ? costEl.value : 0) || 0);
+const note = String(noteEl ? noteEl.value : '').trim();
+const now = new Date();
+const entry = {
+id: 'waste_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+item,
+qty,
+estCost: Math.round(estCost * 100) / 100,
+reason: _activeWasteReason || 'Spoilage / Expired',
+note,
+staff: currentLoggedInUser || 'Staff',
+dateKey: getLocalDateKey(),
+timeStr: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+createdAt: Date.now()
+};
+if (!Array.isArray(window.wasteLogEntries)) window.wasteLogEntries = [];
+window.wasteLogEntries.unshift(entry);
+window.wasteLogEntries = window.wasteLogEntries.slice(0, 250);
+if (nameEl) nameEl.value = '';
+if (qtyEl) qtyEl.value = '';
+if (costEl) costEl.value = '';
+if (noteEl) noteEl.value = '';
+saveSombrerosState(true);
+renderWasteLogView();
+if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
+showTopToast({
+title: 'Waste Logged',
+message: `${item} (${qty}) recorded under ${entry.reason}.`,
+variant: 'procedure',
+durationMs: 2800
+});
+}
+
+function deleteWasteLogEntry(id) {
+if (!Array.isArray(window.wasteLogEntries)) return;
+const doDel = () => {
+window.wasteLogEntries = window.wasteLogEntries.filter(e => e && e.id !== id);
+saveSombrerosState(true);
+renderWasteLogView();
+if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
+};
+if (isAdminUser(currentLoggedInUser)) {
+doDel();
+} else {
+requireManagerPIN(doDel);
+}
+}
+
+function renderWasteLogView() {
+const kpiEl = document.getElementById('waste-log-kpi-strip');
+const picksEl = document.getElementById('waste-quick-picks');
+const listEl = document.getElementById('waste-log-list');
+const cntEl = document.getElementById('waste-log-count-label');
+const entries = Array.isArray(window.wasteLogEntries) ? window.wasteLogEntries : [];
+const weekCutoff = Date.now() - (7 * 86400000);
+const monthCutoff = Date.now() - (30 * 86400000);
+const weekEntries = entries.filter(e => e && Number(e.createdAt || 0) >= weekCutoff);
+const monthEntries = entries.filter(e => e && Number(e.createdAt || 0) >= monthCutoff);
+const weekDollars = weekEntries.reduce((s, e) => s + (Number(e.estCost) || 0), 0);
+const monthDollars = monthEntries.reduce((s, e) => s + (Number(e.estCost) || 0), 0);
+const reasonCounts = {};
+weekEntries.forEach(e => {
+const r = e.reason || 'Other';
+reasonCounts[r] = (reasonCounts[r] || 0) + 1;
+});
+const topReason = Object.entries(reasonCounts).sort((a, b) => b[1] - a[1])[0];
+
+if (kpiEl) {
+kpiEl.innerHTML = `
+<div class="mm-kpi-card" style="cursor:default;">
+<div class="mm-kpi-top"><span class="mm-kpi-label">Waste (Last 7 Days)</span><span class="mm-kpi-dot" style="background:${weekDollars > 0 ? 'var(--amber-zone)' : 'var(--green-zone)'};"></span></div>
+<div class="mm-kpi-value">$${weekDollars.toFixed(2)}</div>
+<div class="mm-kpi-sub">${weekEntries.length} entr${weekEntries.length === 1 ? 'y' : 'ies'} this week</div>
+</div>
+<div class="mm-kpi-card" style="cursor:default;">
+<div class="mm-kpi-top"><span class="mm-kpi-label">Waste (30 Days)</span><span class="mm-kpi-dot" style="background:var(--brand-teal);"></span></div>
+<div class="mm-kpi-value">$${monthDollars.toFixed(2)}</div>
+<div class="mm-kpi-sub">${monthEntries.length} entr${monthEntries.length === 1 ? 'y' : 'ies'} this month</div>
+</div>
+<div class="mm-kpi-card" style="cursor:default;">
+<div class="mm-kpi-top"><span class="mm-kpi-label">Top Driver (7d)</span><span class="mm-kpi-dot" style="background:var(--text-muted);"></span></div>
+<div class="mm-kpi-value" style="font-size:15px;">${topReason ? topReason[0] : 'None Logged'}</div>
+<div class="mm-kpi-sub">${topReason ? `${topReason[1]} occurrence${topReason[1] === 1 ? '' : 's'}` : 'Clean week so far'}</div>
+</div>
+`;
+}
+
+if (picksEl) {
+const quickItems = (typeof proteins !== 'undefined' && Array.isArray(proteins) ? proteins : []).slice(0, 10).map(p => ({ name: p.name, unit: p.unitLabel || 'L' }))
+  .concat([{ name: 'Cilantro', unit: 'Bunch' }, { name: 'Avocados', unit: 'pcs' }, { name: 'Corn Tortillas', unit: 'Pack' }, { name: 'House Salsa', unit: 'L' }]);
+picksEl.innerHTML = quickItems.map(q => {
+const escN = String(q.name).replace(/'/g, "\\'");
+const escU = String(q.unit).replace(/'/g, "\\'");
+return `<button type="button" onclick="pickWasteQuickItem('${escN}', '${escU}')" class="sombreros-btn-outline-sm" style="font-size:11px; padding:4px 10px;">+ ${q.name}</button>`;
+}).join('');
+}
+
+if (cntEl) cntEl.textContent = `${entries.length} total`;
+if (listEl) {
+if (entries.length === 0) {
+listEl.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted); padding:10px 0;">No waste or spoilage logged yet. Tap any quick-pick item above to log in 2 taps.</div>`;
+} else {
+listEl.innerHTML = entries.slice(0, 40).map(e => `
+<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--separator-color);">
+<div style="min-width:0; flex:1;">
+<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+<strong style="font-size:13px; color:var(--text-main);">${e.item}</strong>
+<span style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">${e.qty}</span>
+<span class="sombreros-status-pill" style="font-size:10px; padding:2px 8px;">${e.reason}</span>
+</div>
+<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+${e.dateKey} · ${e.timeStr || ''} · ${e.staff || 'Staff'}${e.note ? ' — ' + e.note : ''}
+</div>
+</div>
+<div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+<strong style="font-size:13px; color:var(--text-main); font-variant-numeric:tabular-nums;">${Number(e.estCost) > 0 ? '$' + Number(e.estCost).toFixed(2) : '—'}</strong>
+<button type="button" onclick="deleteWasteLogEntry('${e.id}')" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:13px; padding:2px 5px;" title="Delete entry">✕</button>
+</div>
+</div>
+`).join('');
+}
+}
+}
+
+// ============================================================================
+// v276 — ADMIN TOP KITCHEN STOCK LEVELS + OSCAR END-OF-SHIFT ALERT + DRAWER TIDY
+// ============================================================================
+function parseShiftEndMinutes_(shiftRangeStr) {
+if (!shiftRangeStr) return null;
+const parts = String(shiftRangeStr).split(/[-–]/);
+const endPart = (parts[1] || parts[0] || '').trim();
+const m = endPart.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+if (!m) return null;
+let h = Number(m[1]);
+const mins = Number(m[2]);
+const ap = m[3].toUpperCase();
+if (ap === 'PM' && h < 12) h += 12;
+if (ap === 'AM' && h === 12) h = 0;
+return h * 60 + mins;
+}
+
+function getOscarEndOfShiftStockTakeStatus_() {
+const now = new Date();
+const todayKey = getLocalDateKey(now);
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const todayName = dayNames[now.getDay()];
+const nowMins = now.getHours() * 60 + now.getMinutes();
+
+// Find Oscar's scheduled shift today
+let oscarShiftStr = '';
+const schedDay = (currentSchedule || []).find(d => d && d.day === todayName);
+if (schedDay) {
+if (Array.isArray(schedDay.extra_shifts)) {
+const os = schedDay.extra_shifts.find(x => x && /oscar/i.test(String(x.name || '')));
+if (os && os.time) oscarShiftStr = os.time;
+}
+if (!oscarShiftStr && /oscar/i.test(String(schedDay.am_cashier || ''))) oscarShiftStr = schedDay.am_time || '';
+if (!oscarShiftStr && /oscar/i.test(String(schedDay.pm_cashier || ''))) oscarShiftStr = schedDay.pm_time || '';
+}
+const shiftEndMins = parseShiftEndMinutes_(oscarShiftStr);
+
+// Check latest kitchen stock take today or most recent overall
+const snaps = [...(kitchenStockHistory || [])].filter(s => s && s.dateKey).sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+const todaySnap = snaps.find(s => s.dateKey === todayKey);
+const todayCountSess = (sessionHistory || []).slice().reverse().find(s => {
+if (!s) return false;
+let dk = String(s.dateKey || '').trim();
+if (!dk && s.createdAt) { try { dk = getLocalDateKey(new Date(Number(s.createdAt))); } catch (e) {} }
+return dk === todayKey && /kitchen.*count|stock.*count/i.test(String(s.type || ''));
+});
+const doneToday = Boolean(todaySnap || todayCountSess);
+const doneWho = todaySnap ? (todaySnap.staff || 'Kitchen') : (todayCountSess ? (todayCountSess.staff || 'Kitchen') : '');
+const doneTime = todaySnap ? (todaySnap.time || '') : (todayCountSess ? (todayCountSess.time || '') : '');
+const lastSnap = snaps[0] || null;
+const lastLabel = lastSnap ? `${lastSnap.dateKey}${lastSnap.time ? ' · ' + lastSnap.time : ''} (${lastSnap.staff || 'Chef'})` : (lastLevelTimestamp || 'No recent count');
+
+const isPastShiftEnd = shiftEndMins !== null && nowMins >= (shiftEndMins - 20);
+return {
+doneToday,
+doneWho,
+doneTime,
+oscarScheduledToday: Boolean(oscarShiftStr),
+oscarShiftStr,
+isPastShiftEnd,
+lastLabel
+};
+}
+
+function renderAdminTopKitchenStockCard() {
+const card = document.getElementById('admin-kitchen-stock-top-card');
+const isAdminOverview = isAdminUser(currentLoggedInUser) && currentAdminWorkspaceMode === 'admin';
+if (!card) return;
+if (!isAdminOverview) {
+card.style.display = 'none';
+return;
+}
+card.style.display = 'block';
+
+const oscar = getOscarEndOfShiftStockTakeStatus_();
+let alertHtml = '';
+if (oscar.doneToday) {
+alertHtml = `<div class="mm-oscar-alert is-ok">
+<span>✓ Kitchen Stock Take Logged Today (${oscar.doneWho}${oscar.doneTime ? ' · ' + oscar.doneTime : ''})</span>
+<button type="button" onclick="if(typeof setHistorySectionTab==='function'){ historyActiveSectionTab='stock_takes'; } switchView('history');" class="sombreros-btn-outline-sm" style="padding:3px 9px; font-size:11px;">Count Log →</button>
+</div>`;
+} else if (oscar.oscarScheduledToday && oscar.isPastShiftEnd) {
+alertHtml = `<div class="mm-oscar-alert is-missing">
+<span>⚠ Oscar Missing End-of-Shift Kitchen Stock Take (${oscar.oscarShiftStr}) · Last: ${oscar.lastLabel}</span>
+<div style="display:flex; gap:6px;">
+<button type="button" onclick="startNewSession()" class="sombreros-btn-danger-sm" style="padding:3px 10px; font-size:11px;">Log Count Now</button>
+<button type="button" onclick="if(typeof setHistorySectionTab==='function'){ historyActiveSectionTab='stock_takes'; } switchView('history');" class="sombreros-btn-outline-sm" style="padding:3px 9px; font-size:11px;">Count Log</button>
+</div>
+</div>`;
+} else {
+alertHtml = `<div class="mm-oscar-alert is-warn">
+<span>⏱ Kitchen Stock Take Pending Today${oscar.oscarScheduledToday ? ' (Oscar shift: ' + oscar.oscarShiftStr + ')' : ''} · Last: ${oscar.lastLabel}</span>
+<button type="button" onclick="if(typeof setHistorySectionTab==='function'){ historyActiveSectionTab='stock_takes'; } switchView('history');" class="sombreros-btn-outline-sm" style="padding:3px 9px; font-size:11px;">Count Log →</button>
+</div>`;
+}
+
+const cardsHtml = (typeof buildKitchenLevelCardsGridHTML_ === 'function') ? buildKitchenLevelCardsGridHTML_() : '';
+card.innerHTML = `
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+<div>
+<h3 style="font-size:15px; font-weight:800; color:var(--text-main);">Live Kitchen Production Stock</h3>
+<span style="font-size:11px; color:var(--text-muted);">Updated: ${lastLevelTimestamp || 'Live Defaults'} · Red prep date = 5+ days old · Tap any item for trends</span>
+</div>
+<div style="display:flex; gap:6px; flex-wrap:wrap;">
+<button type="button" onclick="startNewSession()" class="sombreros-btn-outline-sm">Update Count</button>
+<button type="button" onclick="switchView('stock-trends')" class="sombreros-btn-outline-sm">Trends →</button>
+</div>
+</div>
+${alertHtml}
+<div class="levels-grid" style="margin-top:4px;">${cardsHtml}</div>
+`;
+}
+
+function consolidateSecondaryAdminHomeWidgets_() {
+const drawerBody = document.getElementById('admin-secondary-reports-body');
+const homeSplash = document.querySelector('#view-home .home-splash');
+if (!drawerBody || !homeSplash) return;
+const isAdminOverview = isAdminUser(currentLoggedInUser) && currentAdminWorkspaceMode === 'admin';
+const adminOnlyIds = [
+'admin-store-sales-pulse-card',
+'admin-margin-alerts-link-card',
+'admin-ask-gemini-home-box',
+'admin-today-shift-bar',
+'home-upcoming-catering-strip'
+];
+adminOnlyIds.forEach(id => {
+const el = document.getElementById(id);
+if (!el) return;
+if (isAdminOverview) {
+if (el.parentNode !== drawerBody) drawerBody.appendChild(el);
+el.style.display = '';
+} else {
+el.style.display = 'none';
+}
+});
+const tsStrip = document.getElementById('admin-home-timesheet-strip');
+if (tsStrip) tsStrip.style.display = 'none';
+}
+
+(function hookAdminOverviewStreamlineV276() {
+if (typeof renderAdminCommandCenter === 'function' && !renderAdminCommandCenter._v276Wrapped) {
+const _origCC276 = renderAdminCommandCenter;
+renderAdminCommandCenter = function() {
+const res = _origCC276.apply(this, arguments);
+try {
+renderAdminTopKitchenStockCard();
+setTimeout(consolidateSecondaryAdminHomeWidgets_, 80);
+setTimeout(consolidateSecondaryAdminHomeWidgets_, 450);
+} catch (e) {}
+return res;
+};
+renderAdminCommandCenter._v276Wrapped = true;
+}
+})();
+
+// ============================================================================
+// v277 — RECEIVING, RETURNS & COST VERIFICATION SOP MANUAL (TRAINING SECTION)
+// Integrated from Sombreros Cashier / Manager Inventory Guidelines PDF
+// ============================================================================
+let _sopManualLang = 'es';
+let _sopManualOpen = false;
+
+function toggleReceivingSopManual() {
+_sopManualOpen = !_sopManualOpen;
+renderReceivingSopManualCard();
+}
+
+function setReceivingSopManualLang(lang) {
+_sopManualLang = lang === 'en' ? 'en' : 'es';
+_sopManualOpen = true;
+renderReceivingSopManualCard();
+renderSopGuidesPage();
+}
+
+function renderSopGuidesPage() {
+const pageSlot = document.getElementById('sop-guides-page-container');
+if (!pageSlot) return;
+const prevOpen = _sopManualOpen;
+_sopManualOpen = true;
+renderReceivingSopManualCard(pageSlot);
+_sopManualOpen = prevOpen;
+}
+
+function renderReceivingSopManualCard(customTargetEl) {
+const slot = customTargetEl || document.getElementById('training-sop-manuals-slot');
+if (!slot) return;
+const isEs = _sopManualLang === 'es';
+const sectionsEs = [
+{
+title: '1. Recepción del pedido e inspección física',
+body: `<p style="margin-bottom:6px;"><strong>Inspección inicial:</strong> Antes de ingresar cualquier mercancía al sistema:</p>
+<ul style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Verificar que el número de cajas y/o paquetes recibidos coincida con la cantidad indicada en la factura.</li>
+<li>Revisar la factura línea por línea y cotejar cada producto contra la mercancía recibida físicamente.</li>
+<li>Confirmar que los productos y sus presentaciones coincidan con lo indicado en la factura.</li>
+<li>Si algún producto no fue entregado, anotarlo claramente en <strong>ambas copias</strong> de la factura (copia del proveedor y nuestra copia).</li>
+</ul>
+<p style="margin-bottom:6px;"><strong>Revisión de devoluciones antes de que se retire el repartidor:</strong></p>
+<ul style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Antes de que el repartidor se retire, revisar en la oficina si existe algún producto marcado o pendiente de devolución.</li>
+<li>Entregarlo directamente al repartidor y anotarlo en ambas copias de la factura.</li>
+</ul>
+<p><strong>Firma de factura:</strong> Una vez realizada la inspección física inicial, firmar la factura de recibido.</p>`
+},
+{
+title: '2. Ingreso al sistema de inventario (Auphan POS)',
+body: `<p style="margin-bottom:6px;"><strong>Acceso al sistema:</strong></p>
+<ol style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Ingresar con tu <strong>usuario y contraseña personales</strong> (está prohibido usar la cuenta de otra persona).</li>
+<li>Ir a: <code>Inventario → Receiving → Recently Received</code>.</li>
+<li>Clic en <code>+ Receive Items</code> y luego en <code>OK</code>.</li>
+<li>En <code>Ref Num</code>, escribir el <strong>nombre del proveedor y número de factura</strong>.</li>
+</ol>
+<p style="margin-bottom:6px;"><strong>A. Conteo físico y B. Cotejo contra factura:</strong></p>
+<ul style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Hacer conteo físico detallado de cada producto. <strong>Está prohibido utilizar la factura como referencia</strong> para ingresar cantidades.</li>
+<li>Después de contar físicamente, cotejar contra la factura y reportar cualquier diferencia.</li>
+</ul>
+<p style="margin-bottom:6px;"><strong>C. Ingreso a Receiving (<code>+ Inventory Tree</code>):</strong></p>
+<ul style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li><strong>Con código de barras:</strong> Es indispensable escanear el código de barras en <code>Inventory Tree</code> y confirmar que coincida con el producto físico.</li>
+<li><strong>Sin código de barras:</strong> Buscar manualmente por descripción (ej. <em>Principe Box</em>). Ante cualquier duda, preguntar antes de continuar.</li>
+<li><strong>Vegetales:</strong> Buscar por descripción (ej. <em>Roma Tomato Kilo</em>). Convertir libras de la factura a kilogramos: <strong>1 kilo = 2.2 libras</strong>.</li>
+<li><strong>Sin código / vegetales en menú de ventas:</strong> Verificar que aparezca en el menú digital de caja, mandar foto al equipo e indicar en qué categoría encontrarlo.</li>
+</ul>
+<p style="margin-bottom:6px;"><strong>D–G. Caducidad, daños y verificación de costos:</strong></p>
+<ul style="padding-left:18px; line-height:1.55;">
+<li><strong>Caducidades:</strong> Revisar bolsa por bolsa (ej. Sabritas). En cajas de un mismo lote (ej. tostadas), revisar una unidad de referencia. Rechazar expirados o con <strong>menos de 2 semanas</strong> de vida útil. En productos <strong>Marinela</strong> con caducidad corta, consultar a los dueños antes de aceptar o devolver.</li>
+<li><strong>Daños:</strong> Identificar empaques abiertos, rotos o golpeados y separarlos para devolución.</li>
+<li><strong>Costo total y por unidad:</strong> Comparar <code>Unidades × Último costo</code> contra el importe de la factura. Si hay diferencia, ingresar el total real de la factura y revisar cualquier variación marcada en rojo.</li>
+</ul>`
+},
+{
+title: '3. Tipos de productos',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li><strong>A. Productos por caja/bolsa (<code>Open Box</code>):</strong> Se reciben en caja/bolsa y se venden tanto por caja como individualmente (ej. Gansitos, Maruchan, Salmas).</li>
+<li><strong>B. Productos individuales:</strong> Se reciben en caja/case pero se venden únicamente individuales (ej. Refrescos, Carlos V, Tostadas, Chips, Tortillas, Quesos).</li>
+<li><strong>C. Vegetales:</strong>
+  <br>• <em>Por kilo</em> (tomatillo, tomate Roma): No es necesario pesar el case; únicamente aquí se convierte el peso en libras de la factura a kilos (<code>÷ 2.2</code>).
+  <br>• <em>Individuales</em> (limón, cilantro, aguacate): Abrir la caja/bolsa, contar físicamente todas las piezas e ingresar el total real.</li>
+</ul>`
+},
+{
+title: '4. Producto no aceptado (Devoluciones físicas)',
+body: `<p style="margin-bottom:6px;">No se aceptan productos dañados, expirados o con menos de 2 semanas de vida útil. <strong>Procedimiento:</strong></p>
+<ol style="padding-left:18px; line-height:1.6;">
+<li>Anotar en nuestra factura la leyenda <strong>"A regresar"</strong> junto al producto.</li>
+<li>Colocar <strong>cinta verde</strong> en el producto que se va a regresar.</li>
+<li>Escribir en la cinta el <strong>nombre del proveedor</strong>.</li>
+<li>Trasladar el producto al área de la oficina destinada para devoluciones (nunca mezclar con mercancía para venta).</li>
+<li>Antes de que se retire el repartidor, entregar los productos pendientes para devolución.</li>
+</ol>`
+},
+{
+title: '5. Variaciones en costos y revisión de precios de venta',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li>Revisar los costos en Receiving contra el último costo registrado. Si hay variación, <strong>reportarla y NO sacar el producto a la venta</strong> hasta recibir instrucciones.</li>
+<li>Confirmar siempre que el <strong>precio de venta sea superior al costo</strong>.</li>
+<li>Poner especial atención en: <strong>vegetales</strong>, <strong>productos nuevos</strong> y <strong>productos que no se han comprado hace tiempo</strong>.</li>
+</ul>`
+},
+{
+title: '6. Verificación del subtotal y dos firmas de conformidad',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li>Recalcular manualmente el subtotal si hubo devoluciones, faltantes o productos separados "A regresar".</li>
+<li><strong>El subtotal de la factura DEBE coincidir siempre con el subtotal registrado en el sistema</strong> antes de terminar Receiving.</li>
+<li><strong>Dos firmas obligatorias en cada factura:</strong>
+  <br>1. <em>Primera firma — Recepción:</em> Al recibir e inspeccionar físicamente el pedido.
+  <br>2. <em>Segunda firma — Verificación:</em> En el subtotal, una vez confirmado que coincide con el sistema.</li>
+</ul>`
+},
+{
+title: '7. Registro de devoluciones en el sistema',
+body: `<ol style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Entrar con credenciales propias a <code>Inventario → Receiving → Recently Received</code>.</li>
+<li>Clic en <code>+ Receive Items</code> → <code>OK</code>.</li>
+<li>En <code>Ref Num</code>, ingresar proveedor y número de la factura original.</li>
+<li>Registrar los productos devueltos como <strong>cantidades negativas</strong> con la misma referencia de factura.</li>
+</ol>
+<ul style="padding-left:18px; line-height:1.55;">
+<li><strong>Don Chendo:</strong> Registrar la devolución dentro del <strong>mismo entry</strong> del pedido del día (hacen la corrección el mismo día).</li>
+<li><strong>Demás proveedores:</strong> Registrar la devolución en un <strong>entry separado</strong>, manteniendo la misma referencia de factura original.</li>
+</ul>`
+},
+{
+title: '8. Responsabilidades generales',
+body: `<p style="line-height:1.55;">La persona encargada de Receiving debe verificar físicamente mercancía vs. factura, contar manualmente sin copiar la factura, revisar caducidades y daños, documentar faltantes/devoluciones en ambas copias, entregar devoluciones antes de que se retire el repartidor, validar productos nuevos en el menú digital, detectar variaciones de costos y precios de venta, cuadrar el subtotal exacto y asegurar las dos firmas de conformidad.</p>`
+}
+];
+
+const sectionsEn = [
+{
+title: '1. Order Receiving & Physical Inspection',
+body: `<ul style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Count boxes/packages against the invoice before entering anything into the system.</li>
+<li>Check the invoice line-by-line against physical products and pack sizes.</li>
+<li>Note any missing items or discrepancies clearly on <strong>both copies</strong> (supplier copy &amp; our copy).</li>
+<li><strong>Before the driver leaves:</strong> Check the office for any items marked for return, hand them directly to the driver, and document on both invoices.</li>
+<li>Sign the invoice once physical inspection is complete (1st signature).</li>
+</ul>`
+},
+{
+title: '2. Entering Inventory into Auphan POS',
+body: `<ol style="padding-left:18px; margin-bottom:8px; line-height:1.55;">
+<li>Log in with your <strong>own credentials</strong> (never use someone else's login).</li>
+<li>Go to <code>Inventario → Receiving → Recently Received</code> → click <code>+ Receive Items</code> → <code>OK</code>.</li>
+<li>In <code>Ref Num</code>, enter the <strong>supplier name + invoice number</strong>.</li>
+<li><strong>Physical count first:</strong> Never copy quantities from the invoice — count physically first, then compare to the invoice.</li>
+<li><strong><code>+ Inventory Tree</code>:</strong> Always scan barcodes when present; search manually for non-barcoded items (e.g. <em>Principe Box</em>) and vegetables (convert invoice lbs to kg: <strong>1 kg = 2.2 lbs</strong>). For non-barcoded/produce items, confirm they exist in the POS sales menu and notify the team with a photo + menu category.</li>
+<li><strong>Expiry &amp; Damage Check:</strong> Check bag-by-bag (e.g. Sabritas). Reject expired or <strong>&lt;2 weeks shelf life</strong>. For short-dated <strong>Marinela</strong> items, ask the owners before accepting/returning.</li>
+<li><strong>Cost Verification:</strong> Compare system total (<code>Qty × Last Cost</code>) against the invoice; enter actual invoice total if different and flag any red unit-cost variations.</li>
+</ol>`
+},
+{
+title: '3. Product Types',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li><strong>Box / Case (<code>Open Box</code>):</strong> Received in cases/bags and sold both by box and individually (Gansitos, Maruchan, Salmas).</li>
+<li><strong>Individual Items:</strong> Received in cases but sold only individually (Sodas, Carlos V, Tostadas, Chips, Tortillas, Cheeses).</li>
+<li><strong>Vegetables:</strong> Sold by kilo (tomatillo, Roma tomato — convert invoice lbs ÷ 2.2) OR individually (limes, cilantro, avocado — open case and physically count every piece).</li>
+</ul>`
+},
+{
+title: '4. Rejected Products (Physical Returns)',
+body: `<ol style="padding-left:18px; line-height:1.6;">
+<li>Write <strong>"A regresar"</strong> next to the item on our invoice.</li>
+<li>Place <strong>green tape</strong> on the item with the <strong>supplier's name</strong> written on it.</li>
+<li>Move immediately to the designated office returns area (never mix with sellable stock).</li>
+<li>Hand back to the driver before they depart.</li>
+</ol>`
+},
+{
+title: '5. Cost Variations & Retail Price Checks',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li>Flag any cost change vs. last recorded cost — <strong>do not put product on the sales floor</strong> until approved.</li>
+<li>Always verify <strong>retail price &gt; unit cost</strong> (pay extra attention to produce, new items, and rarely purchased items).</li>
+</ul>`
+},
+{
+title: '6. Subtotal Verification & Two Signatures',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li>Recalculate the invoice subtotal after any shortages or returns.</li>
+<li><strong>Invoice subtotal MUST match the system subtotal</strong> before finishing Receiving.</li>
+<li><strong>Two required signatures on every invoice:</strong> (1) Receiving signature on arrival + (2) Verification signature next to the matched subtotal.</li>
+</ul>`
+},
+{
+title: '7. Logging Returns in Auphan POS',
+body: `<ul style="padding-left:18px; line-height:1.6;">
+<li>In <code>Inventario → Receiving → Recently Received</code> → <code>+ Receive Items</code>, enter returned items as <strong>negative quantities</strong> using the original invoice <code>Ref Num</code>.</li>
+<li><strong>Don Chendo:</strong> Log inside the <strong>same day's entry</strong>.</li>
+<li><strong>All other suppliers:</strong> Log as a <strong>separate entry</strong> referencing the original invoice number.</li>
+</ul>`
+},
+{
+title: '8. General Responsibilities',
+body: `<p style="line-height:1.55;">The person handling Receiving is accountable for physical inspection, manual counting, expiry &amp; damage checks, documenting shortages/returns on both invoice copies, verifying new items on the POS sales menu, flagging cost/margin changes, matching subtotals, and ensuring both signatures are present.</p>`
+}
+];
+
+const sections = isEs ? sectionsEs : sectionsEn;
+const criticalPoints = isEs
+? [
+'1. Conteo físico: Nunca ingresar cantidades basándose en la factura.',
+'2. Devoluciones: Identificar, marcar con cinta verde y entregar al repartidor antes de que se retire.',
+'3. Costos: Reportar cualquier variación y no sacar a venta productos pendientes de autorización.',
+'4. Precios de venta: Verificar siempre que el precio de venta sea superior al costo.',
+'5. Subtotal: La factura y el sistema deben coincidir exactamente antes de finalizar Receiving.',
+'6. Firmas: Toda factura debe llevar firma de recepción y firma de verificación.'
+]
+: [
+'1. Physical Count: Never enter quantities from the invoice — count every item physically.',
+'2. Returns: Mark with green tape and hand back to the driver before they leave.',
+'3. Cost Spikes: Report any cost variation and hold product off shelves until approved.',
+'4. Retail Price: Always confirm retail price is higher than unit cost.',
+'5. Subtotal Match: Invoice subtotal and POS Receiving subtotal must match before finishing.',
+'6. Two Signatures: Every invoice must have both a Receiving signature and a Verification signature.'
+];
+
+slot.innerHTML = `
+<div class="levels-widget" style="margin-top:0; padding:14px 16px;">
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<div style="cursor:pointer; flex:1; min-width:220px;" onclick="toggleReceivingSopManual()">
+<div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+<span style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; padding:2px 8px; border-radius:999px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--brand-teal);">SOP Manual · Cashier / Manager</span>
+<span style="font-size:11px; color:var(--text-muted);">8 Sections</span>
+</div>
+<h3 style="font-size:15px; font-weight:800; color:var(--text-main); margin-top:4px;">
+${isEs ? 'Recepción de Pedidos, Devoluciones y Verificación de Costos (Auphan POS)' : 'Receiving Orders, Returns & Cost Verification Guidelines (Auphan POS)'}
+</h3>
+</div>
+<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+<button type="button" onclick="setReceivingSopManualLang('es')" class="co-subtle-toggle-btn ${isEs ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">ES</button>
+<button type="button" onclick="setReceivingSopManualLang('en')" class="co-subtle-toggle-btn ${!isEs ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">EN</button>
+<button type="button" onclick="toggleReceivingSopManual()" class="sombreros-btn-outline-sm" style="padding:5px 11px; font-size:11.5px;">${_sopManualOpen ? 'Hide Guide ▴' : 'Read Manual ▾'}</button>
+</div>
+</div>
+${_sopManualOpen ? `
+<div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--separator-color);">
+<div style="padding:10px 13px; border-radius:10px; background:rgba(161,98,7,0.09); border:1px solid rgba(161,98,7,0.28); margin-bottom:12px;">
+<div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:var(--amber-zone); margin-bottom:6px;">
+${isEs ? '⚠ 6 Puntos Críticos que No se Deben Omitir' : '⚠ 6 Critical Rules Never to Skip'}
+</div>
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:4px 12px; font-size:12px; color:var(--text-main); line-height:1.45;">
+${criticalPoints.map(pt => `<div>${pt}</div>`).join('')}
+</div>
+</div>
+<div style="display:flex; flex-direction:column; gap:6px;">
+${sections.map((sec, i) => `
+<details ${i === 0 ? 'open' : ''} style="background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:10px; padding:9px 12px;">
+<summary style="list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:800; color:var(--text-main);">
+<span>${sec.title}</span>
+<span style="font-size:11px; color:var(--text-muted);">▾</span>
+</summary>
+<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--separator-color); font-size:12.5px; color:var(--text-secondary);">
+${sec.body}
+</div>
+</details>
+`).join('')}
+</div>
+</div>
+` : ''}
+</div>
+`;
+}
+
+(function hookTrainingSopManualV277() {
+if (typeof renderTrainingGuides === 'function' && !renderTrainingGuides._v277SopHooked) {
+const _origRTG277 = renderTrainingGuides;
+renderTrainingGuides = function() {
+const res = _origRTG277.apply(this, arguments);
+try { renderReceivingSopManualCard(); } catch (e) {}
+return res;
+};
+renderTrainingGuides._v277SopHooked = true;
+}
+})();

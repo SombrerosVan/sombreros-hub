@@ -453,12 +453,12 @@ nav_order: 'Kitchen Order Form',
 sec_foh: 'Front of House / Cashier',
 nav_foh_veggies: 'Cashier Veggie Order',
 sec_single: 'Single-Use & Supplies Count',
-nav_foh_single: 'FOH Store Supplies Count & Order',
+nav_foh_single: 'FOH Supplies (Order / Count)',
 nav_cashout: 'End-of-Day Cash-Out',
 rail_cashout: 'Cash-Out',
 nav_expiration: 'Expiration Control',
 rail_expiration: 'Expiry',
-nav_boh_single: 'BOH Containers Count & Order',
+nav_boh_single: 'BOH Supplies (Order / Count)',
 nav_recipes: 'House Recipes',
 rail_recipes: 'Recipes',
 sec_team: 'Team & Operations',
@@ -520,12 +520,12 @@ nav_order: 'Pedido de Cocina y Proveedores',
 sec_foh: 'Frente / Cajero (CAJA - FOH)',
 nav_foh_veggies: 'Pedido de Verduras (Cajero)',
 sec_single: 'Conteo Contenedores e Insumos',
-nav_foh_single: 'Insumos de Tienda y Caja (FOH)',
+nav_foh_single: 'Insumos FOH (Pedir / Contar)',
 nav_cashout: 'Corte de Caja (Cierre)',
 rail_cashout: 'Corte',
 nav_expiration: 'Control de Caducidades',
 rail_expiration: 'Caducidades',
-nav_boh_single: 'Contenedores de Cocina y Desechables',
+nav_boh_single: 'Insumos BOH Cocina (Pedir / Contar)',
 nav_recipes: 'Recetas de Cocina',
 rail_recipes: 'Recetas',
 sec_team: 'Equipo y Operaciones',
@@ -1156,49 +1156,49 @@ const departmentCatalogs = {
 { id: 'fv-tortillas', name: 'Fresh Corn Tortillas (Pack)', unit: 'Packs', emoji: '🫓' }
 ],
 'foh-single': [
-{ id: 'fs-bags-lg', name: 'Paper Bags Large', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '👜', par: 1, defaultOrderQty: 1, stock: 1 },
-{ id: 'fs-bags-med', name: 'Paper Bags Medium', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '🛍️', par: 1, defaultOrderQty: 1, stock: 0 },
-{ id: 'fs-pos-rolls', name: 'POS Printer Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '🧾', par: 50, defaultOrderQty: 1, stock: 20 },
-{ id: 'fs-card-rolls', name: 'Card Terminal Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '💳', par: 50, defaultOrderQty: 1, stock: 30 },
-{ id: 'fs-veggie-bags', name: 'Veggie Roll Bags', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥬', par: 0.25, defaultOrderQty: 1, stock: 0.75 },
-{ id: 'fs-chile-lgr', name: 'Chili Packaging Bags LGR', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: 3 },
-{ id: 'fs-chile-sm', name: 'Chili Packaging Bags SM', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: 3 },
-{ id: 'fs-somb-100g', name: 'Sombreros 100g Plastic Bags', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🏷️', par: 2, defaultOrderQty: 3, stock: 3 },
-{ id: 'fs-cheese-lbl', name: 'Cheese Price Labels', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🧀', par: 1, defaultOrderQty: 2, stock: 2 },
-{ id: 'fs-yellow-stk', name: 'Yellow Discount Stickers', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟡', par: 1, defaultOrderQty: 2, stock: 2 },
-{ id: 'fs-corte-env', name: 'Cashier Cutout Envelopes', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '✉️', par: 1, defaultOrderQty: 2, stock: 2 },
-{ id: 'fs-glossy', name: 'Glossy Printing Paper', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '📄', par: 1, defaultOrderQty: 2, stock: 1 },
-{ id: 'fs-white-paper', name: 'White Paper Sheets', unit: 'Reams', countUnit: 'Reams', orderUnit: 'Reams', emoji: '📃', par: 1, defaultOrderQty: 2, stock: 2 },
-{ id: 'fs-pens-mark', name: 'Pens & Markers', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🖊️', par: 1, defaultOrderQty: 2, stock: 2 },
-{ id: 'fs-trapos', name: 'Cleaning Cloths', unit: 'Pack', countUnit: 'Pack', orderUnit: 'Pack', stepMode: 'quarters', emoji: '🧽', par: 0.25, defaultOrderQty: 1, stock: 0 },
-{ id: 'fs-cloro-fab', name: 'Bleach & Fabuloso', unit: 'Bottles', countUnit: 'Bottles', orderUnit: 'Bottles', emoji: '🧴', par: 2, defaultOrderQty: 4, stock: 6 },
-{ id: 'fs-hand-towels', name: 'Brown Hand Paper Towels', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Case', emoji: '🧻', par: 4, defaultOrderQty: 1, stock: 4 },
-{ id: 'fs-tp-rolls', name: 'Toilet Paper (12/Pack)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Pack (12)', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: 6 },
-{ id: 'fs-hand-soap', name: 'Hand Soap', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '🧼', par: 0.25, defaultOrderQty: 1, stock: 0.75 },
-{ id: 'fs-trash-bags', name: 'Black Garbage Bags', unit: 'Case', countUnit: 'Case', orderUnit: 'Case', stepMode: 'quarters', emoji: '✕', par: 0.25, defaultOrderQty: 1, stock: 0.5 },
-{ id: 'fs-harpic-glass', name: 'Harpic Toilet & Glass Cleaner', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '✨', par: 0.25, defaultOrderQty: 1, stock: 0.5 }
+{ id: 'fs-bags-lg', name: 'Paper Bags Large', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '👜', par: 1, defaultOrderQty: 1, stock: null },
+{ id: 'fs-bags-med', name: 'Paper Bags Medium', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '🛍️', par: 1, defaultOrderQty: 1, stock: null },
+{ id: 'fs-pos-rolls', name: 'POS Printer Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '🧾', par: 50, defaultOrderQty: 1, stock: null },
+{ id: 'fs-card-rolls', name: 'Card Terminal Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '💳', par: 50, defaultOrderQty: 1, stock: null },
+{ id: 'fs-veggie-bags', name: 'Veggie Roll Bags', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥬', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-chile-lgr', name: 'Chili Packaging Bags LGR', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'fs-chile-sm', name: 'Chili Packaging Bags SM', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'fs-somb-100g', name: 'Sombreros 100g Plastic Bags', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🏷️', par: 2, defaultOrderQty: 3, stock: null },
+{ id: 'fs-cheese-lbl', name: 'Cheese Price Labels', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🧀', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-yellow-stk', name: 'Yellow Discount Stickers', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟡', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-corte-env', name: 'Cashier Cutout Envelopes', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '✉️', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-glossy', name: 'Glossy Printing Paper', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '📄', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-white-paper', name: 'White Paper Sheets', unit: 'Reams', countUnit: 'Reams', orderUnit: 'Reams', emoji: '📃', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-pens-mark', name: 'Pens & Markers', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🖊️', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-trapos', name: 'Cleaning Cloths', unit: 'Pack', countUnit: 'Pack', orderUnit: 'Pack', stepMode: 'quarters', emoji: '🧽', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-cloro-fab', name: 'Bleach & Fabuloso', unit: 'Bottles', countUnit: 'Bottles', orderUnit: 'Bottles', emoji: '🧴', par: 2, defaultOrderQty: 4, stock: null },
+{ id: 'fs-hand-towels', name: 'Brown Hand Paper Towels', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Case', emoji: '🧻', par: 4, defaultOrderQty: 1, stock: null },
+{ id: 'fs-tp-rolls', name: 'Toilet Paper (12/Pack)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Pack (12)', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: null },
+{ id: 'fs-hand-soap', name: 'Hand Soap', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '🧼', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-trash-bags', name: 'Black Garbage Bags', unit: 'Case', countUnit: 'Case', orderUnit: 'Case', stepMode: 'quarters', emoji: '✕', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-harpic-glass', name: 'Harpic Toilet & Glass Cleaner', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '✨', par: 0.25, defaultOrderQty: 1, stock: null }
 ],
 'boh-single': [
-{ id: 'bs-tacos-x4', name: 'Tacos x4 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-tacos-x3', name: 'Tacos x3 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-tacos-x2', name: 'Tacos x2 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: 3 },
-{ id: 'bs-tacos-x1', name: 'Tacos x1 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: 3 },
-{ id: 'bs-enchiladas', name: 'Enchiladas Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍱', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-chilaquiles', name: 'Chilaquiles Containers + Lids', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍲', par: 2, defaultOrderQty: 2, stock: 1 },
-{ id: 'bs-plates', name: 'Plates', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍽️', par: 2, defaultOrderQty: 2, stock: 3 },
-{ id: 'bs-salsa-1oz', name: 'Salsa Containers 1oz + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥣', par: 3, defaultOrderQty: 1, stock: 2 },
-{ id: 'bs-horchata', name: 'Horchata Cups + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥤', par: 2, defaultOrderQty: 1, stock: 3 },
-{ id: 'bs-deli-togo', name: 'Deli Containers + Lids (To-Go Options)', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🥡', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-side-containers', name: 'Side Containers + Lids (Rice & Beans) [Sunrise]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍚', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-ziploc', name: 'Ziploc Bags (Kitchen)', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '🛍️', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-forks', name: 'Forks', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🍴', par: 0.25, defaultOrderQty: 1, stock: 0.75 },
-{ id: 'bs-knives', name: 'Knives', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🔪', par: 0.25, defaultOrderQty: 1, stock: 0.75 },
-{ id: 'bs-spoons', name: 'Spoons', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥄', par: 0.25, defaultOrderQty: 1, stock: 0.25 },
-{ id: 'bs-napkins', name: 'White Napkins (24/Case)', unit: 'Packets', countUnit: 'Packets', orderUnit: 'Case', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: 12 },
-{ id: 'bs-jars-250', name: 'Jars Salsas 250ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-jars-500', name: 'Jars Salsas 500ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: 2 },
-{ id: 'bs-gloves', name: 'Nitrile Gloves Box [Sunrise]', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Case', emoji: '🧤', par: 2, defaultOrderQty: 1, stock: 2 },
-{ id: 'bs-green-tape', name: 'Green Labeling Tape [Dollarama]', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟢', par: 2, defaultOrderQty: 4, stock: 2 }
+{ id: 'bs-tacos-x4', name: 'Tacos x4 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-tacos-x3', name: 'Tacos x3 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-tacos-x2', name: 'Tacos x2 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-tacos-x1', name: 'Tacos x1 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-enchiladas', name: 'Enchiladas Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍱', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-chilaquiles', name: 'Chilaquiles Containers + Lids', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍲', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-plates', name: 'Plates', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍽️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-salsa-1oz', name: 'Salsa Containers 1oz + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥣', par: 3, defaultOrderQty: 1, stock: null },
+{ id: 'bs-horchata', name: 'Horchata Cups + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥤', par: 2, defaultOrderQty: 1, stock: null },
+{ id: 'bs-deli-togo', name: 'Deli Containers + Lids (To-Go Options)', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🥡', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-side-containers', name: 'Side Containers + Lids (Rice & Beans) [Sunrise]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍚', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-ziploc', name: 'Ziploc Bags (Kitchen)', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '🛍️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-forks', name: 'Forks', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🍴', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'bs-knives', name: 'Knives', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🔪', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'bs-spoons', name: 'Spoons', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥄', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'bs-napkins', name: 'White Napkins (24/Case)', unit: 'Packets', countUnit: 'Packets', orderUnit: 'Case', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: null },
+{ id: 'bs-jars-250', name: 'Jars Salsas 250ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-jars-500', name: 'Jars Salsas 500ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-gloves', name: 'Nitrile Gloves Box [Sunrise]', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Case', emoji: '🧤', par: 2, defaultOrderQty: 1, stock: null },
+{ id: 'bs-green-tape', name: 'Green Labeling Tape [Dollarama]', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟢', par: 2, defaultOrderQty: 4, stock: null }
 ]
 };
 let deptOrdersState = {
@@ -1212,9 +1212,85 @@ let deptIconTally = {
 'boh-single': {}
 };
 let singleUsePageMode = {
-'foh-single': 'count',
-'boh-single': 'count'
+'foh-single': 'order',
+'boh-single': 'order'
 };
+let singleUseShelfOrder = {
+'foh-single': [],
+'boh-single': []
+};
+let singleUseShelfEditMode = {
+'foh-single': false,
+'boh-single': false
+};
+function getOrderedSingleUseItems(deptKey) {
+const items = departmentCatalogs[deptKey] || [];
+const orderIds = Array.isArray(singleUseShelfOrder[deptKey]) ? singleUseShelfOrder[deptKey] : [];
+if (orderIds.length === 0) return items.map((item, origIdx) => ({ item, origIdx }));
+const rank = new Map();
+orderIds.forEach((id, i) => rank.set(id, i));
+return items
+.map((item, origIdx) => ({ item, origIdx, r: rank.has(item.id) ? rank.get(item.id) : (10000 + origIdx) }))
+.sort((a, b) => a.r - b.r);
+}
+function toggleSingleUseShelfEditMode(deptKey) {
+singleUseShelfEditMode[deptKey] = !singleUseShelfEditMode[deptKey];
+const btn = document.getElementById(`shelf-sort-btn-${deptKey}`);
+if (btn) {
+const on = singleUseShelfEditMode[deptKey];
+btn.innerText = on ? '✓ Done Sorting' : '↕ Shelf Order';
+btn.style.background = on ? 'var(--brand-teal)' : 'var(--card-bg)';
+btn.style.color = on ? '#FFFFFF' : 'var(--text-main)';
+btn.style.borderColor = on ? 'var(--brand-teal)' : 'var(--card-border)';
+}
+renderSingleUseAuditList(deptKey);
+}
+function moveSingleUseShelfItem(deptKey, itemId, dir) {
+const ordered = getOrderedSingleUseItems(deptKey).map(x => x.item.id);
+const idx = ordered.indexOf(itemId);
+const targetIdx = idx + dir;
+if (idx < 0 || targetIdx < 0 || targetIdx >= ordered.length) return;
+const tmp = ordered[idx];
+ordered[idx] = ordered[targetIdx];
+ordered[targetIdx] = tmp;
+singleUseShelfOrder[deptKey] = ordered;
+saveSombrerosState();
+renderSingleUseAuditList(deptKey);
+}
+function isSingleUseTracked(item) {
+return Boolean(item && item.stock !== null && item.stock !== undefined && item.stock !== '' && !isNaN(Number(item.stock)));
+}
+function isSingleUseLow(item) {
+return isSingleUseTracked(item) && Number(item.stock) <= Number(item.par);
+}
+function openSuppliesOrderView(deptKey, mode = 'order') {
+const dKey = deptKey === 'boh-single' ? 'boh-single' : 'foh-single';
+singleUsePageMode[dKey] = mode === 'count' ? 'count' : 'order';
+switchView(dKey);
+}
+function resetSingleUseCountsForDept(deptKey) {
+const dKey = deptKey === 'boh-single' ? 'boh-single' : 'foh-single';
+const deptLabel = dKey === 'boh-single' ? 'BOH Kitchen Supplies' : 'FOH Store Supplies';
+requireManagerPIN(() => {
+showModal({
+title: `Reset ${deptLabel} Counts?`,
+text: `Clears all shelf stock numbers for ${deptLabel} back to untracked (—). Items will automatically begin tracking again as deliveries are received in Auphan POS or counted manually.`,
+confirmLabel: 'Reset to Untracked',
+onConfirm: () => {
+(departmentCatalogs[dKey] || []).forEach(it => { it.stock = null; });
+saveSombrerosState(true);
+renderSingleUseAuditList(dKey);
+if (typeof renderHomeDashboard === 'function') renderHomeDashboard();
+showTopToast({
+title: 'Supply Counts Reset',
+message: `${deptLabel} counts reset to untracked (—).`,
+variant: 'procedure',
+durationMs: 3200
+});
+}
+});
+});
+}
 let singleUseAutoOrderToggles = {};
 let singleUseOrderedTracker = {};
 let currentReviewingSingleUseDept = 'foh-single';
@@ -2144,7 +2220,7 @@ if (typeof isTempStockCountUser === 'function' && isTempStockCountUser()) {
 } else if (isUserAuthenticated && currentLoggedInUser && !isAdminUser(currentLoggedInUser)) {
   const _roleNow = getUserRoleType(currentLoggedInUser);
   const _adminOnlyViews = ['audit-vault', 'margin-intel', 'store-analytics', 'checklist-history', 'store-stock-count'];
-  const _kitchenOnlyViews = ['stock-trends', 'catering'];
+  const _kitchenOnlyViews = ['stock-trends', 'catering', 'recipes', 'order', 'count'];
   const _cashierOnlyViews = ['foh-veggies', 'foh-single', 'cashout', 'expiration'];
   if (_adminOnlyViews.includes(viewName)) {
     viewName = 'home';
@@ -2193,14 +2269,16 @@ const viewTitleMap = {
 'order': { crumb: 'Daily Count', titleEn: 'Weekly & Daily Supplies Order', titleEs: 'Pedido de Suministros y Cocina' },
 'review': { crumb: 'Supplies Order', titleEn: 'Consolidated Order Review', titleEs: 'Revisión Final del Pedido' },
 'foh-veggies': { crumb: 'Cashier Hub', titleEn: 'Cashier Veggie & Fridge Order', titleEs: 'Pedido de Verduras (Cajero)' },
-'foh-single': { crumb: 'Cashier Hub', titleEn: 'Store Supplies Count & Order', titleEs: 'Conteo de Insumos de Tienda' },
+'foh-single': { crumb: 'Supplies', titleEn: 'FOH Store Supplies', titleEs: 'Insumos de Tienda (FOH)' },
 'cashout': { crumb: 'Cashier Hub', titleEn: 'End-of-Day Cash-Out & Reconciliation', titleEs: 'Corte de Caja y Conciliación' },
 'expiration': { crumb: 'Cashier Hub', titleEn: 'Expiration Control (Caducidades)', titleEs: 'Control de Caducidades' },
-'boh-single': { crumb: 'Kitchen Hub', titleEn: 'Kitchen Containers Count & Order', titleEs: 'Conteo de Contenedores de Cocina' },
+'boh-single': { crumb: 'Supplies', titleEn: 'BOH Kitchen Supplies', titleEs: 'Insumos de Cocina (BOH)' },
+'waste-log': { crumb: 'Inventory', titleEn: 'Waste & Spoilage Log', titleEs: 'Registro de Merma y Desperdicio' },
 'recipes': { crumb: 'Kitchen Hub', titleEn: 'House Recipes & Prep Specs', titleEs: 'Recetas de Cocina' },
 'single-use-review': { crumb: 'Stock Count', titleEn: 'Restock Order Review', titleEs: 'Revisión de Reabastecimiento' },
 'training': { crumb: 'Operations', titleEn: 'Shift Checklists', titleEs: 'Checklists de Turno' },
-'video-guides': { crumb: 'Operations', titleEn: 'Video Training Guides', titleEs: 'Videos de Capacitación' },
+'video-guides': { crumb: 'Training', titleEn: 'Video Training Guides', titleEs: 'Videos de Capacitación' },
+'sop-guides': { crumb: 'Training', titleEn: 'Training Guides & SOP Manuals', titleEs: 'Guías de Capacitación y SOPs' },
 'feedback': { crumb: 'Team Hub', titleEn: 'Team Feedback & Bottlenecks', titleEs: 'Buzón de Mejoras y Votos' },
 'schedule': { crumb: 'Team Hub', titleEn: 'Staff Shift Schedule', titleEs: 'Horario del Personal' },
 'checklist-history': { crumb: 'Operations', titleEn: 'Checklist History & Audit', titleEs: 'Historial y Auditoría de Checklists' },
@@ -2229,6 +2307,8 @@ applySmartChecklistCategoryForUser(currentLoggedInUser);
 renderTrainingGuides();
 } else if (viewName === 'video-guides') {
 renderVideoGuidesView();
+} else if (viewName === 'sop-guides') {
+if (typeof renderSopGuidesPage === 'function') renderSopGuidesPage();
 } else if (viewName === 'feedback') {
 renderFeedbackView();
 } else if (viewName === 'checklist-history') {
@@ -2263,7 +2343,9 @@ renderDepartmentOrderView(viewName);
 } else if (viewName === 'foh-single' || viewName === 'boh-single') {
 renderSingleUseAuditList(viewName);
 renderDepartmentOrderView(viewName);
-setSingleUseMode(viewName, singleUsePageMode[viewName] || 'count', true);
+setSingleUseMode(viewName, singleUsePageMode[viewName] || 'order', true);
+} else if (viewName === 'waste-log') {
+if (typeof renderWasteLogView === 'function') renderWasteLogView();
 }
 return viewName;
 }
@@ -2758,15 +2840,55 @@ font: { size: 11.5, weight: '600', family: 'Inter, -apple-system, sans-serif' }
 });
 }
 }
-function renderHomeDashboard() {
-if (typeof pruneExpiredCookingInProgress === 'function') pruneExpiredCookingInProgress();
-if (typeof renderHomeCookingStrip === 'function') renderHomeCookingStrip();
-const tsEl = document.getElementById('home-levels-timestamp');
-if (tsEl) tsEl.innerText = lastLevelTimestamp;
-const grid = document.getElementById('home-levels-grid');
-if (grid) {
-grid.innerHTML = '';
-let lastGroup = null;
+function getProteinPrepAgeInfo_(proteinId) {
+const todayK = getLocalDateKey();
+const parseDaysAgo = (dateKey, ts) => {
+if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+const p1 = dateKey.split('-').map(Number);
+const p2 = todayK.split('-').map(Number);
+const d1 = new Date(p1[0], p1[1] - 1, p1[2], 12, 0, 0);
+const d2 = new Date(p2[0], p2[1] - 1, p2[2], 12, 0, 0);
+return Math.max(0, Math.round((d2 - d1) / 86400000));
+}
+if (ts) return Math.max(0, Math.floor((Date.now() - Number(ts)) / 86400000));
+return null;
+};
+const fmtLabel = (dateKey, fallbackLbl) => {
+if (dateKey === todayK) return currentLang === 'es' ? 'Hoy' : 'Today';
+if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+const parts = dateKey.split('-').map(Number);
+const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+if (!isNaN(d.getTime())) return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+return fallbackLbl || dateKey || '';
+};
+const pMeta = (typeof proteinPrepMeta === 'object' && proteinPrepMeta) ? proteinPrepMeta[proteinId] : null;
+if (pMeta && (pMeta.dateKey || pMeta.ts)) {
+const days = parseDaysAgo(pMeta.dateKey, pMeta.ts);
+return { dateKey: pMeta.dateKey || '', label: fmtLabel(pMeta.dateKey, pMeta.dateLabel), ageDays: days };
+}
+// Fallback: scan kitchenStockHistory for the most recent increase (batch prep)
+const snaps = Array.isArray(kitchenStockHistory)
+? [...kitchenStockHistory].filter(s => s && s.levels && s.levels[proteinId] !== undefined).sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0))
+: [];
+let lastPrepSnap = null;
+for (let i = 0; i < snaps.length; i++) {
+const curV = Number(snaps[i].levels[proteinId]);
+if (i === 0) {
+if (curV > 0) lastPrepSnap = snaps[i];
+} else {
+const prevV = Number(snaps[i - 1].levels[proteinId]);
+if (curV > prevV) lastPrepSnap = snaps[i];
+}
+}
+if (lastPrepSnap) {
+const days = parseDaysAgo(lastPrepSnap.dateKey, lastPrepSnap.ts);
+return { dateKey: lastPrepSnap.dateKey || '', label: fmtLabel(lastPrepSnap.dateKey, ''), ageDays: days };
+}
+return null;
+}
+
+function buildKitchenLevelCardsGridHTML_() {
 const groupHeaders = {
 protein: currentLang === 'es' ? 'Proteínas Principales (7)' : 'Main Proteins (7)',
 beans: currentLang === 'es' ? 'Frijoles (2)' : 'Beans (2)',
@@ -2774,12 +2896,14 @@ rice: currentLang === 'es' ? 'Arroz (1)' : 'Rice (1)',
 tamales: currentLang === 'es' ? 'Tamales (2 — Máx 20 pzs c/u)' : 'Tamales (2 — Up to 20 pcs each)'
 };
 const sortedForGrid = getSortedProteinsByCategory();
+let lastGroup = null;
+let out = '';
 sortedForGrid.forEach(p => {
 const grp = p.group || 'protein';
 const unitLbl = p.unitLabel || 'L';
 if (grp !== lastGroup) {
 lastGroup = grp;
-grid.innerHTML += `
+out += `
 <div style="grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: ${grp === 'protein' ? '2px' : '8px'}; padding-top: ${grp === 'protein' ? '0' : '8px'}; border-top: ${grp === 'protein' ? 'none' : '1px solid var(--card-border)'};">
 <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--brand-teal);">${groupHeaders[grp]}</span>
 </div>
@@ -2795,22 +2919,22 @@ else if (val <= p.thresholdAmber) badgeClass = 'level-amber';
 else badgeClass = 'level-green';
 }
 let prepSubHtml = '';
-const pMeta = proteinPrepMeta && proteinPrepMeta[p.id];
-if (pMeta && val !== null && val !== undefined && Number(val) >= Number(pMeta.toVal || 0)) {
-const todayK = getLocalDateKey();
-const ageDays = Math.floor((Date.now() - Number(pMeta.ts || 0)) / (24 * 60 * 60 * 1000));
-if (pMeta.dateKey === todayK || ageDays <= 1) {
-const prepTxt = pMeta.dateKey === todayK
-? (currentLang === 'es' ? '↑ Preparado hoy' : '↑ Prepared today')
-: (currentLang === 'es' ? '↑ Prep. ' + (pMeta.dateLabel || '') : '↑ Prepped ' + (pMeta.dateLabel || ''));
-prepSubHtml = `<div style="font-size:9.5px; font-weight:700; color:var(--green-zone); margin-top:2px; line-height:1.1;">${prepTxt}</div>`;
-}
+const prepInfo = getProteinPrepAgeInfo_(p.id);
+if (prepInfo && prepInfo.label) {
+const d = prepInfo.ageDays;
+const isOld = d !== null && d >= 5;
+const isAging = d !== null && d >= 3 && d < 5;
+const prepCol = isOld ? 'var(--red-zone)' : (isAging ? 'var(--amber-zone)' : 'var(--green-zone)');
+const ageSuffix = (d !== null && d >= 2) ? ` (${d}d)` : '';
+const prefix = isOld ? '⚠ ' : '↑ ';
+const prepWord = currentLang === 'es' ? 'Prep.' : 'Prepped';
+prepSubHtml = `<div style="font-size:9.5px; font-weight:${isOld ? '800' : '700'}; color:${prepCol}; margin-top:2px; line-height:1.15;">${prefix}${prepWord} ${prepInfo.label}${ageSuffix}</div>`;
 }
 const ckActive = (typeof getActiveCookingForProtein === 'function') ? getActiveCookingForProtein(p.id) : null;
 const cookSubHtml = ckActive
 ? `<div style="font-size:9.5px; font-weight:800; color:#38BDF8; margin-top:2px; line-height:1.1;">● ${currentLang === 'es' ? 'Cocinando' : 'Cooking'} +${ckActive.qty} ${ckActive.unit || unitLbl}</div>`
 : '';
-grid.innerHTML += `
+out += `
 <div class="level-badge ${badgeClass}" onclick="openItemHistoryModal('${p.id}')" style="cursor:pointer;" title="Tap to view ${tItem(p.name)} stock history &amp; prep chart">
 <div style="min-width:0;">
 <div>${tItem(p.name)}</div>
@@ -2820,6 +2944,17 @@ ${cookSubHtml || prepSubHtml}
 </div>
 `;
 });
+return out;
+}
+
+function renderHomeDashboard() {
+if (typeof pruneExpiredCookingInProgress === 'function') pruneExpiredCookingInProgress();
+if (typeof renderHomeCookingStrip === 'function') renderHomeCookingStrip();
+const tsEl = document.getElementById('home-levels-timestamp');
+if (tsEl) tsEl.innerText = lastLevelTimestamp;
+const grid = document.getElementById('home-levels-grid');
+if (grid) {
+grid.innerHTML = buildKitchenLevelCardsGridHTML_();
 }
 const lowCount = proteins.filter(p => countState[p.id] !== null && countState[p.id] <= p.thresholdAmber).length;
 const kpi2Val = document.getElementById('kpi-home-2-val');
@@ -3662,7 +3797,7 @@ const isMonthlyStockDay = (todayDateNum === Number(monthlyStockCountDay)) || pre
 if (monthlyCardEl) {
 if (isMonthlyStockDay) {
 monthlyCardEl.style.display = 'block';
-const fohLowSupplies = (departmentCatalogs['foh-single'] || []).filter(it => it.stock <= it.par);
+const fohLowSupplies = (departmentCatalogs['foh-single'] || []).filter(it => isSingleUseLow(it));
 monthlyCardEl.innerHTML = `
 <div class="foh-dock-card" style="border-left: 3.5px solid var(--amber-zone);">
 <div class="foh-dock-header" onclick="switchView('foh-single')">
@@ -3817,6 +3952,34 @@ ${veggieOrderKeys.length > 0 ? `<span class="exp-pill exp-pill-soon">${veggieOrd
 ${veggieBodyHtml}
 </div>
 `;
+const suppliesCardEl = document.getElementById('cashier-home-supplies-card');
+if (suppliesCardEl) {
+const fohQueuedCnt = Object.keys(deptOrdersState['foh-single'] || {}).length;
+const bohQueuedCnt = Object.keys(deptOrdersState['boh-single'] || {}).length;
+const totalSupQueued = fohQueuedCnt + bohQueuedCnt;
+suppliesCardEl.innerHTML = `
+<div class="foh-dock-card" style="border-left: 3.5px solid ${totalSupQueued > 0 ? 'var(--brand-teal)' : 'var(--card-border)'};">
+<div class="foh-dock-header" style="cursor:default;">
+<div class="foh-dock-left">
+<div class="foh-dock-icon" style="${totalSupQueued > 0 ? 'color:var(--brand-teal);' : ''}">
+<svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/></svg>
+</div>
+<div style="min-width:0;">
+<div class="foh-dock-title">
+<span>${currentLang === 'es' ? 'Pedir Insumos (FOH y BOH)' : 'Order Supplies (FOH & BOH)'}</span>
+${totalSupQueued > 0 ? `<span class="exp-pill exp-pill-soon">${totalSupQueued} ${currentLang === 'es' ? 'en lista' : 'queued'}</span>` : ''}
+</div>
+<div class="foh-dock-sub">${currentLang === 'es' ? 'Bolsas, rollos POS, contenedores de cocina y desechables' : 'Store bags, POS rolls, kitchen containers & disposables'}</div>
+</div>
+</div>
+<div class="foh-dock-right" style="gap:6px;">
+<button type="button" onclick="openSuppliesOrderView('foh-single', 'order')" style="padding:6px 11px; border-radius:8px; border:1px solid var(--card-border); background:var(--bg-layer-2); color:var(--text-main); font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">${currentLang === 'es' ? 'FOH Tienda' : 'FOH Supplies'}${fohQueuedCnt > 0 ? ' (' + fohQueuedCnt + ')' : ''}</button>
+<button type="button" onclick="openSuppliesOrderView('boh-single', 'order')" style="padding:6px 11px; border-radius:8px; border:1px solid rgba(235,76,75,0.35); background:rgba(235,76,75,0.10); color:var(--brand-red); font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">${currentLang === 'es' ? 'BOH Cocina' : 'BOH Supplies'}${bohQueuedCnt > 0 ? ' (' + bohQueuedCnt + ')' : ''}</button>
+</div>
+</div>
+</div>
+`;
+}
 if (typeof renderCashierHomeExpirationCard === 'function') renderCashierHomeExpirationCard();
 let myShiftsCount = 0;
 let todayShiftBadge = currentLang === 'es' ? 'Hoy: Libre' : 'Today: Off';
@@ -4905,18 +5068,8 @@ if (notesEl) notesEl.value = '';
 showConfirmationSplash('Kitchen Order', combinedOrder, notesValue, _deliveryDueDate);
 }
 function setSingleUseMode(deptKey, mode, skipWarning = false) {
-singleUsePageMode[deptKey] = mode;
-applySingleUseModeUI(deptKey, mode);
-if (mode === 'order' && !skipWarning) {
-showTopToast({
-title: currentLang === 'es' ? 'Aviso del Sistema POS ORM' : 'POS ORM System Notice',
-message: currentLang === 'es'
-? 'Los insumos desechables se rastrean y piden automáticamente en el POS. Usa este pedido manual solo si un artículo se omitió o el stock físico es crítico.'
-: 'Single-use supplies are tracked and ordered automatically by the POS ORM system. Only submit a manual override order here if an item was missed or stock is critically low.',
-variant: 'amber',
-sticky: true
-});
-}
+singleUsePageMode[deptKey] = mode === 'count' ? 'count' : 'order';
+applySingleUseModeUI(deptKey, singleUsePageMode[deptKey]);
 }
 function applySingleUseModeUI(deptKey, mode) {
 const tabCount = document.getElementById(`tab-count-${deptKey}`);
@@ -4935,18 +5088,21 @@ panelOrder.style.display = mode === 'order' ? 'block' : 'none';
 function renderSingleUseAuditList(deptKey) {
 const container = document.getElementById(`audit-list-${deptKey}`);
 if (!container) return;
-const items = departmentCatalogs[deptKey] || [];
+const orderedEntries = getOrderedSingleUseItems(deptKey);
+const isSorting = Boolean(singleUseShelfEditMode[deptKey]);
 let html = '';
-items.forEach((item, idx) => {
-const isLow = item.stock <= item.par;
-const isZero = item.stock === 0;
-const rowClass = isZero ? 'status-red' : (isLow ? 'status-amber' : 'status-green');
+orderedEntries.forEach(({ item, origIdx }, dispIdx) => {
+const idx = origIdx;
+const isTracked = isSingleUseTracked(item);
+const isLow = isTracked && Number(item.stock) <= Number(item.par);
+const isZero = isTracked && Number(item.stock) === 0;
+const rowClass = !isTracked ? '' : (isZero ? 'status-red' : (isLow ? 'status-amber' : 'status-green'));
 const orderedInfo = singleUseOrderedTracker[item.name] || (recentlyOrderedItems[item.name] ? {
 qty: recentlyOrderedItems[item.name].qty || 1,
 date: recentlyOrderedItems[item.name].time,
 staff: recentlyOrderedItems[item.name].staff,
 status: recentlyOrderedItems[item.name].status || 'requested',
-stockAtOrder: item.stock
+stockAtOrder: isTracked ? Number(item.stock) : 0
 } : null);
 if (orderedInfo) {
 if (singleUseAutoOrderToggles[item.id] === undefined) {
@@ -4959,7 +5115,9 @@ let subBadgesHtml = '';
 const cUnit = item.countUnit || item.unit;
 const oUnit = item.orderUnit || item.unit;
 const parDisp = formatSupplyQty(item.par, item);
-if (isLow) {
+if (!isTracked) {
+subBadgesHtml += `<span class="govuk-hint" style="margin-top:0;">Not tracked yet — starts when received in POS or tap + (Par: ${parDisp} ${cUnit})</span>`;
+} else if (isLow) {
 subBadgesHtml += `<span class="govuk-hint" style="color:var(--amber-zone); font-weight:700; margin-top:0;">Count shelf in ${cUnit} (Min Par: ${parDisp}) — triggers +${item.defaultOrderQty} ${oUnit} order</span>`;
 } else {
 subBadgesHtml += `<span class="govuk-hint" style="margin-top:0;">Count shelf in ${cUnit} (Min Par: ${parDisp} • Orders in ${oUnit})</span>`;
@@ -5006,8 +5164,15 @@ sideAutoToggleHtml = `
 `;
 }
 const orderedOutlineStyle = '';
+const shelfBtnsHtml = isSorting ? `
+<div class="mm-shelf-controls">
+<button type="button" class="mm-shelf-btn" ${dispIdx === 0 ? 'disabled' : ''} onclick="moveSingleUseShelfItem('${deptKey}', '${item.id}', -1)" title="Move up in shelf order">▲</button>
+<button type="button" class="mm-shelf-btn" ${dispIdx === orderedEntries.length - 1 ? 'disabled' : ''} onclick="moveSingleUseShelfItem('${deptKey}', '${item.id}', 1)" title="Move down in shelf order">▼</button>
+</div>
+` : '';
 html += `
 <div class="count-Audit-row ${rowClass}" id="audit-row-${deptKey}-${idx}" style="${orderedOutlineStyle}">
+${shelfBtnsHtml}
 <div style="display:flex; flex-direction:column; min-width:0; flex:1; gap:2px;">
 <div style="font-size:13.5px; font-weight:700; color:var(--text-main); line-height:1.2; overflow:hidden; text-overflow:ellipsis;">${tItem(item.name)}</div>
 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -5064,6 +5229,7 @@ requireDismissBtn: true
 });
 }
 function formatSupplyQty(val, item) {
+if (val === null || val === undefined || val === '' || isNaN(Number(val))) return '—';
 if (item && item.stepMode === 'quarters') {
 const rounded = Math.round(Number(val) * 4) / 4;
 if (rounded === 0) return '0';
@@ -5078,16 +5244,22 @@ return String(val);
 function adjustSingleUseStock(deptKey, itemIdx, delta) {
 const item = departmentCatalogs[deptKey][itemIdx];
 if (!item) return;
-const oldStock = item.stock;
+const wasTracked = isSingleUseTracked(item);
+const oldStock = wasTracked ? Number(item.stock) : 0;
 const step = item.stepMode === 'quarters' ? 0.25 : 1;
-const nextVal = Math.max(0, Math.round((Number(item.stock) + (delta * step)) * 100) / 100);
+if (!wasTracked) {
+if (delta < 0) return;
+item.stock = step;
+} else {
+const nextVal = Math.max(0, Math.round((oldStock + (delta * step)) * 100) / 100);
 item.stock = item.stepMode === 'quarters' ? Math.min(1, nextVal) : nextVal;
+}
 const orderedInfo = singleUseOrderedTracker[item.name];
 if (orderedInfo && item.stock > orderedInfo.stockAtOrder) {
 delete singleUseOrderedTracker[item.name];
 delete recentlyOrderedItems[item.name];
 singleUseAutoOrderToggles[item.id] = true;
-} else if (item.stock <= item.par && oldStock > item.par && !orderedInfo) {
+} else if (item.stock <= item.par && (!wasTracked || oldStock > item.par) && !orderedInfo) {
 singleUseAutoOrderToggles[item.id] = true;
 }
 saveSombrerosState();
@@ -5186,7 +5358,7 @@ currentReviewingSingleUseDept = deptKey;
 activeSingleUseReviewOrder = {};
 const items = departmentCatalogs[deptKey] || [];
 items.forEach(item => {
-if (item.stock <= item.par && singleUseAutoOrderToggles[item.id]) {
+if (isSingleUseLow(item) && singleUseAutoOrderToggles[item.id]) {
 activeSingleUseReviewOrder[item.name] = {
 qty: item.defaultOrderQty,
 unit: item.orderUnit || item.unit,
@@ -5241,12 +5413,17 @@ extraGridEl.innerHTML = items.map(item => `
         `).join('');
 }
 if (snapshotEl) {
-snapshotEl.innerHTML = items.map(item => `
+snapshotEl.innerHTML = items.map(item => {
+const tracked = isSingleUseTracked(item);
+const col = !tracked ? 'var(--text-muted)' : (Number(item.stock) <= Number(item.par) ? 'var(--amber-zone)' : 'var(--green-zone)');
+const valTxt = tracked ? `${formatSupplyQty(item.stock, item)} ${item.unit}` : 'Untracked (—)';
+return `
 <div style="display:flex; justify-content:space-between; font-size:12px; padding:4px 0; border-bottom:1px solid var(--separator-color);">
 <span>${tItem(item.name)}</span>
-<strong style="color:${item.stock <= item.par ? 'var(--amber-zone)' : 'var(--green-zone)'};">${item.stock} ${item.unit}</strong>
+<strong style="color:${col};">${valTxt}</strong>
 </div>
-        `).join('');
+`;
+}).join('');
 }
 }
 function addSingleUseReviewExtra(name, unit, currentStock) {
@@ -7178,6 +7355,36 @@ historyActiveSectionTab = tabKey || 'all';
 renderHistoryView();
 }
 
+function formatSessionDateAndTime(session) {
+if (!session) return '';
+let dKey = String(session.dateKey || '').trim();
+if (!dKey && session.createdAt) {
+try { dKey = getLocalDateKey(new Date(Number(session.createdAt))); } catch (e) {}
+}
+let dateLabel = '';
+if (dKey) {
+const todayKey = getLocalDateKey();
+const yest = new Date(); yest.setDate(yest.getDate() - 1);
+const yestKey = getLocalDateKey(yest);
+if (dKey === todayKey) {
+dateLabel = 'Today';
+} else if (dKey === yestKey) {
+dateLabel = 'Yesterday';
+} else {
+const parts = dKey.split('-');
+if (parts.length === 3) {
+const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);
+dateLabel = isNaN(dt.getTime()) ? dKey : dt.toLocaleDateString([], { month: 'short', day: 'numeric' });
+} else {
+dateLabel = dKey;
+}
+}
+}
+const timeLabel = String(session.time || '').trim();
+if (dateLabel && timeLabel) return `${dateLabel}, ${timeLabel}`;
+return dateLabel || timeLabel || 'No date';
+}
+
 function buildSingleSessionOrderCardHTML(session, realIdx, dupMap) {
 const hasItems = session.items && Object.keys(session.items).length > 0;
 const st = session.orderStatus || (hasItems ? 'requested' : 'synced');
@@ -7252,18 +7459,16 @@ adminActionBtns += '<button type="button" onclick="openSessionOrderReceivingModa
 const ownerDraftTopRightBtn = hasItems
 ? '<button type="button" onclick="openHistoryDistributorDraftsModal(' + realIdx + ')" class="co-subtle-toggle-btn" style="color:var(--text-main); border-color:var(--border-strong);">Email Draft</button>'
 : '';
-const dateChip = session.dateKey ? (' · ' + session.dateKey) : '';
-const accentLeft = (st === 'partial' || isOverdue)
-? 'border-left:3px solid var(--red-zone);'
-: (st === 'requested' ? 'border-left:3px solid var(--amber-zone);' : '');
+const dateTimeLabel = formatSessionDateAndTime(session);
+const accentLeft = '';
 
-return '<div class="history-card" style="padding:14px 16px; ' + accentLeft + '">'
+return '<div class="history-card" style="padding:13px 15px; ' + accentLeft + '">'
 + '<div class="history-time" style="color:var(--text-main); font-size:13.5px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
 + '<div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">'
 + '<span>' + escapeCashOutHtml(session.type || 'Order') + ' #' + (realIdx + 1) + '</span>'
-+ '<span style="font-size:11.5px; font-weight:500; color:var(--text-muted);">' + escapeCashOutHtml(session.time || '') + escapeCashOutHtml(dateChip) + ' · ' + escapeCashOutHtml(session.staff || 'Staff') + '</span>'
++ '<span style="font-size:11.5px; font-weight:600; color:var(--text-secondary);">' + escapeCashOutHtml(dateTimeLabel) + ' · ' + escapeCashOutHtml(session.staff || 'Staff') + '</span>'
 + statusBadgeHtml
-+ (session.deliveryDueDate ? ' <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.14); color:var(--green-zone); border:1px solid rgba(16,185,129,0.45);">📅 Delivery Due: ' + escapeCashOutHtml(session.deliveryDueDate) + '</span>' : '')
++ (session.deliveryDueDate ? ' <span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.14); color:var(--green-zone); border:1px solid rgba(16,185,129,0.45);">Delivery Due: ' + escapeCashOutHtml(session.deliveryDueDate) + '</span>' : '')
 + '</div>'
 + ownerDraftTopRightBtn
 + '</div>'
@@ -7353,6 +7558,54 @@ html += countOnlySessions.map(({ s, idx }) => buildSingleSessionOrderCardHTML(s,
 return html;
 }
 
+function buildStreamlinedOrdersSectionHTML(entries, dupMap, emptyMsg) {
+if (!entries || entries.length === 0) {
+return '<div class="history-card" style="padding:14px; color:var(--text-muted); font-size:12.5px;">' + emptyMsg + '</div>';
+}
+const rev = [...entries].reverse();
+const needsAction = rev.filter(({ s }) => {
+const st = s.orderStatus || 'requested';
+return st === 'requested' || st === 'partial' || st === 'partial_ordered';
+});
+const alreadyOrdered = rev.filter(({ s }) => (s.orderStatus || 'requested') === 'ordered');
+const completed = rev.filter(({ s }) => {
+const st = s.orderStatus || 'requested';
+return st === 'received' || st === 'cancelled' || st === 'synced';
+});
+let out = '';
+if (needsAction.length > 0) {
+out += '<div class="section-title" style="margin-top:4px; color:var(--text-main);">Needs Action (' + needsAction.length + ')</div>';
+out += needsAction.map(({ s, idx }) => buildSingleSessionOrderCardHTML(s, idx, dupMap)).join('');
+} else {
+out += '<div class="history-card" style="padding:12px 14px; font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">No pending requests right now — all active orders are placed.</div>';
+}
+if (alreadyOrdered.length > 0) {
+out += '<div class="section-title" style="margin-top:14px; color:var(--text-muted);">Already Ordered — Awaiting Delivery (' + alreadyOrdered.length + ')</div>';
+out += '<div class="history-card" style="padding:8px 12px;">';
+out += alreadyOrdered.map(({ s, idx }) => {
+const itemSummary = Object.keys(s.items || {}).map(k => escapeCashOutHtml(tItem(k)) + ' (' + s.items[k].qty + ')').join(', ');
+return '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 2px; border-bottom:1px solid var(--separator-color);">'
++ '<div style="min-width:0; flex:1;">'
++ '<div style="font-size:12.5px; font-weight:700; color:var(--text-main);">' + escapeCashOutHtml(s.type || 'Order') + ' #' + (idx + 1)
++ ' <span style="font-weight:500; color:var(--text-muted); font-size:11.5px;">· ' + escapeCashOutHtml(formatSessionDateAndTime(s)) + ' · ' + escapeCashOutHtml(s.staff || 'Staff') + '</span></div>'
++ '<div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px; overflow:hidden; text-overflow:ellipsis;">' + itemSummary + '</div>'
++ '</div>'
++ '<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">'
++ '<button type="button" onclick="openSessionOrderReceivingModal(' + idx + ')" class="sombreros-btn-solid-sm" style="padding:4px 11px; font-size:11px;">+ Receive</button>'
++ '<button type="button" onclick="openHistoryDistributorDraftsModal(' + idx + ')" class="sombreros-btn-link-sm" style="font-size:11px;">Email</button>'
++ '</div></div>';
+}).join('');
+out += '</div>';
+}
+if (completed.length > 0) {
+out += '<details class="mm-more-reports-drawer" style="margin-top:12px;">'
++ '<summary><span>Completed &amp; Cancelled Orders (' + completed.length + ')</span><span class="mm-nav-chev-box" aria-hidden="true"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></span></summary>'
++ '<div style="margin-top:10px;">' + completed.slice(0, 30).map(({ s, idx }) => buildSingleSessionOrderCardHTML(s, idx, dupMap)).join('') + '</div>'
++ '</details>';
+}
+return out;
+}
+
 function renderHistoryView() {
 const container = document.getElementById('history-list-container');
 if (!container) return;
@@ -7364,18 +7617,21 @@ const fohSessions = [];
 const bohSessions = [];
 
 (sessionHistory || []).forEach((s, idx) => {
+const hasItems = s && s.items && Object.keys(s.items).length > 0;
+if (!hasItems || (s.orderStatus || '') === 'synced') return;
 const b = classifyHistorySessionBucket(s);
 if (b === 'foh') fohSessions.push({ s, idx });
 else if (b === 'boh') bohSessions.push({ s, idx });
 });
+const allOrderSessions = fohSessions.concat(bohSessions).sort((a, b) => a.idx - b.idx);
 
 const stInfo = getChefStockTakeStatusLast7Days();
 const tabs = [
-{ key: 'all', label: 'All Sections' },
-{ key: 'stock_takes', label: 'Chef Stock Takes' + (!stInfo.doneToday ? ' (!)' : '') },
+{ key: 'all', label: 'Active Orders (' + allOrderSessions.filter(({ s }) => !['received','cancelled','synced'].includes(s.orderStatus || 'requested')).length + ')' },
 { key: 'foh', label: 'FOH Orders (' + fohSessions.length + ')' },
 { key: 'boh', label: 'BOH / Kitchen (' + bohSessions.length + ')' },
-{ key: 'combined', label: 'Combined 3-Day' + (dupCount > 0 ? ' (! ' + dupCount + ')' : '') }
+{ key: 'stock_takes', label: 'Stock Count Log' + (!stInfo.doneToday ? ' (!)' : '') },
+{ key: 'combined', label: '3-Day Overlap' + (dupCount > 0 ? ' (! ' + dupCount + ')' : '') }
 ];
 
 const tabBarHtml = '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">'
@@ -7384,7 +7640,7 @@ const active = historyActiveSectionTab === t.key;
 const warn = !active && ((t.key === 'combined' && dupCount > 0) || (t.key === 'stock_takes' && !stInfo.doneToday));
 const styleStr = active
 ? 'background:var(--bg-layer-3); border-color:var(--text-main); color:var(--text-main); font-weight:800;'
-: (warn ? 'border-color:rgba(245,158,11,0.5); color:var(--amber-zone);' : '');
+: (warn ? 'border-color:rgba(161,98,7,0.45); color:var(--amber-zone);' : '');
 return '<button type="button" class="co-subtle-toggle-btn" style="' + styleStr + '" onclick="setHistorySectionTab(\'' + t.key + '\')">' + escapeCashOutHtml(t.label) + '</button>';
 }).join('')
 + '</div>';
@@ -7393,33 +7649,13 @@ let bodyHtml = '';
 if (historyActiveSectionTab === 'stock_takes') {
 bodyHtml = buildStockTakesListHTML();
 } else if (historyActiveSectionTab === 'foh') {
-bodyHtml = '<div class="section-title" style="margin-top:4px; color:var(--text-muted);">Front of House (FOH) Orders (' + fohSessions.length + ')</div>'
-+ (fohSessions.length > 0
-? [...fohSessions].reverse().map(({ s, idx }) => buildSingleSessionOrderCardHTML(s, idx, dupMap)).join('')
-: '<div class="history-card" style="padding:14px; color:var(--text-muted); font-size:12.5px;">No Front of House orders logged yet.</div>');
+bodyHtml = buildStreamlinedOrdersSectionHTML(fohSessions, dupMap, 'No Front of House orders logged yet.');
 } else if (historyActiveSectionTab === 'boh') {
-bodyHtml = '<div class="section-title" style="margin-top:4px; color:var(--text-muted);">Back of House (BOH / Kitchen) Orders (' + bohSessions.length + ')</div>'
-+ (bohSessions.length > 0
-? [...bohSessions].reverse().map(({ s, idx }) => buildSingleSessionOrderCardHTML(s, idx, dupMap)).join('')
-: '<div class="history-card" style="padding:14px; color:var(--text-muted); font-size:12.5px;">No Back of House / Kitchen orders logged yet.</div>');
+bodyHtml = buildStreamlinedOrdersSectionHTML(bohSessions, dupMap, 'No Back of House / Kitchen orders logged yet.');
 } else if (historyActiveSectionTab === 'combined') {
 bodyHtml = buildCombined3DayOrdersSectionHTML(dupResult);
 } else {
-bodyHtml += '<div class="section-title" style="margin-top:4px; color:var(--text-muted);">Daily Chef Stock Takes</div>';
-bodyHtml += buildChefStockTakeAlertStripHTML(null, false);
-if (dupCount > 0) {
-bodyHtml += '<div class="section-title" style="margin-top:14px; color:var(--amber-zone);">3-Day Overlap Alert (! ' + dupCount + ' Repeated)</div>';
-bodyHtml += buildCombined3DayOrdersSectionHTML(dupResult);
-}
-bodyHtml += '<div class="section-title" style="margin-top:16px; color:var(--text-muted);">Front of House (FOH) Orders (' + fohSessions.length + ')</div>';
-bodyHtml += fohSessions.length > 0
-? [...fohSessions].reverse().map(({ s, idx }) => buildSingleSessionOrderCardHTML(s, idx, dupMap)).join('')
-: '<div class="history-card" style="padding:12px 14px; color:var(--text-muted); font-size:12px;">No Front of House orders logged yet.</div>';
-
-bodyHtml += '<div class="section-title" style="margin-top:16px; color:var(--text-muted);">Back of House (BOH / Kitchen) Orders (' + bohSessions.length + ')</div>';
-bodyHtml += bohSessions.length > 0
-? [...bohSessions].reverse().map(({ s, idx }) => buildSingleSessionOrderCardHTML(s, idx, dupMap)).join('')
-: '<div class="history-card" style="padding:12px 14px; color:var(--text-muted); font-size:12px;">No Back of House / Kitchen orders logged yet.</div>';
+bodyHtml = buildStreamlinedOrdersSectionHTML(allOrderSessions, dupMap, 'No orders logged yet.');
 }
 
 container.innerHTML = tabBarHtml + bodyHtml;

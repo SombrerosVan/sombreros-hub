@@ -1,0 +1,64 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns='http://www.w3.org/2005/Atom' xmlns:apps='http://schemas.google.com/apps/2006'>
+  <title>Sombreros Hub &amp; Website Gmail Filters</title>
+
+  <!-- 1. Catering Quotes & Updates -->
+  <entry>
+    <category term='filter'></category>
+    <title>Sombreros Catering</title>
+    <content></content>
+    <apps:property name='subject' value='"New Catering Quote" OR "Sombreros Catering Quote" OR "Quote Updated"'/>
+    <apps:property name='label' value='Sombreros/Catering'/>
+    <apps:property name='neverSpam' value='true'/>
+  </entry>
+
+  <!-- 2. Store & Kitchen Orders (Veggie, Meat, Supplies, Containers, Grocery Restock) -->
+  <entry>
+    <category term='filter'></category>
+    <title>Sombreros Orders &amp; Restock</title>
+    <content></content>
+    <apps:property name='subject' value='"[Sombreros]" (Order OR Veggie OR Meat OR Restock OR Supplies OR Containers OR Freshpoint OR Effy)'/>
+    <apps:property name='label' value='Sombreros/Orders &amp; Restock'/>
+    <apps:property name='neverSpam' value='true'/>
+  </entry>
+
+  <!-- 3. Cash-Outs, Discounts & Supplier Cost Spikes -->
+  <entry>
+    <category term='filter'></category>
+    <title>Sombreros Cash-Outs &amp; Finance</title>
+    <content></content>
+    <apps:property name='subject' value='"[Sombreros]" ("Cash-Out" OR "Cost Spike" OR "Discount")'/>
+    <apps:property name='label' value='Sombreros/Cash-Outs &amp; Finance'/>
+    <apps:property name='neverSpam' value='true'/>
+  </entry>
+
+  <!-- 4. Staff Checklists, Schedules & Expiry Alerts -->
+  <entry>
+    <category term='filter'></category>
+    <title>Sombreros Staff &amp; Checklists</title>
+    <content></content>
+    <apps:property name='subject' value='"[Sombreros]" (Checklist OR Schedule OR Shift OR Weekly OR Expiry OR "Low Stock" OR "Out of Stock")'/>
+    <apps:property name='label' value='Sombreros/Staff &amp; Checklists'/>
+    <apps:property name='neverSpam' value='true'/>
+  </entry>
+
+  <!-- 5. Website Job Applications -->
+  <entry>
+    <category term='filter'></category>
+    <title>Sombreros Job Applications</title>
+    <content></content>
+    <apps:property name='subject' value='"[Sombreros Jobs]"'/>
+    <apps:property name='label' value='Sombreros/Jobs'/>
+    <apps:property name='neverSpam' value='true'/>
+  </entry>
+
+  <!-- 6. Website Customer Product Requests -->
+  <entry>
+    <category term='filter'></category>
+    <title>Sombreros Product Requests</title>
+    <content></content>
+    <apps:property name='subject' value='"Sombreros Product Request:"'/>
+    <apps:property name='label' value='Sombreros/Product Requests'/>
+    <apps:property name='neverSpam' value='true'/>
+  </entry>
+</feed>

@@ -8596,10 +8596,18 @@ bucket.requestedTotalQty = Math.round((bucket.requestedTotalQty + reqOrig) * 100
 if ((!bucket.unit || bucket.unit === 'Units') && it.unit) bucket.unit = it.unit;
 if (isPersiaSupermarketItem(k)) bucket.isSupermarket = true;
 if (sessCreatedMs > bucket.latestCreatedAt) bucket.latestCreatedAt = sessCreatedMs;
+const _waitDaysSrc = (typeof getOrderWaitingDays === 'function') ? getOrderWaitingDays(s) : 0;
+if (_waitDaysSrc > (bucket.oldestWaitDays || 0)) bucket.oldestWaitDays = _waitDaysSrc;
+if (!bucket.oldestSessionRef || (sessCreatedMs > 0 && sessCreatedMs < (bucket.oldestCreatedAt || Infinity))) {
+bucket.oldestCreatedAt = sessCreatedMs;
+bucket.oldestSessionRef = s;
+}
 bucket.orderCount += 1;
-const shortTime = s.time ? (' ' + s.time) : '';
+const _dtLabel = (typeof formatSessionDateAndTime === 'function')
+? formatSessionDateAndTime(s)
+: (s.dateKey ? (s.dateKey + (s.time ? ', ' + s.time : '')) : (s.time || ''));
 const srcQtyDisplay = (it.requestedQty !== undefined && it.requestedQty !== null) ? Number(it.requestedQty) : (rem > 0 ? rem : ordQty);
-bucket.sources.push(`${s.staff || 'Staff'}${shortTime}: ${srcQtyDisplay} ${it.unit || ''}`.trim());
+bucket.sources.push(`${s.staff || 'Staff'} · ${_dtLabel}: ${srcQtyDisplay} ${it.unit || ''}`.trim());
 const itemDelivDate = String(it.requestedDeliveryDate || (s.deliverySchedule && s.deliverySchedule.mode === 'scheduled' ? (classifyCombinedOrderSection(k, s.type || '') === 'meats' ? (s.deliverySchedule.meatDate || s.deliverySchedule.sharedDate || '') : (s.deliverySchedule.veggieDate || s.deliverySchedule.sharedDate || '')) : '') || '').trim();
 if (itemDelivDate && !bucket.requestedDeliveryDates.includes(itemDelivDate)) {
 bucket.requestedDeliveryDates.push(itemDelivDate);
@@ -9586,12 +9594,18 @@ const superTag = it.isSupermarket
 
 const linkPillHtml = buildInlineAuphanLinkPillHtml(it);
 
+const _ageDaysNeeds = Number(it.oldestWaitDays || 0);
+const ageBadgeNeedsHtml = _ageDaysNeeds > 0
+? `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; background:${_ageDaysNeeds >= 3 ? 'rgba(185,28,28,0.14)' : (_ageDaysNeeds >= 2 ? 'rgba(161,98,7,0.14)' : 'var(--bg-layer-2)')}; color:${_ageDaysNeeds >= 3 ? 'var(--red-zone)' : (_ageDaysNeeds >= 2 ? 'var(--amber-zone)' : 'var(--text-secondary)')}; border:1px solid ${_ageDaysNeeds >= 3 ? 'rgba(185,28,28,0.35)' : (_ageDaysNeeds >= 2 ? 'rgba(161,98,7,0.35)' : 'var(--card-border)')};">${_ageDaysNeeds}d ago</span>`
+: '';
+
 return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:${rowBg}; border:1px solid ${rowBorder}; border-left:3.5px solid ${leftCol}; border-radius:9px; margin-bottom:7px;">
 <label style="display:flex; align-items:flex-start; gap:9px; min-width:190px; flex:1; cursor:pointer;">
 <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="toggleCombinedItemCheckbox('${escNk}', this.checked)" style="margin-top:3px; width:18px; height:18px; accent-color:var(--brand-teal); flex-shrink:0;">
 <div style="min-width:0; flex:1;">
 <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
 <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
+${ageBadgeNeedsHtml}
 ${newBadgeHtml}
 ${repeatOnOrderBadgeHtml}
 ${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
@@ -9599,7 +9613,7 @@ ${dupBadgeHtml}
 ${superTag}
 ${linkPillHtml}
 </div>
-<div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">${escapeCashOutHtml(it.sources.join(' + '))}</div>
+<div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${escapeCashOutHtml(it.sources.join(' + '))}</div>
 </div>
 </label>
 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" onclick="event.stopPropagation();">
@@ -9769,16 +9783,20 @@ ${statusActionBtn}
 `;
 }
 
+const _ageDaysAwait = Number(it.oldestWaitDays || 0);
+const ageBadgeAwaitHtml = `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; background:${_ageDaysAwait >= 3 ? 'rgba(185,28,28,0.14)' : (_ageDaysAwait >= 2 ? 'rgba(161,98,7,0.14)' : 'var(--bg-layer-2)')}; color:${_ageDaysAwait >= 3 ? 'var(--red-zone)' : (_ageDaysAwait >= 2 ? 'var(--amber-zone)' : 'var(--text-secondary)')}; border:1px solid ${_ageDaysAwait >= 3 ? 'rgba(185,28,28,0.35)' : (_ageDaysAwait >= 2 ? 'rgba(161,98,7,0.35)' : 'var(--card-border)')};">${_ageDaysAwait === 0 ? 'Ordered Today' : ('Ordered ' + _ageDaysAwait + 'd ago')}</span>`;
+
 return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:${rowBg}; border:1px solid ${rowBorder}; border-left:4px solid ${leftAccent}; border-radius:9px; margin-bottom:7px;">
 <div style="min-width:190px; flex:1;">
 <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
 <strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
+${ageBadgeAwaitHtml}
 ${statusTitleBadge}
 ${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
 ${superTag}
 ${linkPillHtml}
 </div>
-<div style="font-size:10.5px; color:var(--text-muted); margin-top:3px; line-height:1.4;">${subLineParts.join(' · ')}</div>
+<div style="font-size:11px; color:var(--text-secondary); margin-top:3px; line-height:1.4;">${subLineParts.join(' · ')}</div>
 </div>
 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
 ${rightControlsHtml}
@@ -11072,7 +11090,7 @@ countUnit: c.countUnit || c.unit || 'Units',
 orderUnit: c.orderUnit || c.unit || 'Units',
 par: Number(c.par !== undefined ? c.par : 1),
 defaultOrderQty: Number(c.defaultOrderQty || 1),
-stock: Number(c.stock !== undefined ? c.stock : 1),
+stock: (c.stock !== undefined && c.stock !== null && c.stock !== '') ? Number(c.stock) : null,
 isCustomItem: true
 };
 const saved = _preservedCatalogStatsById[copy.id];
@@ -14557,6 +14575,11 @@ ${isEs ? 'Ajustar Horas ➔' : 'Adjust Hours ➔'}
 }
 
 function renderAdminHomeTimesheetStrip() {
+const strip = document.getElementById('admin-home-timesheet-strip');
+if (strip) strip.style.display = 'none';
+return;
+}
+function _legacyRenderAdminHomeTimesheetStripDisabled() {
 const adminPanels = document.getElementById('admin-overview-panels');
 if (!adminPanels || !isAdminUser(currentLoggedInUser)) return;
 let strip = document.getElementById('admin-home-timesheet-strip');
@@ -24345,38 +24368,69 @@ function promptKitchenInStockOverrideModal(flaggedList, onConfirmProceed) {
   });
 }
 
+function isKitchenPosStockBadgeEnabled_() {
+  return Boolean(typeof auphanConfig === 'object' && auphanConfig && auphanConfig.showPosStockOnOrderBtns === true);
+}
+function toggleShowPosStockOnOrderBtns(enabled) {
+  if (typeof auphanConfig === 'object' && auphanConfig) {
+    auphanConfig.showPosStockOnOrderBtns = Boolean(enabled);
+  }
+  if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+  if (typeof highlightKitchenOrderedButtons === 'function') highlightKitchenOrderedButtons();
+  if (typeof showTopToast === 'function') {
+    showTopToast({
+      title: enabled ? 'POS Stock Badges Enabled' : 'POS Stock Badges Disabled',
+      message: enabled
+        ? 'Kitchen Order buttons now show compact top-right POS stock badges & alerts.'
+        : 'POS stock badges and popups on Kitchen Order buttons are hidden until you re-enable them here.',
+      variant: 'procedure',
+      durationMs: 2800
+    });
+  }
+}
+
 (function installKitchenPosStockGuardV205() {
   // 1. Keep POS catalog fresh when opening Daily Count / Kitchen Order / Review
   if (typeof switchView === 'function' && !switchView._v205KposHooked) {
     const _origSW = switchView;
     switchView = function(viewName) {
       const res = _origSW.apply(this, arguments);
-      if (viewName === 'order' || viewName === 'review' || viewName === 'count') {
+      if (isKitchenPosStockBadgeEnabled_() && (viewName === 'order' || viewName === 'review' || viewName === 'count')) {
         ensureKitchenPosStockCacheLoaded(false);
+      }
+      if (viewName === 'settings') {
+        const chk = document.getElementById('settings-show-pos-stock-order-chk');
+        if (chk) chk.checked = isKitchenPosStockBadgeEnabled_();
       }
       return res;
     };
     switchView._v205KposHooked = true;
   }
 
-  // 2. Flag already-in-stock buttons visually in Kitchen Order (#view-order)
+  // 2. Flag already-in-stock buttons visually in Kitchen Order (#view-order) — sleek top-right corner pill, gated by Settings toggle
   if (typeof highlightKitchenOrderedButtons === 'function' && !highlightKitchenOrderedButtons._v205KposHooked) {
     const _origHL = highlightKitchenOrderedButtons;
     highlightKitchenOrderedButtons = function() {
       const res = _origHL.apply(this, arguments);
       try {
+        const enabled = isKitchenPosStockBadgeEnabled_();
         document.querySelectorAll('#view-order .icon-btn[data-hub-item]').forEach(btn => {
+          let badge = btn.querySelector('.kpos-instock-pill');
+          if (!enabled) {
+            if (badge) badge.remove();
+            return;
+          }
           const hName = btn.getAttribute('data-hub-item') || '';
           const match = findPosStockMatchForKitchenItem_(hName);
-          let badge = btn.querySelector('.kpos-instock-pill');
           if (match && match.stock > 0) {
             if (!badge) {
               badge = document.createElement('span');
               badge.className = 'kpos-instock-pill';
-              badge.style.cssText = 'position:absolute; bottom:3px; left:3px; right:3px; font-size:9px; font-weight:900; text-align:center; padding:1px 4px; border-radius:6px; background:rgba(245,158,11,0.22); color:var(--amber-zone); border:1px solid rgba(245,158,11,0.55); pointer-events:none; line-height:1.2;';
+              badge.style.cssText = 'position:absolute; top:4px; right:5px; font-size:8.5px; font-weight:800; padding:1px 5px; border-radius:999px; background:rgba(161,98,7,0.16); color:var(--amber-zone); border:1px solid rgba(161,98,7,0.40); pointer-events:none; line-height:1.25; white-space:nowrap;';
               btn.appendChild(badge);
             }
-            badge.textContent = 'POS: ' + match.stock + ' in stock';
+            const roundedStock = Math.round(Number(match.stock) * 10) / 10;
+            badge.textContent = 'POS ' + roundedStock;
           } else if (badge) {
             badge.remove();
           }
@@ -24387,11 +24441,11 @@ function promptKitchenInStockOverrideModal(flaggedList, onConfirmProceed) {
     highlightKitchenOrderedButtons._v205KposHooked = true;
   }
 
-  // 3. Guard addSingleExtraWithAnim when adding manual kitchen items (e.g. Tomato Paste, Banana Leaves)
+  // 3. Guard addSingleExtraWithAnim when adding manual kitchen items (only when enabled in Settings)
   if (typeof addSingleExtraWithAnim === 'function' && !addSingleExtraWithAnim._v205KposHooked) {
     const _origAddSingle = addSingleExtraWithAnim;
     addSingleExtraWithAnim = function(itemName, unitType, btnElement, forceSeparate, skipPosGuard) {
-      if (!skipPosGuard) {
+      if (!skipPosGuard && isKitchenPosStockBadgeEnabled_()) {
         ensureKitchenPosStockCacheLoaded(false);
         const posMatch = findPosStockMatchForKitchenItem_(itemName);
         if (posMatch && posMatch.stock > 0) {
@@ -24411,6 +24465,9 @@ function promptKitchenInStockOverrideModal(flaggedList, onConfirmProceed) {
   if (typeof promptCustomExtra === 'function' && !promptCustomExtra._v205KposHooked) {
     const _origCustomExtra = promptCustomExtra;
     promptCustomExtra = function() {
+      if (!isKitchenPosStockBadgeEnabled_()) {
+        return _origCustomExtra.apply(this, arguments);
+      }
       ensureKitchenPosStockCacheLoaded(false);
       showModal({
         title: 'Add Extra Pantry / Veggie Item',
@@ -26461,23 +26518,12 @@ function renderAdminAttentionInbox_() {
     return;
   }
 
-  box.innerHTML = `<div style="background:var(--card-bg); border:1px solid var(--card-border); border-left:4px solid var(--amber-zone); border-radius:12px; padding:10px 12px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-      <span style="font-size:11px; font-weight:900; color:var(--amber-zone); text-transform:uppercase; letter-spacing:0.06em;">⚡ Needs Your Attention (${items.length})</span>
-      <div style="display:flex; gap:5px; flex-wrap:wrap;">
-        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px; border-color:var(--brand-teal); color:var(--brand-teal);" onclick="openProductPriceHistoryView()">📈 Price History</button>
-        <button type="button" class="co-subtle-toggle-btn" style="padding:3px 8px; font-size:10.5px;" onclick="openMonthlyPnlView()">💵 Monthly P&amp;L</button>
-      </div>
-    </div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:7px;">
-      ${items.map(it => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3.5px solid ${it.accent}; border-radius:9px;">
-        <div style="min-width:0; flex:1;">
-          <div style="font-size:12px; font-weight:800; color:var(--text-main);">${it.icon} ${it.title}</div>
-          <div style="font-size:10.5px; color:var(--text-muted);">${it.sub}</div>
-        </div>
-        <button type="button" onclick="${it.onclick}" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:10.5px; font-weight:800; border-color:${it.accent}; color:${it.accent}; white-space:nowrap;">${it.btnLabel}</button>
-      </div>`).join('')}
-    </div>
+  box.innerHTML = `<div style="background:var(--card-bg); border:1px solid var(--card-border); border-radius:12px; padding:9px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+    <span style="font-size:10.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-right:4px;">Attention (${items.length}):</span>
+    ${items.map(it => `<button type="button" onclick="${it.onclick}" style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); font-size:11.5px; font-weight:700; cursor:pointer;">
+      <span style="width:6px; height:6px; border-radius:50%; background:${it.accent}; flex-shrink:0;"></span>
+      <span>${it.title}</span>
+    </button>`).join('')}
   </div>`;
 }
 
@@ -26510,9 +26556,13 @@ function applyAdminCardCollapseVisual_(cardEl, cardId) {
 }
 
 function renderAdminMarginSummaryCard() {
+  const existingCard = document.getElementById('admin-margin-alerts-link-card');
   const panelsWrap = document.getElementById('admin-overview-panels');
-  if (!panelsWrap) return;
-  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') return;
+  if (!panelsWrap || !isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') {
+    if (existingCard) existingCard.style.display = 'none';
+    return;
+  }
+  if (existingCard) existingCard.style.display = '';
 
   // Remove legacy v209 inline graph card if present
   const oldGraphCard = document.getElementById('admin-product-price-graph-card');
@@ -27979,9 +28029,13 @@ function renderStoreAnalyticsView() {
 
 // Compact "Today's Store Pulse" Mini-Card right on the Admin Home Dashboard
 function renderAdminSalesPulseMiniCard() {
+  const existingCard = document.getElementById('admin-store-sales-pulse-card');
   const panelsWrap = document.getElementById('admin-overview-panels');
-  if (!panelsWrap) return;
-  if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') return;
+  if (!panelsWrap || !isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin') {
+    if (existingCard) existingCard.style.display = 'none';
+    return;
+  }
+  if (existingCard) existingCard.style.display = '';
 
   let card = document.getElementById('admin-store-sales-pulse-card');
   if (!card) {

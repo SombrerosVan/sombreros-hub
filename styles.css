@@ -1,33 +1,38 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 :root {
---hue-neutral: 255;
---hue-brand: 22;
---hue-teal: 162;
---bg-layer-0: oklch(15% 0.012 var(--hue-neutral));
---bg-layer-1: oklch(20% 0.014 var(--hue-neutral));
---bg-layer-2: oklch(25% 0.016 var(--hue-neutral));
---bg-layer-3: oklch(30% 0.018 var(--hue-neutral));
---text-primary:   oklch(100% 0 0 / 93%);
---text-secondary: oklch(100% 0 0 / 68%);
---text-muted:     oklch(100% 0 0 / 48%);
---border-subtle:  oklch(100% 0 0 / 7%);
---border-default: oklch(100% 0 0 / 13%);
---border-strong:  oklch(100% 0 0 / 24%);
---accent-100: oklch(24% 0.05 var(--hue-brand));
---accent-200: oklch(32% 0.09 var(--hue-brand));
---accent-400: oklch(72% 0.15 var(--hue-brand));
---accent-500: oklch(64% 0.17 var(--hue-brand));
---accent-600: oklch(57% 0.17 var(--hue-brand));
---teal-500:   oklch(68% 0.068 195);
---sem-danger-fg:  oklch(65% 0.15 25);
---sem-danger-bg:  oklch(23% 0.05 25);
---sem-warn-fg:    oklch(74% 0.13 78);
---sem-warn-bg:    oklch(25% 0.05 78);
---sem-info-fg:    oklch(72% 0.12 238);
---sem-info-bg:    oklch(24% 0.04 238);
---sem-success-fg: oklch(69% 0.13 155);
---sem-success-bg: oklch(23% 0.05 155);
---brand-red:       var(--accent-500);
+--hue-neutral: 222;
+--hue-brand: 18;
+--hue-teal: 196;
+--sombreros-coral:      #EB4C4B;
+--sombreros-coral-dark: #D43B3A;
+--sombreros-coral-soft: rgba(235, 76, 75, 0.13);
+--sombreros-navy:       #0B1B32;
+--sombreros-cream:      #FAF8F5;
+--bg-layer-0: #091426;
+--bg-layer-1: #0F1D33;
+--bg-layer-2: #162640;
+--bg-layer-3: #1E3150;
+--text-primary:   #F7F5F0;
+--text-secondary: #B8C4D6;
+--text-muted:     #7F91AB;
+--border-subtle:  rgba(247, 245, 240, 0.06);
+--border-default: rgba(247, 245, 240, 0.11);
+--border-strong:  rgba(247, 245, 240, 0.22);
+--accent-100: rgba(235, 76, 75, 0.10);
+--accent-200: rgba(235, 76, 75, 0.20);
+--accent-400: #F26B6A;
+--accent-500: #EB4C4B;
+--accent-600: #D43B3A;
+--teal-500:   #8FB5C9;
+--sem-danger-fg:  #F06463;
+--sem-danger-bg:  rgba(240, 100, 99, 0.12);
+--sem-warn-fg:    #E5A443;
+--sem-warn-bg:    rgba(229, 164, 67, 0.13);
+--sem-info-fg:    #8FB5C9;
+--sem-info-bg:    rgba(143, 181, 201, 0.12);
+--sem-success-fg: #34B883;
+--sem-success-bg: rgba(52, 184, 131, 0.12);
+--brand-red:       var(--sombreros-coral);
 --brand-teal:      var(--teal-500);
 --bg-dark:         var(--bg-layer-0);
 --card-bg:         var(--bg-layer-1);
@@ -39,22 +44,22 @@
 --green-zone:      var(--sem-success-fg);
 }
 body.light-theme {
---bg-layer-0: #F4F6F9;
+--bg-layer-0: #FAF8F5;
 --bg-layer-1: #FFFFFF;
---bg-layer-2: #EEF2F6;
---bg-layer-3: #E2E8F0;
---text-primary:   #0F172A;
---text-secondary: #334155;
---text-muted:     #64748B;
---border-subtle:  rgba(15, 23, 42, 0.07);
---border-default: rgba(15, 23, 42, 0.12);
---border-strong:  rgba(15, 23, 42, 0.22);
---sem-danger-fg:  #DC2626;
---sem-warn-fg:    #D97706;
---sem-info-fg:    #2563EB;
---sem-success-fg: #059669;
---brand-red:       #E0484D;
---brand-teal:      #2A6F73;
+--bg-layer-2: #F3EFE9;
+--bg-layer-3: #E7E1D8;
+--text-primary:   #0B1B32;
+--text-secondary: #394B63;
+--text-muted:     #6A7A90;
+--border-subtle:  rgba(11, 27, 50, 0.06);
+--border-default: rgba(11, 27, 50, 0.10);
+--border-strong:  rgba(11, 27, 50, 0.20);
+--sem-danger-fg:  #C93635;
+--sem-warn-fg:    #B4690E;
+--sem-info-fg:    #2B5B73;
+--sem-success-fg: #158056;
+--brand-red:       #EB4C4B;
+--brand-teal:      #2B5B73;
 --bg-dark:         var(--bg-layer-0);
 --card-bg:         var(--bg-layer-1);
 --card-border:     var(--border-default);
@@ -80,15 +85,18 @@ border-bottom: 1px solid rgba(15, 23, 42, 0.07);
 box-sizing: border-box;
 margin: 0;
 padding: 0;
-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 -webkit-tap-highlight-color: transparent;
 }
 body {
 background-color: var(--bg-dark);
 color: var(--text-main);
-padding: 16px;
-padding-bottom: 110px;
-transition: background-color 0.3s, color 0.3s;
+padding: 18px;
+padding-bottom: 112px;
+line-height: 1.5;
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+transition: background-color 0.25s ease, color 0.25s ease;
 }
 .nav-bar {
 display: flex;
@@ -4353,3 +4361,1353 @@ body.studio-shell:not(.dark-studio) .chk-weekly-surface {
 
 .ssc-batch-scroll-pane.ssc-zoom-lg .ssc-row-thumb-btn { width: 74px !important; height: 74px !important; border-radius: 10px !important; }
 .ssc-batch-scroll-pane.ssc-zoom-lg .ssc-row-item { font-size: 14.5px !important; padding: 9px 10px !important; gap: 12px !important; }
+
+/* =========================================================================
+ * v272: SOMBREROS EXECUTIVE BRAND DESIGN SYSTEM
+ * Harmonizes Hub Dark (Midnight Navy), Hub Light (Warm Cream), and Desktop
+ * Studio Shell with sombreros.ca (#EB4C4B Coral, #0B1B32 Navy, #FAF8F5 Cream)
+ * ========================================================================= */
+
+/* 1. Desktop Studio Shell — Replace generic blue with Sombreros Cream / Navy / Coral */
+body.studio-shell {
+  --brand-red: #EB4C4B;
+  --brand-teal: #2B5B73;
+  --bg-layer-0: #FAF8F5;
+  --bg-layer-1: #FFFFFF;
+  --bg-layer-2: #F3EFE9;
+  --bg-layer-3: #E7E1D8;
+  --bg-dark: #FAF8F5;
+  --card-bg: #FFFFFF;
+  --card-border: rgba(11, 27, 50, 0.09);
+  --separator-color: rgba(11, 27, 50, 0.06);
+  --text-main: #0B1B32;
+  --text-primary: #0B1B32;
+  --text-secondary: #394B63;
+  --text-muted: #6A7A90;
+  --amber-zone: #B4690E;
+  --red-zone: #C93635;
+  --green-zone: #158056;
+  background-color: #FAF8F5 !important;
+  color: #0B1B32 !important;
+}
+
+body.studio-shell.dark-studio {
+  --brand-red: #EB4C4B;
+  --brand-teal: #8FB5C9;
+  --bg-layer-0: #091426;
+  --bg-layer-1: #0F1D33;
+  --bg-layer-2: #162640;
+  --bg-layer-3: #1E3150;
+  --bg-dark: #091426;
+  --card-bg: #0F1D33;
+  --card-border: rgba(247, 245, 240, 0.10);
+  --separator-color: rgba(247, 245, 240, 0.06);
+  --text-main: #F7F5F0;
+  --text-primary: #F7F5F0;
+  --text-secondary: #B8C4D6;
+  --text-muted: #7F91AB;
+  --amber-zone: #E5A443;
+  --red-zone: #F06463;
+  --green-zone: #34B883;
+  background-color: #091426 !important;
+  color: #F7F5F0 !important;
+}
+
+/* 2. Sombreros Stacked Brand Mark (matches sombreros-website header & hero) */
+.sombreros-hub-brand-mark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  line-height: 1;
+  user-select: none;
+}
+.sombreros-hub-brand-top {
+  background: #EB4C4B;
+  color: #FFFFFF;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  border-radius: 7px 7px 0 0;
+}
+.sombreros-hub-brand-sub {
+  background: #FFFFFF;
+  color: #EB4C4B;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  border: 1px solid rgba(235, 76, 75, 0.35);
+  border-top: none;
+  border-radius: 0 0 7px 7px;
+}
+
+/* 3. Primary Buttons & Active Controls — Crisp Sombreros Coral (no generic #2563EB blue) */
+body.studio-shell .btn-primary,
+body.studio-shell .home-pill-btn.primary,
+.btn-primary,
+.home-pill-btn.primary {
+  background: #EB4C4B !important;
+  border: 1px solid #EB4C4B !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 14px rgba(235, 76, 75, 0.26) !important;
+  border-radius: 999px !important;
+  letter-spacing: 0.04em !important;
+  transition: background-color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease !important;
+}
+body.studio-shell .btn-primary:hover,
+body.studio-shell .home-pill-btn.primary:hover,
+.btn-primary:hover,
+.home-pill-btn.primary:hover {
+  background: #D43B3A !important;
+  border-color: #D43B3A !important;
+  box-shadow: 0 6px 18px rgba(235, 76, 75, 0.32) !important;
+}
+.btn-green {
+  background: #1B9966 !important;
+  border: 1px solid #1B9966 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 14px rgba(27, 153, 102, 0.22) !important;
+  border-radius: 999px !important;
+}
+.btn-green:hover {
+  background: #158056 !important;
+}
+.btn-secondary {
+  border-radius: 999px !important;
+}
+
+/* 4. Sidebar Rail & Slide-Out Drawer — Quiet, Structured, Sombreros-Branded */
+.studio-rail {
+  background-color: var(--card-bg);
+  border-right: 1px solid var(--card-border);
+  box-shadow: 1px 0 0 var(--separator-color);
+}
+body.studio-shell:not(.dark-studio) .studio-rail {
+  background-color: #FFFFFF;
+}
+body.studio-shell.dark-studio .studio-rail {
+  background-color: #0B172B;
+}
+.rail-nav-btn {
+  border-radius: 12px;
+  color: var(--text-muted);
+}
+.rail-nav-btn:hover {
+  background-color: rgba(235, 76, 75, 0.07);
+  color: var(--text-main);
+}
+.rail-nav-btn.active,
+body.studio-shell.dark-studio .rail-nav-btn.active {
+  color: #EB4C4B !important;
+  background-color: rgba(235, 76, 75, 0.11) !important;
+  border-color: rgba(235, 76, 75, 0.28) !important;
+  font-weight: 700;
+}
+.studio-rail-toggle-btn:hover {
+  background: rgba(235, 76, 75, 0.08);
+  border-color: #EB4C4B;
+  color: #EB4C4B;
+}
+.studio-breadcrumb-btn,
+body.studio-shell.dark-studio .studio-breadcrumb-btn {
+  color: #EB4C4B;
+}
+.studio-back-circle {
+  background-color: #EB4C4B;
+}
+.studio-ctrl-pill.active-sleek-pill {
+  background: #EB4C4B;
+  border-color: #EB4C4B;
+  color: #FFFFFF;
+}
+.studio-checkbox {
+  accent-color: #EB4C4B;
+}
+.side-menu {
+  background-color: var(--card-bg);
+  border-right: 1px solid var(--card-border);
+  padding: 20px 16px;
+}
+.menu-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  padding: 6px 10px 3px 10px;
+}
+.menu-item {
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 9px 12px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+}
+.menu-item:hover,
+.menu-item.active {
+  background-color: rgba(235, 76, 75, 0.11);
+  color: #EB4C4B;
+  font-weight: 700;
+}
+
+/* 5. Top Bar & Utility Pills — Calm & Cohesive */
+.nav-bar {
+  padding-bottom: 14px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--card-border);
+}
+.topbar-home-btn {
+  border-radius: 999px;
+  padding: 0 13px;
+  font-weight: 600;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+}
+.topbar-home-btn:hover {
+  border-color: rgba(235, 76, 75, 0.45);
+  color: #EB4C4B;
+}
+.topbar-home-btn.is-home {
+  border-color: rgba(235, 76, 75, 0.40);
+  color: #EB4C4B;
+  background: rgba(235, 76, 75, 0.10);
+}
+.topbar-home-btn:not(.is-home) {
+  border-color: var(--card-border);
+  color: var(--text-main);
+}
+#header-lang-btn,
+#studio-lang-btn {
+  background: var(--card-bg) !important;
+  border: 1px solid var(--card-border) !important;
+  color: var(--text-secondary) !important;
+  border-radius: 999px !important;
+  padding: 5px 11px !important;
+  font-weight: 700 !important;
+}
+#header-lang-btn:hover,
+#studio-lang-btn:hover {
+  border-color: #EB4C4B !important;
+  color: #EB4C4B !important;
+}
+.active-user-pill {
+  padding: 5px 12px;
+  font-weight: 700;
+  border: 1px solid var(--card-border);
+  box-shadow: 0 1px 3px rgba(11, 27, 50, 0.06);
+}
+.active-user-pill:hover {
+  border-color: rgba(235, 76, 75, 0.45);
+}
+
+/* 6. Executive Cards, Tables & Readability */
+.studio-workspace {
+  padding: 24px 32px 120px 32px;
+  max-width: 1180px;
+}
+.studio-page-title {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text-main);
+}
+.history-card,
+.studio-kpi-card,
+.studio-table-card,
+.co-step-card,
+.cat-card,
+.levels-widget,
+.settings-acc-card,
+.training-card,
+.recipe-card,
+.protein-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px !important;
+  box-shadow: 0 2px 12px rgba(11, 27, 50, 0.05);
+}
+body:not(.light-theme):not(.studio-shell) .history-card,
+body.studio-shell.dark-studio .history-card,
+body:not(.light-theme):not(.studio-shell) .studio-kpi-card,
+body.studio-shell.dark-studio .studio-kpi-card,
+body:not(.light-theme):not(.studio-shell) .co-step-card,
+body.studio-shell.dark-studio .co-step-card,
+body:not(.light-theme):not(.studio-shell) .levels-widget,
+body.studio-shell.dark-studio .levels-widget {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+}
+.studio-kpi-card {
+  padding: 18px 20px;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+.studio-kpi-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+.studio-kpi-icon-circle {
+  background-color: var(--bg-layer-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--card-border);
+}
+.studio-kpi-value,
+.history-card strong,
+.co-mini-strip,
+.co-pos-readonly-tile {
+  font-variant-numeric: tabular-nums;
+}
+.section-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.12em;
+  margin: 24px 0 10px 0;
+}
+
+/* 7. Calm Tinted Cards & Chips — Tame Neon Purple/Cyan Clutter */
+.ask-gemini-card {
+  background: var(--card-bg) !important;
+  border: 1px solid var(--card-border) !important;
+  border-left: 3px solid #EB4C4B !important;
+  border-radius: 16px !important;
+  padding: 16px 18px !important;
+}
+.ask-gemini-chip:hover {
+  border-color: #EB4C4B;
+  color: #EB4C4B;
+}
+.co-subtle-toggle-btn {
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.co-subtle-toggle-btn:hover {
+  border-color: rgba(235, 76, 75, 0.50);
+  color: var(--text-main);
+}
+.co-subtle-toggle-btn.active-chip {
+  background: rgba(235, 76, 75, 0.12);
+  border-color: rgba(235, 76, 75, 0.55);
+  color: #EB4C4B;
+  font-weight: 700;
+}
+.bb-tab-btn.active {
+  background: rgba(235, 76, 75, 0.12);
+  border-color: #EB4C4B;
+  color: #EB4C4B;
+}
+.menu-quick-pill-btn.settings-featured {
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  color: var(--text-main);
+}
+.menu-quick-pill-btn.settings-featured:hover {
+  border-color: #EB4C4B;
+  color: #EB4C4B;
+}
+.cat-pill-btn.active {
+  background: rgba(235, 76, 75, 0.13);
+  border-color: #EB4C4B;
+  color: #EB4C4B;
+}
+.co-step-num {
+  background: #EB4C4B;
+  color: #FFFFFF;
+}
+.co-step-badge {
+  color: var(--text-main);
+  letter-spacing: 0.08em;
+}
+.delivery-info-bar {
+  border-left: 3px solid #EB4C4B;
+  border-radius: 12px;
+}
+
+/* 8. Inputs, Focus Rings & PIN Overlay — Clean & Inviting */
+.notes-box,
+.settings-input,
+input[type="text"],
+input[type="number"],
+input[type="date"],
+input[type="search"],
+input[type="url"],
+input[type="password"],
+select,
+textarea {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.notes-box:focus,
+.settings-input:focus {
+  border-color: #EB4C4B !important;
+  box-shadow: 0 0 0 3px rgba(235, 76, 75, 0.16);
+}
+.pin-overlay {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+body:not(.light-theme) .pin-overlay {
+  background: rgba(9, 20, 38, 0.90);
+}
+body.light-theme .pin-overlay {
+  background: rgba(250, 248, 245, 0.92);
+}
+.pin-card {
+  border-radius: 24px !important;
+  border: 1px solid var(--card-border) !important;
+  box-shadow: 0 24px 60px rgba(9, 20, 38, 0.45);
+}
+body.light-theme .pin-card {
+  box-shadow: 0 24px 60px rgba(11, 27, 50, 0.12);
+}
+.pin-key {
+  border-radius: 14px !important;
+  font-weight: 700 !important;
+}
+.pin-key:hover {
+  border-color: rgba(235, 76, 75, 0.45);
+}
+.pin-dot.filled {
+  background-color: #EB4C4B !important;
+  border-color: #EB4C4B !important;
+}
+
+/* 9. Clean Subtle Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* 10. Light-theme polish for soft shadows & subtle status tints */
+body.light-theme .level-green,
+body.studio-shell:not(.dark-studio) .level-green {
+  background: linear-gradient(90deg, rgba(21, 128, 86, 0.07) 0%, #FFFFFF 100%);
+}
+body.light-theme .level-amber,
+body.studio-shell:not(.dark-studio) .level-amber {
+  background: linear-gradient(90deg, rgba(180, 105, 14, 0.08) 0%, #FFFFFF 100%);
+}
+body.light-theme .level-red,
+body.studio-shell:not(.dark-studio) .level-red {
+  background: linear-gradient(90deg, rgba(201, 54, 53, 0.08) 0%, #FFFFFF 100%);
+}
+body.light-theme .studio-table-row:hover,
+body.studio-shell:not(.dark-studio) .studio-table-row:hover {
+  background-color: rgba(235, 76, 75, 0.035);
+}
+body.light-theme .studio-stepper button:hover,
+body.studio-shell:not(.dark-studio) .studio-stepper button:hover {
+  background-color: #F3EFE9;
+}
+body.studio-shell.dark-studio .studio-stepper button:hover {
+  background-color: #162640;
+}
+body.light-theme .govuk-change-link,
+body.studio-shell:not(.dark-studio) .govuk-change-link {
+  color: #EB4C4B;
+}
+.govuk-change-link {
+  color: #EB4C4B;
+}
+body.light-theme .tour-speech-bubble,
+body.light-theme .tour-bubble-pointer {
+  border-color: #EB4C4B;
+}
+.tour-spotlight-ring,
+.tour-speech-bubble,
+.tour-bubble-pointer {
+  border-color: #EB4C4B;
+}
+#pin-cloud-sync-pill {
+  color: var(--text-secondary) !important;
+  background: var(--bg-layer-2) !important;
+  border-color: var(--card-border) !important;
+}
+
+/* =========================================================================
+ * v273: SOMBREROS WEBSITE-MATCHED CALM EXECUTIVE SYSTEM (GLOBAL)
+ * Eliminates rainbow left-stripes, neon button clutter, and broken alignment
+ * across Admin Overview, Incoming Orders, Cash-Outs, Catering, and all tabs.
+ * ========================================================================= */
+
+/* 1. Lock every Home & Admin section to one clean centered column */
+#view-home .home-splash {
+  align-items: center !important;
+}
+#view-home .home-splash > #admin-command-center-wrap,
+#view-home .home-splash > #admin-ask-gemini-home-box,
+#view-home .home-splash > #admin-today-shift-bar,
+#view-home .home-splash > #home-shift-trades-banner,
+#view-home .home-splash > #home-upcoming-catering-strip,
+#view-home .home-splash > #admin-overview-panels {
+  width: 100% !important;
+  max-width: 880px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  box-sizing: border-box !important;
+}
+
+/* 2. Signature Sombreros Navy Hero Bar (anchors Light Mode to sombreros.ca) */
+.sombreros-admin-hero-bar {
+  background: #0B1B32 !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 18px !important;
+  padding: 16px 20px !important;
+  margin-bottom: 16px !important;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 10px 28px rgba(11, 27, 50, 0.14);
+}
+body:not(.light-theme):not(.studio-shell) .sombreros-admin-hero-bar,
+body.studio-shell.dark-studio .sombreros-admin-hero-bar {
+  background: #0F1D33 !important;
+  border-color: rgba(247, 245, 240, 0.10) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.30);
+}
+.sombreros-admin-hero-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sombreros-admin-hero-eyebrow {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #EB4C4B;
+  text-transform: uppercase;
+}
+.sombreros-admin-hero-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #FFFFFF;
+  letter-spacing: -0.02em;
+}
+.sombreros-admin-hero-bar .training-filter-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: rgba(255, 255, 255, 0.86) !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+  transition: all 0.15s ease;
+}
+.sombreros-admin-hero-bar .training-filter-btn:hover {
+  background: rgba(255, 255, 255, 0.15) !important;
+  color: #FFFFFF !important;
+}
+.sombreros-admin-hero-bar .training-filter-btn.active {
+  background: #EB4C4B !important;
+  border-color: #EB4C4B !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  box-shadow: 0 3px 10px rgba(235, 76, 75, 0.35);
+}
+.sombreros-hero-expand-btn {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: rgba(255, 255, 255, 0.80) !important;
+  border-radius: 999px !important;
+}
+.sombreros-hero-expand-btn:hover {
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  color: #FFFFFF !important;
+}
+
+/* 3. Global Rainbow Stripe Removal — Clean Uniform 1px Hairline Cards Everywhere */
+.levels-widget,
+.history-card,
+.co-step-card,
+.cat-card,
+.training-card,
+.recipe-card,
+.settings-acc-card,
+#admin-live-kpi-strip > div,
+#admin-attention-inbox > div,
+#admin-attention-inbox [style*="border-left"],
+#admin-pnl-pulse-home-slot > div,
+#admin-pnl-pulse-home-slot [style*="border-left"],
+#admin-today-shift-bar,
+#home-upcoming-catering-strip > div,
+#home-upcoming-catering-strip [style*="border-left"],
+#admin-ask-gemini-home-box > div,
+#admin-ask-gemini-home-box [style*="border-left"],
+#admin-overview-panels .levels-widget,
+#chef-home-timesheet-card > div,
+#view-home [style*="border-left: 4px"],
+#view-home [style*="border-left:4px"],
+#view-home [style*="border-left: 3.5px"],
+#view-home [style*="border-left:3.5px"],
+#view-home [style*="border-left: 3px"],
+#view-home [style*="border-left:3px"] {
+  border-left-width: 1px !important;
+  border-left-color: var(--card-border) !important;
+  border-radius: 16px !important;
+}
+
+/* Crisp Sombreros Website Light Mode Card Surfaces */
+body.light-theme .levels-widget,
+body.studio-shell:not(.dark-studio) .levels-widget,
+body.light-theme #admin-live-kpi-strip > div,
+body.studio-shell:not(.dark-studio) #admin-live-kpi-strip > div,
+body.light-theme #admin-attention-inbox > div,
+body.studio-shell:not(.dark-studio) #admin-attention-inbox > div,
+body.light-theme #admin-pnl-pulse-home-slot > div,
+body.studio-shell:not(.dark-studio) #admin-pnl-pulse-home-slot > div,
+body.light-theme #admin-today-shift-bar,
+body.studio-shell:not(.dark-studio) #admin-today-shift-bar,
+body.light-theme #home-upcoming-catering-strip > div,
+body.studio-shell:not(.dark-studio) #home-upcoming-catering-strip > div,
+body.light-theme #admin-ask-gemini-home-box > div,
+body.studio-shell:not(.dark-studio) #admin-ask-gemini-home-box > div {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(11, 27, 50, 0.08) !important;
+  box-shadow: 0 2px 10px rgba(11, 27, 50, 0.04) !important;
+}
+
+/* 4. Tame Competing Neon Buttons in Attention Inbox & Dashboard Cards */
+#admin-attention-inbox button,
+#admin-pnl-pulse-home-slot button:not(.active):not(.btn-primary),
+#admin-today-shift-bar button,
+#home-upcoming-catering-strip button {
+  background: var(--bg-layer-2) !important;
+  border: 1px solid var(--card-border) !important;
+  color: var(--text-main) !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: all 0.14s ease;
+}
+#admin-attention-inbox button:hover,
+#admin-pnl-pulse-home-slot button:not(.active):not(.btn-primary):hover,
+#admin-today-shift-bar button:hover,
+#home-upcoming-catering-strip button:hover {
+  background: #0B1B32 !important;
+  border-color: #0B1B32 !important;
+  color: #FFFFFF !important;
+}
+body:not(.light-theme):not(.studio-shell) #admin-attention-inbox button:hover,
+body.studio-shell.dark-studio #admin-attention-inbox button:hover,
+body:not(.light-theme):not(.studio-shell) #admin-pnl-pulse-home-slot button:not(.active):not(.btn-primary):hover,
+body.studio-shell.dark-studio #admin-pnl-pulse-home-slot button:not(.active):not(.btn-primary):hover {
+  background: #EB4C4B !important;
+  border-color: #EB4C4B !important;
+  color: #FFFFFF !important;
+}
+
+/* Calm KPI strip typography — Navy numbers, subtle coral only on urgent count */
+body.light-theme #admin-live-kpi-strip > div,
+body.studio-shell:not(.dark-studio) #admin-live-kpi-strip > div {
+  padding: 16px 16px !important;
+}
+body.light-theme #admin-ask-gemini-home-box [style*="#A855F7"],
+body.light-theme #admin-ask-gemini-home-box [style*="#8B5CF6"],
+body.light-theme #admin-ask-gemini-home-box [style*="139, 92, 246"],
+body.light-theme #admin-ask-gemini-home-box [style*="168, 85, 247"],
+body.studio-shell:not(.dark-studio) #admin-ask-gemini-home-box [style*="#A855F7"],
+body.studio-shell:not(.dark-studio) #admin-ask-gemini-home-box [style*="#8B5CF6"] {
+  color: #0B1B32 !important;
+}
+
+/* 5. Calm Incoming Orders & Receiving Log — Zero Visual Noise */
+.sombreros-order-card {
+  background: var(--bg-layer-1);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  transition: border-color 0.15s ease;
+}
+body.light-theme .sombreros-order-card,
+body.studio-shell:not(.dark-studio) .sombreros-order-card {
+  background: #FAF8F5;
+  border-color: rgba(11, 27, 50, 0.08);
+}
+.sombreros-order-card:hover {
+  border-color: var(--border-strong);
+}
+.sombreros-order-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.sombreros-order-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+.sombreros-order-byline {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-left: 7px;
+  font-weight: 500;
+}
+.sombreros-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.sombreros-status-pill.is-urgent {
+  color: #EB4C4B;
+  background: rgba(235, 76, 75, 0.08);
+  border-color: rgba(235, 76, 75, 0.25);
+}
+.sombreros-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sombreros-order-items-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.sombreros-order-item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-main);
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+body.light-theme .sombreros-order-item-chip,
+body.studio-shell:not(.dark-studio) .sombreros-order-item-chip {
+  background: #FFFFFF;
+}
+.sombreros-order-item-chip.is-missing {
+  border-color: rgba(235, 76, 75, 0.30);
+}
+.sombreros-order-item-chip.is-received {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.sombreros-item-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sombreros-item-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sombreros-mini-icon-btn {
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+}
+.sombreros-mini-icon-btn.is-selected {
+  background: #EB4C4B;
+  border-color: #EB4C4B;
+  color: #FFFFFF;
+}
+.sombreros-quiet-toggle {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sombreros-quiet-toggle:hover {
+  color: var(--text-main);
+}
+.sombreros-order-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+.sombreros-order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--separator-color);
+}
+.sombreros-btn-solid-sm {
+  background: #0B1B32;
+  border: 1px solid #0B1B32;
+  color: #FFFFFF;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.sombreros-btn-solid-sm:hover {
+  background: #EB4C4B;
+  border-color: #EB4C4B;
+}
+body:not(.light-theme):not(.studio-shell) .sombreros-btn-solid-sm,
+body.studio-shell.dark-studio .sombreros-btn-solid-sm {
+  background: #EB4C4B;
+  border-color: #EB4C4B;
+}
+body:not(.light-theme):not(.studio-shell) .sombreros-btn-solid-sm:hover,
+body.studio-shell.dark-studio .sombreros-btn-solid-sm:hover {
+  background: #D43B3A;
+  border-color: #D43B3A;
+}
+.sombreros-btn-outline-sm {
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.sombreros-btn-outline-sm:hover {
+  border-color: var(--text-main);
+  color: var(--text-main);
+}
+.sombreros-btn-danger-sm {
+  background: rgba(235, 76, 75, 0.08);
+  border: 1px solid rgba(235, 76, 75, 0.28);
+  color: #EB4C4B;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.sombreros-btn-danger-sm:hover {
+  background: #EB4C4B;
+  border-color: #EB4C4B;
+  color: #FFFFFF;
+}
+.sombreros-btn-link-sm {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 5px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.sombreros-btn-link-sm:hover {
+  color: var(--text-main);
+  text-decoration: underline;
+}
+.sombreros-order-drawer {
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+.sombreros-order-drawer-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.sombreros-order-drawer-btn:hover {
+  color: var(--text-main);
+}
+
+/* ============================================================================
+   v275 — MARKETMAN-INSPIRED CALM EXECUTIVE COLOR & COMPONENT SYSTEM
+   Strict 90/8/2 color budget across ALL views (not just Home):
+   - 90% Neutral surfaces & crisp dark-ink / soft-white typography
+   - 8%  Single calm slate-navy brand accent (Sombreros Coral only for primary CTA / brand)
+   - 2%  Muted semantic dots & soft tints (zero rainbow stripes, zero neon glare)
+   ============================================================================ */
+:root {
+  --mm-canvas-dark:  #0B1220;
+  --mm-surface-dark: #111B2E;
+  --mm-raised-dark:  #17243B;
+  --mm-accent-blue:  #2B5B73;
+  --mm-accent-soft:  rgba(43, 91, 115, 0.14);
+}
+body.light-theme,
+body.studio-shell:not(.dark-studio) {
+  --bg-layer-0: #F4F6F9;
+  --bg-layer-1: #FFFFFF;
+  --bg-layer-2: #EEF2F6;
+  --bg-layer-3: #E2E8F0;
+  --bg-dark:    #F4F6F9;
+  --card-bg:    #FFFFFF;
+  --text-primary:   #0F172A;
+  --text-main:      #0F172A;
+  --text-secondary: #475569;
+  --text-muted:     #64748B;
+  --border-subtle:  rgba(15, 23, 42, 0.06);
+  --border-default: rgba(15, 23, 42, 0.09);
+  --border-strong:  rgba(15, 23, 42, 0.18);
+  --card-border:    rgba(15, 23, 42, 0.09);
+  --separator-color: rgba(15, 23, 42, 0.06);
+  --brand-teal:     #1E4E68;
+  --brand-red:      #D94342;
+  --sem-danger-fg:  #B91C1C;
+  --sem-warn-fg:    #A16207;
+  --sem-success-fg: #15803D;
+  --sem-info-fg:    #1E4E68;
+  --red-zone:       #B91C1C;
+  --amber-zone:     #A16207;
+  --green-zone:     #15803D;
+}
+
+/* Global Calm Cards Across EVERY View — remove thick rainbow left stripes */
+.view .history-card[style*="border-left"],
+.view .levels-widget[style*="border-left"],
+.view .foh-dock-card[style*="border-left"],
+.view .exp-item-card[style*="border-left"],
+.view .exp-workflow-strip[style*="border-left"],
+.view button[style*="border-left: 3.5px"],
+.view button[style*="border-left:3.5px"],
+.view div[style*="border-left: 4px"],
+.view div[style*="border-left:4px"],
+.view div[style*="border-left: 3.5px"],
+.view div[style*="border-left:3.5px"] {
+  border-left-width: 1px !important;
+  border-left-color: var(--card-border) !important;
+}
+
+/* Calm Light-Mode Surfaces Everywhere */
+body.light-theme .view .history-card,
+body.studio-shell:not(.dark-studio) .view .history-card,
+body.light-theme .view .levels-widget,
+body.studio-shell:not(.dark-studio) .view .levels-widget,
+body.light-theme .view .foh-dock-card,
+body.studio-shell:not(.dark-studio) .view .foh-dock-card,
+body.light-theme .view .exp-item-card,
+body.studio-shell:not(.dark-studio) .view .exp-item-card,
+body.light-theme .view .exp-kpi-card,
+body.studio-shell:not(.dark-studio) .view .exp-kpi-card {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+/* Tame Neon Cyan / Purple / Mint Glare Across Subpages */
+body.light-theme .view [style*="#38BDF8"],
+body.studio-shell:not(.dark-studio) .view [style*="#38BDF8"] {
+  color: #1E4E68 !important;
+}
+body.light-theme .view [style*="#A855F7"],
+body.light-theme .view [style*="#C084FC"],
+body.light-theme .view [style*="#D8B4FE"],
+body.studio-shell:not(.dark-studio) .view [style*="#A855F7"],
+body.studio-shell:not(.dark-studio) .view [style*="#C084FC"],
+body.studio-shell:not(.dark-studio) .view [style*="#D8B4FE"] {
+  color: #475569 !important;
+}
+.exp-pill-expired { background: rgba(185, 28, 28, 0.09); color: var(--red-zone); border: 1px solid rgba(185, 28, 28, 0.24); }
+.exp-pill-urgent  { background: rgba(161, 98, 7, 0.09); color: var(--amber-zone); border: 1px solid rgba(161, 98, 7, 0.24); }
+.exp-pill-soon    { background: rgba(30, 78, 104, 0.09); color: var(--brand-teal); border: 1px solid rgba(30, 78, 104, 0.22); }
+.exp-pill-ok      { background: rgba(21, 128, 61, 0.09); color: var(--green-zone); border: 1px solid rgba(21, 128, 61, 0.22); }
+.exp-pill-disc    { background: rgba(71, 85, 105, 0.09); color: var(--text-secondary); border: 1px solid var(--card-border); }
+
+/* MarketMan-Style Grouped Collapsible Sidebar Navigation */
+.mm-nav-group {
+  margin-bottom: 4px;
+}
+.mm-nav-group summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 8px 5px 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  user-select: none;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+.mm-nav-group summary::-webkit-details-marker { display: none; }
+.mm-nav-group summary:hover {
+  background: var(--bg-layer-2);
+  color: var(--text-main);
+}
+.mm-nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  margin-left: 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+}
+.mm-nav-chev-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 0.18s ease, color 0.14s ease;
+}
+.mm-nav-group summary:hover .mm-nav-chev-box {
+  color: var(--text-main);
+}
+.mm-nav-chev-box svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mm-nav-group[open] .mm-nav-chev-box {
+  transform: rotate(180deg);
+}
+.mm-nav-group-body {
+  padding: 2px 0 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+/* Compact Kitchen Chart styling when mounted inside Admin Overview */
+#admin-kitchen-stock-top-card .levels-widget {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+#admin-kitchen-stock-top-card .chart-container {
+  height: 270px !important;
+  max-height: 280px !important;
+  margin-bottom: 8px !important;
+}
+#admin-kitchen-stock-top-card .chart-container:has(#tamalesChart) {
+  height: 86px !important;
+  max-height: 92px !important;
+  margin-bottom: 4px !important;
+}
+#admin-kitchen-stock-top-card #home-levels-grid {
+  display: none !important;
+}
+/* Hide redundant separate Attention box (merged into the 6 top KPI cards) */
+#admin-attention-inbox {
+  display: none !important;
+}
+
+/* Streamlined Admin Dashboard Grid & Kitchen Stock Bars */
+#admin-live-kpi-strip {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+@media (max-width: 640px) {
+  #admin-live-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+.mm-kitchen-stock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+@media (max-width: 600px) {
+  .mm-kitchen-stock-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.mm-stock-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+.mm-stock-row:hover {
+  border-color: var(--border-strong);
+}
+.mm-stock-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.mm-stock-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--card-border);
+  overflow: hidden;
+}
+.mm-stock-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.mm-oscar-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.mm-oscar-alert.is-missing {
+  background: rgba(185, 28, 28, 0.10);
+  border: 1px solid rgba(185, 28, 28, 0.35);
+  color: var(--red-zone);
+}
+.mm-oscar-alert.is-warn {
+  background: rgba(161, 98, 7, 0.10);
+  border: 1px solid rgba(161, 98, 7, 0.35);
+  color: var(--amber-zone);
+}
+.mm-oscar-alert.is-ok {
+  background: rgba(21, 128, 61, 0.09);
+  border: 1px solid rgba(21, 128, 61, 0.28);
+  color: var(--green-zone);
+}
+.mm-more-reports-drawer {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 12px 15px;
+  margin-top: 12px;
+}
+.mm-more-reports-drawer > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  user-select: none;
+}
+.mm-more-reports-drawer > summary::-webkit-details-marker { display: none; }
+.mm-more-reports-drawer[open] > summary .mm-nav-chev-box {
+  transform: rotate(180deg);
+}
+.rail-divider {
+  width: 24px;
+  height: 1px;
+  background: var(--card-border);
+  margin: 5px auto;
+  flex-shrink: 0;
+}
+
+/* MarketMan-Style Action-First Bar & Modular Calm KPI Grid */
+.mm-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.mm-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.mm-action-btn:hover {
+  border-color: var(--brand-teal);
+  color: var(--brand-teal);
+  transform: translateY(-1px);
+}
+.mm-action-btn.is-primary {
+  background: #0F172A;
+  border-color: #0F172A;
+  color: #FFFFFF;
+}
+.mm-action-btn.is-primary:hover {
+  background: #D94342;
+  border-color: #D94342;
+  color: #FFFFFF;
+}
+body:not(.light-theme):not(.studio-shell) .mm-action-btn.is-primary,
+body.studio-shell.dark-studio .mm-action-btn.is-primary {
+  background: #EB4C4B;
+  border-color: #EB4C4B;
+  color: #FFFFFF;
+}
+.mm-kpi-card {
+  position: relative;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 13px 15px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mm-kpi-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+.mm-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mm-kpi-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.mm-kpi-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.mm-kpi-value {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.mm-kpi-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.mm-kpi-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #D94342;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bg-dark);
+}
+
+/* Shelf-to-Sheet Reorder Controls */
+.mm-shelf-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+}
+.mm-shelf-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--card-border);
+  background: var(--bg-layer-2);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.mm-shelf-btn:hover {
+  border-color: var(--brand-teal);
+  color: var(--brand-teal);
+}
+.mm-shelf-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
