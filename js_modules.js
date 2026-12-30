@@ -9782,32 +9782,38 @@ escapeCashOutHtml(it.sources.join(' + '))
 let rightControlsHtml = '';
 if (isAuphanRec) {
 rightControlsHtml = `
-<span style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:8px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.55); color:var(--green-zone); font-size:12px; font-weight:900; white-space:nowrap;">✓ ${it.orderedTotalQty}/${it.orderedTotalQty} ${escapeCashOutHtml(it.unit)}</span>
-<button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" title="Actual physical count was short" style="padding:5px 8px; border-radius:7px; font-size:10.5px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.45); color:var(--amber-zone);">Partial?</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'confirm_auphan', false)" title="Confirm delivery &amp; move to Delivered History" style="padding:6px 12px; border-radius:7px; font-size:11.5px; font-weight:900; cursor:pointer; background:var(--green-zone); border:none; color:#0F172A; box-shadow:0 2px 8px rgba(16,185,129,0.35);">✓ Confirm &amp; Clear</button>
+<span class="co-await-qty" style="display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border-radius:8px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.55); color:var(--green-zone); font-size:12px; font-weight:900; white-space:nowrap;">✓ ${it.orderedTotalQty}/${it.orderedTotalQty} ${escapeCashOutHtml(it.unit)}</span>
+<div class="co-order-actions" style="display:inline-flex; align-items:center; gap:5px;">
+<button type="button" class="co-order-btn" onclick="openShortDeliveryModalForItem('${escNk}')" title="Actual physical count was short" style="padding:5px 8px; border-radius:7px; font-size:10.5px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.45); color:var(--amber-zone);"><span class="co-btn-full-lbl">Partial?</span><span class="co-btn-short-lbl">Short</span></button>
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'confirm_auphan', false)" title="Confirm delivery &amp; move to Delivered History" style="padding:6px 12px; border-radius:7px; font-size:11.5px; font-weight:900; cursor:pointer; background:var(--green-zone); border:none; color:#0F172A; box-shadow:0 2px 8px rgba(16,185,129,0.35);">✓ <span class="co-btn-full-lbl">Confirm &amp; Clear</span><span class="co-btn-short-lbl">Confirm</span></button>
+</div>
 `;
 } else if (isShort) {
 const fixRatioBtn = it.auphanLink
-? `<button type="button" onclick="openAuphanRatioFixModal('${escNk}', '${escRawName}')" title="Adjust pack/case conversion ratio (e.g. 20/case) and recalculate immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(32,227,178,0.14); border:1px solid rgba(32,227,178,0.55); color:var(--brand-teal);">⚙ Fix Ratio</button>`
+? `<button type="button" class="co-order-btn" onclick="openAuphanRatioFixModal('${escNk}', '${escRawName}')" title="Adjust pack/case conversion ratio (e.g. 20/case) and recalculate immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(32,227,178,0.14); border:1px solid rgba(32,227,178,0.55); color:var(--brand-teal);">⚙ <span class="co-btn-full-lbl">Fix Ratio</span><span class="co-btn-short-lbl">Ratio</span></button>`
 : '';
 rightControlsHtml = `
-<span style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:8px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.5); color:var(--red-zone); font-size:12px; font-weight:900; white-space:nowrap;">⚠ ${it.qty} ${escapeCashOutHtml(it.unit)} short</span>
+<span class="co-await-qty" style="display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border-radius:8px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.5); color:var(--red-zone); font-size:12px; font-weight:900; white-space:nowrap;">⚠ ${it.qty} ${escapeCashOutHtml(it.unit)}</span>
+<div class="co-order-actions" style="display:inline-flex; align-items:center; gap:4px;">
 ${fixRatioBtn}
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'reorder_short', false)" title="Move missing ${it.qty} ${escapeCashOutHtml(it.unit)} back up to Needs Order to email supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(245,158,11,0.18); border:1.5px solid var(--amber-zone); color:var(--amber-zone);">+ Re-Order ${it.qty}</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'accept_short_close', false)" title="Accept partial quantity as final &amp; clear to Delivered History" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(148,163,184,0.14); border:1px solid rgba(148,163,184,0.45); color:var(--text-main);">✓ Accept &amp; Clear</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'awaiting')" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ Rest Arrived</button>
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'reorder_short', false)" title="Move missing ${it.qty} ${escapeCashOutHtml(it.unit)} back up to Needs Order to email supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(245,158,11,0.18); border:1.5px solid var(--amber-zone); color:var(--amber-zone);"><span class="co-btn-full-lbl">+ Re-Order ${it.qty}</span><span class="co-btn-short-lbl">+Re-Ord</span></button>
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'accept_short_close', false)" title="Accept partial quantity as final &amp; clear to Delivered History" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(148,163,184,0.14); border:1px solid rgba(148,163,184,0.45); color:var(--text-main);">✓ <span class="co-btn-full-lbl">Accept &amp; Clear</span><span class="co-btn-short-lbl">Close</span></button>
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'awaiting')" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ <span class="co-btn-full-lbl">Rest Arrived</span><span class="co-btn-short-lbl">Done</span></button>
+</div>
 `;
 } else {
-const lockedQtyBadge = `<span title="Ordered quantity locked — click ✓ Ordered / ✓ Buying to unlock &amp; edit" style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:8px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); font-size:12.5px; font-weight:900; white-space:nowrap;">${it.qty} <span style="font-weight:700; color:var(--text-secondary);">${escapeCashOutHtml(it.unit)}</span></span>`;
+const lockedQtyBadge = `<span class="co-await-qty" title="Ordered quantity locked — click ✓ Ordered / ✓ Buying to unlock &amp; edit" style="display:inline-flex; align-items:center; gap:4px; padding:4px 9px; border-radius:8px; background:var(--bg-layer-2); border:1px solid var(--card-border); color:var(--text-main); font-size:12px; font-weight:900; white-space:nowrap;">${it.qty} <span style="font-weight:700; color:var(--text-secondary);">${escapeCashOutHtml(it.unit)}</span></span>`;
 const statusActionBtn = isSelfBuy
-? `<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'clear_status', true)" title="Click to move back to Needs Order (unlocks qty)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:#7C3AED; border:1.5px solid #C084FC; color:#FFFFFF; box-shadow:0 2px 6px rgba(124,58,237,0.3);">✓ Buying</button>`
-: `<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'clear_status', true)" title="Click to move back to Needs Order (unlocks qty)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:#0284C7; border:1.5px solid #38BDF8; color:#FFFFFF; box-shadow:0 2px 6px rgba(2,132,199,0.3);">✓ Ordered</button>`;
+? `<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'clear_status', true)" title="Click to move back to Needs Order (unlocks qty)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:#7C3AED; border:1.5px solid #C084FC; color:#FFFFFF; box-shadow:0 2px 6px rgba(124,58,237,0.3);">✓ <span class="co-btn-full-lbl">Buying</span><span class="co-btn-short-lbl">Buy</span></button>`
+: `<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'clear_status', true)" title="Click to move back to Needs Order (unlocks qty)" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:#0284C7; border:1.5px solid #38BDF8; color:#FFFFFF; box-shadow:0 2px 6px rgba(2,132,199,0.3);">✓ <span class="co-btn-full-lbl">Ordered</span><span class="co-btn-short-lbl">Ord</span></button>`;
 rightControlsHtml = `
 ${lockedQtyBadge}
+<div class="co-order-actions" style="display:inline-flex; align-items:center; gap:5px;">
 ${statusActionBtn}
-<span style="width:1px; height:18px; background:var(--card-border); margin:0 2px;"></span>
-<button type="button" onclick="openShortDeliveryModalForItem('${escNk}')" title="Only part of the order arrived — click to enter how many arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.52); color:var(--amber-zone);">Partial / Short</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'awaiting')" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ All Delivered</button>
+<span class="co-awaiting-sep" style="width:1px; height:18px; background:var(--card-border); margin:0 2px;"></span>
+<button type="button" class="co-order-btn" onclick="openShortDeliveryModalForItem('${escNk}')" title="Only part of the order arrived — click to enter how many arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.52); color:var(--amber-zone);"><span class="co-btn-full-lbl">Partial / Short</span><span class="co-btn-short-lbl">Short</span></button>
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'awaiting')" title="Full ordered amount arrived" style="padding:5px 9px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.6); color:var(--green-zone);">✓ <span class="co-btn-full-lbl">All Delivered</span><span class="co-btn-short-lbl">Done</span></button>
+</div>
 `;
 }
 
@@ -9989,11 +9995,22 @@ const itemWhenSub = (itemDone && it.receivedDate)
 const auphanSub = (it.auphanMatchedInfo && it.auphanMatchedInfo.auphanProduct)
 ? `<div style="font-size:10px; color:var(--brand-teal); margin-top:1px;">via Auphan: ${escapeCashOutHtml(it.auphanMatchedInfo.auphanProduct)} · ${it.auphanMatchedInfo.rawQty} ${escapeCashOutHtml(it.auphanMatchedInfo.auphanUnit || 'u')}${it.auphanMatchedInfo.receiveDate ? ' · ' + escapeCashOutHtml(it.auphanMatchedInfo.receiveDate) : ''}</div>`
 : '';
+const escItemKey = String(k || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+const undoItemBtn = itemDone
+? `<button type="button" onclick="event.stopPropagation(); restoreDeliveredOrderItem(${realIdx}, '${escItemKey}', 'awaiting')" title="Undo delivery and move this item back to Ordered — Awaiting Delivery" style="padding:2px 7px; border-radius:6px; font-size:10px; font-weight:800; cursor:pointer; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.45); color:#38BDF8; white-space:nowrap;">↩ Undo</button>`
+: '';
 return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 8px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid ${itemCol}; border-radius:7px; margin-bottom:5px; font-size:12px; opacity:${itemDone ? '1' : '0.78'};">
-<div><span style="color:var(--text-main); font-weight:700;">${escapeCashOutHtml(cleanLbl)}</span>${itemWhenSub}${auphanSub}</div>
+<div style="min-width:0; flex:1;"><span style="color:var(--text-main); font-weight:700;">${escapeCashOutHtml(cleanLbl)}</span>${itemWhenSub}${auphanSub}</div>
+<div style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
 <span style="color:${itemCol}; font-weight:800; font-size:11.5px; white-space:nowrap;">${escapeCashOutHtml(recTxt)}</span>
+${undoItemBtn}
+</div>
 </div>`;
 }).join('');
+
+const restoreWholeBtn = hasItems
+? `<button type="button" onclick="event.stopPropagation(); openRestoreDeliveredOrderModal(${realIdx})" title="Restore this order back to Awaiting Delivery or Needs Order" style="padding:2px 8px; border-radius:6px; font-size:10.5px; font-weight:800; cursor:pointer; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.50); color:#38BDF8; margin-right:4px;">↩ Restore</button>`
+: '';
 
 return `<div style="border-top:1px solid var(--separator-color); padding:8px 0;">
 <div onclick="togglePersistentHistDrawer('${rowId}', '${rowId}-body', '${rowId}-chev')" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:6px; cursor:pointer; font-size:12px; color:var(--text-secondary);">
@@ -10001,8 +10018,8 @@ return `<div style="border-top:1px solid var(--separator-color); padding:8px 0;"
 <div><strong>#${realIdx + 1}</strong> ${escapeCashOutHtml(sess.type || 'Order')} · ${escapeCashOutHtml(sess.staff || 'Staff')} · ${keys.length > 0 ? (keys.length + ' item' + (keys.length === 1 ? '' : 's')) : 'Count'}</div>
 <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Ordered: <strong>${escapeCashOutHtml(orderedWhen)}</strong></div>
 </div>
-<div style="font-size:11px; color:${tagCol}; font-weight:700; flex-shrink:0; text-align:right;">
-<span>${tagLbl} · ${escapeCashOutHtml(deliveredWhen)}</span>${viaBadge} <span id="${rowId}-chev">${rowOpen ? '▲' : '▾'}</span>
+<div style="font-size:11px; color:${tagCol}; font-weight:700; flex-shrink:0; text-align:right; display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+${restoreWholeBtn}<span>${tagLbl} · ${escapeCashOutHtml(deliveredWhen)}</span>${viaBadge} <span id="${rowId}-chev">${rowOpen ? '▲' : '▾'}</span>
 </div>
 </div>
 <div id="${rowId}-body" style="display:${rowOpen ? 'block' : 'none'}; margin-top:7px;">
@@ -28337,3 +28354,546 @@ function openItemEmojiPickerModal(rawItemName) {
     try { applySavedCustomEmojisToCatalogs_(); } catch (e) {}
   }, 250);
 })();
+
+
+// =========================================================================
+// v280: RESTORE DELIVERED PAST ORDERS + BUSINESS INSIGHTS GRAPHS PAGE
+// =========================================================================
+function openRestoreDeliveredOrderModal(sessionIdx) {
+  const sess = Array.isArray(sessionHistory) ? sessionHistory[sessionIdx] : null;
+  if (!sess || !sess.items) return;
+  const itemCount = Object.keys(sess.items).length;
+  const editorEl = document.getElementById('modal-editor-container');
+  if (editorEl) {
+    editorEl.style.display = 'block';
+    editorEl.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px; padding:10px 12px;">
+          <div style="font-size:13.5px; font-weight:800; color:var(--text-main);">#${sessionIdx + 1} ${escapeCashOutHtml(sess.type || 'Order')} (${itemCount} item${itemCount === 1 ? '' : 's'})</div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Choose where to put these items back so you don't have to re-enter the order:</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" onclick="restoreDeliveredOrderSession(${sessionIdx}, 'awaiting'); document.getElementById('custom-modal').style.display='none';" style="padding:10px 12px; border-radius:9px; font-size:12.5px; font-weight:800; cursor:pointer; background:rgba(56,189,248,0.16); border:1.5px solid #38BDF8; color:#38BDF8; text-align:left;">
+            ↩ Restore to Step 2 — Ordered (Awaiting Delivery)
+            <div style="font-size:11px; font-weight:500; color:var(--text-secondary); margin-top:2px;">Best if you already placed the order and accidentally tapped Delivered.</div>
+          </button>
+          <button type="button" onclick="restoreDeliveredOrderSession(${sessionIdx}, 'needs'); document.getElementById('custom-modal').style.display='none';" style="padding:10px 12px; border-radius:9px; font-size:12.5px; font-weight:800; cursor:pointer; background:rgba(245,158,11,0.14); border:1.5px solid var(--amber-zone); color:var(--amber-zone); text-align:left;">
+            ↩ Restore to Step 1 — Current Orders to Place
+            <div style="font-size:11px; font-weight:500; color:var(--text-secondary); margin-top:2px;">Moves items back to the top so you can edit quantities or email the supplier.</div>
+          </button>
+        </div>
+      </div>`;
+  }
+  showModal({
+    title: 'Restore Delivered Order',
+    text: 'Move this order back into active tracking without re-entering it.',
+    type: 'custom-editor',
+    showCancel: true,
+    confirmLabel: 'Close',
+    onConfirm: () => {}
+  });
+}
+
+function restoreDeliveredOrderSession(sessionIdx, targetStage) {
+  const sess = Array.isArray(sessionHistory) ? sessionHistory[sessionIdx] : null;
+  if (!sess || !sess.items) return;
+  const keys = Object.keys(sess.items);
+  keys.forEach(k => {
+    const it = sess.items[k];
+    if (!it || typeof it !== 'object') return;
+    it.receivedQty = 0;
+    it.shortClosed = false;
+    it.missingAfterDelivery = false;
+    it.auphanPendingReview = false;
+    delete it.receivedDate;
+    delete it.receivedAt;
+    delete it.receivedBy;
+    if (targetStage === 'needs') {
+      delete it.itemStatus;
+    } else {
+      it.itemStatus = 'ordered';
+    }
+  });
+  sess.orderStatus = (targetStage === 'needs') ? 'requested' : 'ordered';
+  sess.auphanAwaitingConfirm = false;
+  delete sess.receivedDate;
+  delete sess.receivedAt;
+  delete sess.receivedBy;
+  sess.updatedAt = Date.now();
+  if (typeof recomputeSessionOrderStatusFromItems === 'function') recomputeSessionOrderStatusFromItems(sess);
+  if (typeof reconcileActiveOrderTrackersFromSessions === 'function') reconcileActiveOrderTrackersFromSessions();
+  if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+  if (typeof refreshOrderHistoryViewsCleanly === 'function') refreshOrderHistoryViewsCleanly();
+  if (typeof showTopToast === 'function') {
+    showTopToast({
+      title: '↩ Order Restored',
+      message: targetStage === 'needs'
+        ? `Order #${sessionIdx + 1} moved back to Current Orders to Place.`
+        : `Order #${sessionIdx + 1} moved back to Ordered — Awaiting Delivery.`,
+      variant: 'ordered',
+      durationMs: 2800
+    });
+  }
+}
+
+function restoreDeliveredOrderItem(sessionIdx, itemKey, targetStage) {
+  const sess = Array.isArray(sessionHistory) ? sessionHistory[sessionIdx] : null;
+  if (!sess || !sess.items || !sess.items[itemKey]) return;
+  const it = sess.items[itemKey];
+  it.receivedQty = 0;
+  it.shortClosed = false;
+  it.missingAfterDelivery = false;
+  it.auphanPendingReview = false;
+  delete it.receivedDate;
+  delete it.receivedAt;
+  delete it.receivedBy;
+  if (targetStage === 'needs') {
+    delete it.itemStatus;
+  } else {
+    it.itemStatus = 'ordered';
+  }
+  sess.updatedAt = Date.now();
+  if (typeof recomputeSessionOrderStatusFromItems === 'function') recomputeSessionOrderStatusFromItems(sess);
+  if (typeof reconcileActiveOrderTrackersFromSessions === 'function') reconcileActiveOrderTrackersFromSessions();
+  if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+  if (typeof refreshOrderHistoryViewsCleanly === 'function') refreshOrderHistoryViewsCleanly();
+  if (typeof showTopToast === 'function') {
+    const cleanLbl = String((typeof tItem === 'function' ? tItem(itemKey) : itemKey) || '').replace(/\s*\[[^\]]+\]/g, '').trim();
+    showTopToast({
+      title: '↩ Item Restored',
+      message: `${cleanLbl} moved back to Ordered — Awaiting Delivery.`,
+      variant: 'ordered',
+      durationMs: 2500
+    });
+  }
+}
+
+let _biRangeDays = 14;
+let _biCharts = {};
+
+function setBusinessInsightsRange(days) {
+  _biRangeDays = Number(days) || 14;
+  renderBusinessInsightsPage();
+}
+
+function refreshBusinessInsightsLivePos() {
+  const todayK = (typeof getLocalDateKey === 'function') ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
+  if (typeof loadStoreAnalyticsDataNow === 'function') {
+    _saMainTab = 'store';
+    _saPeriod = 'today';
+    _saTargetDate = todayK;
+    const p = loadStoreAnalyticsDataNow(true);
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        if (document.getElementById('view-business-insights')?.classList.contains('active')) {
+          renderBusinessInsightsPage();
+        }
+      });
+    } else {
+      setTimeout(() => {
+        if (document.getElementById('view-business-insights')?.classList.contains('active')) {
+          renderBusinessInsightsPage();
+        }
+      }, 1500);
+    }
+  }
+}
+
+function destroyBiCharts_() {
+  Object.keys(_biCharts).forEach(k => {
+    try { if (_biCharts[k] && typeof _biCharts[k].destroy === 'function') _biCharts[k].destroy(); } catch (e) {}
+  });
+  _biCharts = {};
+}
+
+function renderBusinessInsightsPage() {
+  const container = document.getElementById('business-insights-page-container');
+  if (!container) return;
+
+  const todayK = (typeof getLocalDateKey === 'function') ? getLocalDateKey() : new Date().toISOString().slice(0, 10);
+  const todayCacheKey = (typeof getStoreAnalyticsCacheKey_ === 'function') ? getStoreAnalyticsCacheKey_('today', todayK) : ('today_' + todayK);
+  const todayData = (typeof _saCache === 'object' && _saCache) ? _saCache[todayCacheKey] : null;
+
+  // Auto-trigger Today's Live Auphan POS pull once if not loaded yet
+  if (!todayData && !_saLoading && typeof loadStoreAnalyticsDataNow === 'function' && !window._biAutoPulledToday) {
+    window._biAutoPulledToday = true;
+    setTimeout(() => refreshBusinessInsightsLivePos(), 60);
+  }
+
+  const fmtMoney = (v) => '$' + (Number(v || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtMoneyShort = (v) => '$' + Math.round(Number(v || 0)).toLocaleString('en-US');
+
+  // 1. Gather cash-out history for the selected window
+  const coList = (typeof cashOutEntries !== 'undefined' && Array.isArray(cashOutEntries)) ? cashOutEntries : [];
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - (_biRangeDays - 1));
+  const cutoffKey = (typeof getLocalDateKey === 'function') ? getLocalDateKey(cutoffDate) : cutoffDate.toISOString().slice(0, 10);
+
+  const dailyRevMap = {};
+  let totalPeriodRev = 0;
+  let totalCash = 0;
+  let totalCard = 0;
+  const dowTotals = [0, 0, 0, 0, 0, 0, 0];
+  const dowCounts = [0, 0, 0, 0, 0, 0, 0];
+
+  coList.forEach(e => {
+    if (!e || !e.dateKey) return;
+    const dk = String(e.dateKey).slice(0, 10);
+    const cashVal = Number(e.posExpectedCash || e.envelopeCash || 0);
+    const cardVal = Number(e.posExpectedCard || 0);
+    const totVal = (e.posTotalSales !== '' && e.posTotalSales !== null && e.posTotalSales !== undefined && !isNaN(Number(e.posTotalSales)))
+      ? Number(e.posTotalSales)
+      : (cashVal + cardVal);
+    if (totVal <= 0) return;
+
+    // Day of week average across all logged history (last 90d)
+    const parts = dk.split('-').map(Number);
+    if (parts.length === 3) {
+      const dtObj = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+      if (!isNaN(dtObj.getTime())) {
+        const dow = dtObj.getDay();
+        dowTotals[dow] += totVal;
+        dowCounts[dow] += 1;
+      }
+    }
+
+    if (dk >= cutoffKey) {
+      dailyRevMap[dk] = (dailyRevMap[dk] || 0) + totVal;
+      totalPeriodRev += totVal;
+      totalCash += Math.max(0, cashVal);
+      totalCard += Math.max(0, cardVal > 0 ? cardVal : Math.max(0, totVal - cashVal));
+    }
+  });
+
+  // Overlay Today's live Auphan POS revenue if available
+  const liveTodayRev = (todayData && todayData.ok) ? Number(todayData.revenue || 0) : null;
+  if (liveTodayRev !== null && liveTodayRev > 0) {
+    dailyRevMap[todayK] = Math.max(dailyRevMap[todayK] || 0, liveTodayRev);
+  }
+
+  const loggedDays = Object.keys(dailyRevMap).filter(k => dailyRevMap[k] > 0);
+  const avgDailyRev = loggedDays.length > 0 ? (loggedDays.reduce((s, k) => s + dailyRevMap[k], 0) / loggedDays.length) : 0;
+  let bestDayKey = '';
+  let bestDayVal = 0;
+  loggedDays.forEach(k => {
+    if (dailyRevMap[k] > bestDayVal) { bestDayVal = dailyRevMap[k]; bestDayKey = k; }
+  });
+
+  // 2. Safe balance & Kitchen Par & Waste
+  let safeBal = 0;
+  try {
+    if (typeof computeSafeLedgerTotals === 'function') {
+      const sf = computeSafeLedgerTotals();
+      safeBal = Number(sf && sf.currentSafeBalance || 0);
+    }
+  } catch (e) {}
+
+  const pList = (typeof proteins !== 'undefined' && Array.isArray(proteins)) ? proteins : [];
+  let atParCount = 0;
+  pList.forEach(p => {
+    const val = (typeof countState === 'object' && countState && countState[p.id] !== null && countState[p.id] !== undefined) ? Number(countState[p.id]) : 0;
+    const par = Number(p.thresholdAmber || p.par || 1);
+    if (val > par) atParCount++;
+  });
+
+  const wasteList = Array.isArray(window.wasteLogEntries) ? window.wasteLogEntries : [];
+  const sevenDaysAgoMs = Date.now() - (7 * 24 * 60 * 60 * 1000);
+  const waste7dTotal = wasteList
+    .filter(w => Number(w.createdAt || 0) >= sevenDaysAgoMs)
+    .reduce((s, w) => s + Number(w.estCost || 0), 0);
+
+  let lowMarginCnt = 0;
+  try {
+    if (typeof computeCatalogMarginAlerts_ === 'function') {
+      const ma = computeCatalogMarginAlerts_();
+      lowMarginCnt = (Array.isArray(ma.critical) ? ma.critical.length : 0) + (Array.isArray(ma.low) ? ma.low.length : 0);
+    }
+  } catch (e) {}
+
+  const openOrdersBuilt = (typeof buildCombinedOpenOrdersData === 'function') ? buildCombinedOpenOrdersData() : { openCount: 0, handledCount: 0 };
+
+  // Today's Sales KPI card HTML
+  let todayValHtml = '<span style="font-size:15px; color:var(--text-muted);">Loading POS…</span>';
+  let todaySubHtml = 'Pulling live Auphan POS revenue for today…';
+  if (todayData && todayData.ok) {
+    const diffP = todayData.diffPct;
+    const isUp = Number(todayData.diffDollars || 0) >= 0;
+    const diffBadge = (diffP !== null && diffP !== undefined)
+      ? `<span style="font-size:11px; font-weight:800; color:${isUp ? 'var(--green-zone)' : 'var(--red-zone)'}; margin-left:6px;">${isUp ? '▲ +' : '▼ -'}${Math.abs(diffP)}% vs last wk</span>`
+      : '';
+    todayValHtml = `${fmtMoney(todayData.revenue)}${diffBadge}`;
+    todaySubHtml = `Kitchen: <strong>${fmtMoneyShort(todayData.kitchenSales || 0)}</strong> · Store: <strong>${fmtMoneyShort(todayData.storeSales || 0)}</strong>`;
+  } else if (!_saLoading) {
+    todayValHtml = fmtMoney(dailyRevMap[todayK] || 0);
+    todaySubHtml = `<button type="button" onclick="refreshBusinessInsightsLivePos()" style="background:none; border:none; padding:0; color:var(--brand-teal); font-weight:800; cursor:pointer; font-size:11px;">↻ Tap to pull live Auphan POS sales</button>`;
+  }
+
+  const rangeBtn = (d, lbl) => {
+    const act = _biRangeDays === d;
+    return `<button type="button" onclick="setBusinessInsightsRange(${d})" class="co-subtle-toggle-btn ${act ? 'active-chip' : ''}" style="padding:5px 11px; font-size:11.5px;">${lbl}</button>`;
+  };
+
+  container.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+      <div>
+        <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--brand-teal);">Sombreros Executive Overview</div>
+        <h2 style="margin:2px 0 0; font-size:20px; font-weight:900; color:var(--text-main);">Business Insights &amp; Graphs</h2>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        ${rangeBtn(14, '14 Days')}
+        ${rangeBtn(30, '30 Days')}
+        ${rangeBtn(90, '90 Days')}
+        <button type="button" onclick="refreshBusinessInsightsLivePos()" class="co-subtle-toggle-btn" style="padding:5px 11px; font-size:11.5px; border-color:var(--brand-teal); color:var(--brand-teal);">↻ Refresh Live POS</button>
+      </div>
+    </div>
+
+    <div class="bi-kpi-grid">
+      <div class="bi-kpi-card" style="border-top:3px solid var(--brand-teal); cursor:pointer;" onclick="openStoreAnalyticsView('today', 'store')">
+        <div class="bi-kpi-label">Today's Sales So Far</div>
+        <div class="bi-kpi-value">${todayValHtml}</div>
+        <div class="bi-kpi-sub">${todaySubHtml}</div>
+      </div>
+      <div class="bi-kpi-card" style="border-top:3px solid #38BDF8;">
+        <div class="bi-kpi-label">${_biRangeDays}-Day Total Revenue</div>
+        <div class="bi-kpi-value">${fmtMoneyShort(totalPeriodRev)}</div>
+        <div class="bi-kpi-sub">Avg ${fmtMoneyShort(avgDailyRev)}/day${bestDayKey ? ` · Peak ${fmtMoneyShort(bestDayVal)} (${bestDayKey.slice(5)})` : ''}</div>
+      </div>
+      <div class="bi-kpi-card" style="border-top:3px solid var(--green-zone); cursor:pointer;" onclick="switchView('cashout')">
+        <div class="bi-kpi-label">Safe Cash Balance</div>
+        <div class="bi-kpi-value">${fmtMoney(safeBal)}</div>
+        <div class="bi-kpi-sub">${coList.length} cash-out logs · Tap to open Cash-Out</div>
+      </div>
+      <div class="bi-kpi-card" style="border-top:3px solid var(--amber-zone); cursor:pointer;" onclick="switchView('history')">
+        <div class="bi-kpi-label">Operations Health</div>
+        <div class="bi-kpi-value">${atParCount}/${pList.length} <span style="font-size:13px; font-weight:700; color:var(--text-secondary);">Kitchen Par</span></div>
+        <div class="bi-kpi-sub">${openOrdersBuilt.openCount} to order · ${fmtMoneyShort(waste7dTotal)} 7d waste · ${lowMarginCnt} margin alerts</div>
+      </div>
+    </div>
+
+    <div class="bi-charts-grid">
+      <div class="bi-chart-card bi-span-2">
+        <div class="bi-chart-head">
+          <div>
+            <div class="bi-chart-title">Daily Revenue Trend (Last ${_biRangeDays} Days)</div>
+            <div class="bi-chart-sub">End-of-day Cash-Out totals + Today's live Auphan POS revenue</div>
+          </div>
+          <button type="button" onclick="openStoreAnalyticsView('week', 'store')" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;">Full Sales Analytics →</button>
+        </div>
+        <div class="bi-canvas-wrap"><canvas id="bi-chart-daily-rev"></canvas></div>
+      </div>
+
+      <div class="bi-chart-card">
+        <div class="bi-chart-head">
+          <div>
+            <div class="bi-chart-title">Average Sales by Day of Week</div>
+            <div class="bi-chart-sub">Spot your busiest and slowest days for prep &amp; staffing</div>
+          </div>
+        </div>
+        <div class="bi-canvas-wrap"><canvas id="bi-chart-dow"></canvas></div>
+      </div>
+
+      <div class="bi-chart-card">
+        <div class="bi-chart-head">
+          <div>
+            <div class="bi-chart-title">Payment Mix (Cash vs. Card)</div>
+            <div class="bi-chart-sub">Last ${_biRangeDays} days revenue split</div>
+          </div>
+        </div>
+        <div class="bi-canvas-wrap"><canvas id="bi-chart-paymix"></canvas></div>
+      </div>
+
+      <div class="bi-chart-card">
+        <div class="bi-chart-head">
+          <div>
+            <div class="bi-chart-title">Order Volume by Category (Last 30 Days)</div>
+            <div class="bi-chart-sub">Number of supply &amp; kitchen order line-items submitted</div>
+          </div>
+          <button type="button" onclick="switchView('history')" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;">Orders →</button>
+        </div>
+        <div class="bi-canvas-wrap"><canvas id="bi-chart-orders-cat"></canvas></div>
+      </div>
+
+      <div class="bi-chart-card">
+        <div class="bi-chart-head">
+          <div>
+            <div class="bi-chart-title">Live Kitchen Stock vs. Par (%)</div>
+            <div class="bi-chart-sub">Current stock level as a % of minimum par target</div>
+          </div>
+          <button type="button" onclick="switchView('stock-trends')" class="co-subtle-toggle-btn" style="padding:4px 9px; font-size:11px;">Trends →</button>
+        </div>
+        <div class="bi-canvas-wrap"><canvas id="bi-chart-kitchen-par"></canvas></div>
+      </div>
+    </div>
+  `;
+
+  if (typeof Chart === 'undefined') return;
+  destroyBiCharts_();
+
+  const isLight = document.body.classList.contains('light-theme') || document.body.classList.contains('mm-light-theme');
+  const tickCol = isLight ? '#475569' : '#94A3B8';
+  const gridCol = isLight ? 'rgba(15,23,42,0.08)' : 'rgba(148,163,184,0.12)';
+
+  // Chart 1: Daily Revenue Line Chart
+  const dateLabels = [];
+  const dateVals = [];
+  for (let i = _biRangeDays - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = (typeof getLocalDateKey === 'function') ? getLocalDateKey(d) : d.toISOString().slice(0, 10);
+    dateLabels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    dateVals.push(Math.round((dailyRevMap[dk] || 0) * 100) / 100);
+  }
+  const c1 = document.getElementById('bi-chart-daily-rev');
+  if (c1) {
+    _biCharts.dailyRev = new Chart(c1.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: dateLabels,
+        datasets: [{
+          label: 'Daily Revenue ($)',
+          data: dateVals,
+          borderColor: '#14B8A6',
+          backgroundColor: 'rgba(20, 184, 166, 0.16)',
+          borderWidth: 2.5,
+          fill: true,
+          tension: 0.3,
+          pointRadius: _biRangeDays > 30 ? 2 : 3.5,
+          pointBackgroundColor: '#14B8A6'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: tickCol, maxTicksLimit: 10 }, grid: { display: false } },
+          y: { ticks: { color: tickCol, callback: v => '$' + v }, grid: { color: gridCol }, beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  // Chart 2: Day of Week Average Sales
+  const dowOrder = [1, 2, 3, 4, 5, 6, 0];
+  const dowNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const dowAvgs = dowOrder.map(idx => dowCounts[idx] > 0 ? Math.round(dowTotals[idx] / dowCounts[idx]) : 0);
+  const maxDow = Math.max(1, ...dowAvgs);
+  const c2 = document.getElementById('bi-chart-dow');
+  if (c2) {
+    _biCharts.dow = new Chart(c2.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: dowNames,
+        datasets: [{
+          label: 'Avg Daily Sales ($)',
+          data: dowAvgs,
+          backgroundColor: dowAvgs.map(v => v >= maxDow * 0.95 && v > 0 ? '#14B8A6' : 'rgba(56, 189, 248, 0.65)'),
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: tickCol }, grid: { display: false } },
+          y: { ticks: { color: tickCol, callback: v => '$' + v }, grid: { color: gridCol }, beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  // Chart 3: Payment Mix Doughnut
+  const c3 = document.getElementById('bi-chart-paymix');
+  if (c3) {
+    _biCharts.paymix = new Chart(c3.getContext('2d'), {
+      type: 'doughnut',
+      data: {
+        labels: ['Card / Debit', 'Cash'],
+        datasets: [{
+          data: [Math.round(totalCard), Math.round(totalCash)],
+          backgroundColor: ['#38BDF8', '#10B981'],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '62%',
+        plugins: {
+          legend: { position: 'bottom', labels: { color: tickCol, padding: 14, font: { size: 11.5, weight: '700' } } }
+        }
+      }
+    });
+  }
+
+  // Chart 4: Order Volume by Category (30 days)
+  const catCounts = { meats: 0, veggies: 0, dry: 0, foh: 0, boh: 0 };
+  const thirtyDaysAgoMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+  (Array.isArray(sessionHistory) ? sessionHistory : []).forEach(s => {
+    if (!s || !s.items || Number(s.createdAt || 0) < thirtyDaysAgoMs) return;
+    Object.keys(s.items).forEach(k => {
+      const sec = (typeof classifyCombinedOrderSection === 'function') ? classifyCombinedOrderSection(k, s.type || '') : 'veggies';
+      if (catCounts[sec] !== undefined) catCounts[sec]++;
+      else catCounts.dry++;
+    });
+  });
+  const c4 = document.getElementById('bi-chart-orders-cat');
+  if (c4) {
+    _biCharts.ordersCat = new Chart(c4.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: ['Meats', 'Veggies', 'Dry Goods', 'FOH Supplies', 'BOH Supplies'],
+        datasets: [{
+          label: 'Order Items (30d)',
+          data: [catCounts.meats, catCounts.veggies, catCounts.dry, catCounts.foh, catCounts.boh],
+          backgroundColor: ['#F43F5E', '#10B981', '#F59E0B', '#A78BFA', '#38BDF8'],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: tickCol }, grid: { color: gridCol }, beginAtZero: true },
+          y: { ticks: { color: tickCol }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // Chart 5: Kitchen Stock vs Par (%)
+  const kLabels = pList.map(p => (typeof tItem === 'function' ? tItem(p.name) : p.name).slice(0, 18));
+  const kPcts = pList.map(p => {
+    const val = (typeof countState === 'object' && countState && countState[p.id] !== null && countState[p.id] !== undefined) ? Number(countState[p.id]) : 0;
+    const par = Math.max(1, Number(p.thresholdAmber || p.par || 1));
+    return Math.min(200, Math.round((val / par) * 100));
+  });
+  const c5 = document.getElementById('bi-chart-kitchen-par');
+  if (c5) {
+    _biCharts.kitchenPar = new Chart(c5.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: kLabels,
+        datasets: [{
+          label: '% of Par',
+          data: kPcts,
+          backgroundColor: kPcts.map(v => v <= 0 ? '#EF4444' : (v < 100 ? '#F59E0B' : '#10B981')),
+          borderRadius: 4
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: tickCol, callback: v => v + '%' }, grid: { color: gridCol }, beginAtZero: true, max: 200 },
+          y: { ticks: { color: tickCol, font: { size: 10.5 } }, grid: { display: false } }
+        }
+      }
+    });
+  }
+}

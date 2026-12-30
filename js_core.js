@@ -2279,6 +2279,7 @@ const viewTitleMap = {
 'training': { crumb: 'Operations', titleEn: 'Shift Checklists', titleEs: 'Checklists de Turno' },
 'video-guides': { crumb: 'Training', titleEn: 'Video Training Guides', titleEs: 'Videos de Capacitación' },
 'sop-guides': { crumb: 'Training', titleEn: 'Training Guides & SOP Manuals', titleEs: 'Guías de Capacitación y SOPs' },
+'business-insights': { crumb: 'Finance & Reports', titleEn: 'Business Insights & Graphs', titleEs: 'Resumen y Gráficas' },
 'feedback': { crumb: 'Team Hub', titleEn: 'Team Feedback & Bottlenecks', titleEs: 'Buzón de Mejoras y Votos' },
 'schedule': { crumb: 'Team Hub', titleEn: 'Staff Shift Schedule', titleEs: 'Horario del Personal' },
 'checklist-history': { crumb: 'Operations', titleEn: 'Checklist History & Audit', titleEs: 'Historial y Auditoría de Checklists' },
@@ -2309,6 +2310,8 @@ renderTrainingGuides();
 renderVideoGuidesView();
 } else if (viewName === 'sop-guides') {
 if (typeof renderSopGuidesPage === 'function') renderSopGuidesPage();
+} else if (viewName === 'business-insights') {
+if (typeof renderBusinessInsightsPage === 'function') renderBusinessInsightsPage();
 } else if (viewName === 'feedback') {
 renderFeedbackView();
 } else if (viewName === 'checklist-history') {
