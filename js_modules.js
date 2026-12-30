@@ -9838,18 +9838,30 @@ ${rightControlsHtml}
 </div>`;
 }).join('');
 
-awaitingGroupsHtml += `<div style="background:rgba(15,23,42,0.55); border:1px solid rgba(56,189,248,0.22); border-left:3.5px solid ${sec.accent}; border-radius:10px; padding:10px 11px; margin-bottom:10px;">
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
-<span style="font-size:11.5px; font-weight:900; color:${sec.accent}; text-transform:uppercase; letter-spacing:0.04em;">${sec.label} (${secItems.length})</span>
-<div style="display:inline-flex; align-items:center; gap:10px; font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">
-<span>Ordered Qty</span>
-<span>·</span>
-<span style="color:#38BDF8;">Order Status</span>
-<span>·</span>
-<span style="color:var(--green-zone);">Receive / Confirm</span>
+const grpId = 'hist-await-sec-' + sec.key;
+const grpOpen = Boolean(_histOpenDrawerState[grpId]);
+const secAuphanCnt = secItems.filter(x => x.effectiveStatus === 'auphan_received').length;
+const secShortCnt = secItems.filter(x => x.effectiveStatus === 'short').length;
+const secAlertPills = [
+secAuphanCnt > 0 ? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:var(--green-zone); padding:1px 7px; border-radius:999px;">✓ ${secAuphanCnt} Ready</span>` : '',
+secShortCnt > 0 ? `<span style="font-size:10px; font-weight:900; color:#FFFFFF; background:var(--red-zone); padding:1px 7px; border-radius:999px;">⚠ ${secShortCnt} Short</span>` : ''
+].filter(Boolean).join('');
+
+awaitingGroupsHtml += `<div style="background:rgba(15,23,42,0.55); border:1px solid rgba(56,189,248,0.22); border-left:3.5px solid ${sec.accent}; border-radius:10px; padding:9px 11px; margin-bottom:8px;">
+<div onclick="togglePersistentHistDrawer('${grpId}', '${grpId}-body', '${grpId}-chev')" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; cursor:pointer; user-select:none;">
+<div style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+<span style="font-size:11.5px; font-weight:900; color:${sec.accent}; text-transform:uppercase; letter-spacing:0.04em;">${sec.label}</span>
+<span style="display:inline-flex; align-items:center; justify-content:center; min-width:24px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:900; color:#0F172A; background:${sec.accent}; box-shadow:0 1px 4px rgba(0,0,0,0.25);">${secItems.length}</span>
+${secAlertPills}
+</div>
+<div style="display:inline-flex; align-items:center; gap:8px;">
+<span class="co-btn-full-lbl" style="font-size:9.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Ordered Qty · Status · Receive</span>
+<span id="${grpId}-chev" style="font-size:13px; font-weight:900; color:var(--text-secondary); padding:0 2px;">${grpOpen ? '▲' : '▾'}</span>
 </div>
 </div>
+<div id="${grpId}-body" style="display:${grpOpen ? 'block' : 'none'}; margin-top:8px;">
 ${rowsHtml}
+</div>
 </div>`;
 });
 }
@@ -9964,7 +9976,7 @@ const rowOpen = isOlderThanOneDay ? false : Boolean(_histOpenDrawerState[rowId])
 const keys = hasItems ? Object.keys(sess.items) : [];
 const waitingCount = Math.max(0, totalCount - receivedCount);
 const tagLbl = isPartialHistory
-  ? `✓ ${receivedCount}/${totalCount} Delivered · ${waitingCount} Awaiting`
+  ? `✓ ${receivedCount}/${totalCount} Done · ${waitingCount} Left`
   : (st === 'cancelled' ? '✕ Cancelled' : (!hasItems || st === 'synced' ? '✓ Count Synced' : '✓ Delivered'));
 const tagCol = isPartialHistory
   ? '#38BDF8'
@@ -10014,12 +10026,12 @@ const restoreWholeBtn = hasItems
 
 return `<div style="border-top:1px solid var(--separator-color); padding:8px 0;">
 <div onclick="togglePersistentHistDrawer('${rowId}', '${rowId}-body', '${rowId}-chev')" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:6px; cursor:pointer; font-size:12px; color:var(--text-secondary);">
-<div style="min-width:180px; flex:1;">
-<div><strong>#${realIdx + 1}</strong> ${escapeCashOutHtml(sess.type || 'Order')} · ${escapeCashOutHtml(sess.staff || 'Staff')} · ${keys.length > 0 ? (keys.length + ' item' + (keys.length === 1 ? '' : 's')) : 'Count'}</div>
+<div style="min-width:0; flex:1 1 200px;">
+<div style="word-break:break-word;"><strong>#${realIdx + 1}</strong> ${escapeCashOutHtml(sess.type || 'Order')} · ${escapeCashOutHtml(sess.staff || 'Staff')} · ${keys.length > 0 ? (keys.length + ' item' + (keys.length === 1 ? '' : 's')) : 'Count'}</div>
 <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Ordered: <strong>${escapeCashOutHtml(orderedWhen)}</strong></div>
 </div>
-<div style="font-size:11px; color:${tagCol}; font-weight:700; flex-shrink:0; text-align:right; display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
-${restoreWholeBtn}<span>${tagLbl} · ${escapeCashOutHtml(deliveredWhen)}</span>${viaBadge} <span id="${rowId}-chev">${rowOpen ? '▲' : '▾'}</span>
+<div style="font-size:11px; color:${tagCol}; font-weight:700; min-width:0; max-width:100%; flex:0 1 auto; display:flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+${restoreWholeBtn}<span style="word-break:break-word; white-space:normal;">${tagLbl} · ${escapeCashOutHtml(deliveredWhen)}</span>${viaBadge} <span id="${rowId}-chev">${rowOpen ? '▲' : '▾'}</span>
 </div>
 </div>
 <div id="${rowId}-body" style="display:${rowOpen ? 'block' : 'none'}; margin-top:7px;">
