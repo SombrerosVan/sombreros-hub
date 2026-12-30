@@ -651,6 +651,7 @@ const itemTranslationsEs = {
 'Glossy Printing Paper': 'Paper Glossy para Imprimir',
 'White Paper Sheets': 'Hojas Blancas',
 'Pens & Markers': 'Plumas y Marcadores',
+'Protein To Go Containers 500ml': 'Contenedores Cilíndricos para Proteína 500ml',
 'Cleaning Cloths': 'Trapos de Limpieza',
 'Bleach & Fabuloso': 'Cloro y Fabuloso',
 'Brown Hand Paper Towels': 'Toallas Cafés para Secar Manos',
@@ -1156,49 +1157,48 @@ const departmentCatalogs = {
 { id: 'fv-tortillas', name: 'Fresh Corn Tortillas (Pack)', unit: 'Packs', emoji: '🫓' }
 ],
 'foh-single': [
-{ id: 'fs-bags-lg', name: 'Paper Bags Large', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '👜', par: 1, defaultOrderQty: 1, stock: null },
-{ id: 'fs-bags-med', name: 'Paper Bags Medium', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '🛍️', par: 1, defaultOrderQty: 1, stock: null },
-{ id: 'fs-pos-rolls', name: 'POS Printer Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '🧾', par: 50, defaultOrderQty: 1, stock: null },
-{ id: 'fs-card-rolls', name: 'Card Terminal Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '💳', par: 50, defaultOrderQty: 1, stock: null },
-{ id: 'fs-veggie-bags', name: 'Veggie Roll Bags', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥬', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'fs-chile-lgr', name: 'Chili Packaging Bags LGR', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'fs-chile-sm', name: 'Chili Packaging Bags SM', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'fs-somb-100g', name: 'Sombreros 100g Plastic Bags', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🏷️', par: 2, defaultOrderQty: 3, stock: null },
-{ id: 'fs-cheese-lbl', name: 'Cheese Price Labels', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🧀', par: 1, defaultOrderQty: 2, stock: null },
-{ id: 'fs-yellow-stk', name: 'Yellow Discount Stickers', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟡', par: 1, defaultOrderQty: 2, stock: null },
-{ id: 'fs-corte-env', name: 'Cashier Cutout Envelopes', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '✉️', par: 1, defaultOrderQty: 2, stock: null },
-{ id: 'fs-glossy', name: 'Glossy Printing Paper', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '📄', par: 1, defaultOrderQty: 2, stock: null },
-{ id: 'fs-white-paper', name: 'White Paper Sheets', unit: 'Reams', countUnit: 'Reams', orderUnit: 'Reams', emoji: '📃', par: 1, defaultOrderQty: 2, stock: null },
-{ id: 'fs-pens-mark', name: 'Pens & Markers', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🖊️', par: 1, defaultOrderQty: 2, stock: null },
-{ id: 'fs-trapos', name: 'Cleaning Cloths', unit: 'Pack', countUnit: 'Pack', orderUnit: 'Pack', stepMode: 'quarters', emoji: '🧽', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'fs-cloro-fab', name: 'Bleach & Fabuloso', unit: 'Bottles', countUnit: 'Bottles', orderUnit: 'Bottles', emoji: '🧴', par: 2, defaultOrderQty: 4, stock: null },
-{ id: 'fs-hand-towels', name: 'Brown Hand Paper Towels', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Case', emoji: '🧻', par: 4, defaultOrderQty: 1, stock: null },
-{ id: 'fs-tp-rolls', name: 'Toilet Paper (12/Pack)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Pack (12)', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: null },
-{ id: 'fs-hand-soap', name: 'Hand Soap', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '🧼', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'fs-trash-bags', name: 'Black Garbage Bags', unit: 'Case', countUnit: 'Case', orderUnit: 'Case', stepMode: 'quarters', emoji: '✕', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'fs-harpic-glass', name: 'Harpic Toilet & Glass Cleaner', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '✨', par: 0.25, defaultOrderQty: 1, stock: null }
+{ id: 'fs-bags-lg', group: 'Bags & Packaging', name: 'Paper Bags Large', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '👜', par: 1, defaultOrderQty: 1, stock: null },
+{ id: 'fs-bags-med', group: 'Bags & Packaging', name: 'Paper Bags Medium', unit: 'Bundles', countUnit: 'Bundles', orderUnit: 'Cases', emoji: '🛍️', par: 1, defaultOrderQty: 1, stock: null },
+{ id: 'fs-veggie-bags', group: 'Bags & Packaging', name: 'Veggie Roll Bags', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥬', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-chile-lgr', group: 'Bags & Packaging', name: 'Chili Packaging Bags LGR', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'fs-chile-sm', group: 'Bags & Packaging', name: 'Chili Packaging Bags SM', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🌶️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'fs-pos-rolls', group: 'Register, Labels & Office', name: 'POS Printer Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '🧾', par: 50, defaultOrderQty: 1, stock: null },
+{ id: 'fs-card-rolls', group: 'Register, Labels & Office', name: 'Card Terminal Roll (50/Box)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Box', emoji: '💳', par: 50, defaultOrderQty: 1, stock: null },
+{ id: 'fs-cheese-lbl', group: 'Register, Labels & Office', name: 'Cheese Price Labels', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🧀', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-yellow-stk', group: 'Register, Labels & Office', name: 'Yellow Discount Stickers', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟡', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-corte-env', group: 'Register, Labels & Office', name: 'Cashier Cutout Envelopes', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '✉️', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-glossy', group: 'Register, Labels & Office', name: 'Glossy Printing Paper', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '📄', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-white-paper', group: 'Register, Labels & Office', name: 'White Paper Sheets', unit: 'Reams', countUnit: 'Reams', orderUnit: 'Reams', emoji: '📃', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-pens-mark', group: 'Register, Labels & Office', name: 'Pens & Markers', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Packs', emoji: '🖊️', par: 1, defaultOrderQty: 2, stock: null },
+{ id: 'fs-cloro-fab', group: 'Cleaning Supplies', name: 'Bleach & Fabuloso', unit: 'Bottles', countUnit: 'Bottles', orderUnit: 'Bottles', emoji: '🧴', par: 2, defaultOrderQty: 4, stock: null },
+{ id: 'fs-harpic-glass', group: 'Cleaning Supplies', name: 'Harpic Toilet & Glass Cleaner', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '✨', par: 0.25, defaultOrderQty: 1, stock: null }
 ],
 'boh-single': [
-{ id: 'bs-tacos-x4', name: 'Tacos x4 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-tacos-x3', name: 'Tacos x3 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-tacos-x2', name: 'Tacos x2 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-tacos-x1', name: 'Tacos x1 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-enchiladas', name: 'Enchiladas Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍱', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-chilaquiles', name: 'Chilaquiles Containers + Lids', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍲', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-plates', name: 'Plates', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍽️', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-salsa-1oz', name: 'Salsa Containers 1oz + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥣', par: 3, defaultOrderQty: 1, stock: null },
-{ id: 'bs-horchata', name: 'Horchata Cups + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥤', par: 2, defaultOrderQty: 1, stock: null },
-{ id: 'bs-deli-togo', name: 'Deli Containers + Lids (To-Go Options)', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🥡', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-side-containers', name: 'Side Containers + Lids (Rice & Beans) [Sunrise]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍚', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-ziploc', name: 'Ziploc Bags (Kitchen)', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '🛍️', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-forks', name: 'Forks', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🍴', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'bs-knives', name: 'Knives', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🔪', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'bs-spoons', name: 'Spoons', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥄', par: 0.25, defaultOrderQty: 1, stock: null },
-{ id: 'bs-napkins', name: 'White Napkins (24/Case)', unit: 'Packets', countUnit: 'Packets', orderUnit: 'Case', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: null },
-{ id: 'bs-jars-250', name: 'Jars Salsas 250ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-jars-500', name: 'Jars Salsas 500ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: null },
-{ id: 'bs-gloves', name: 'Nitrile Gloves Box [Sunrise]', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Case', emoji: '🧤', par: 2, defaultOrderQty: 1, stock: null },
-{ id: 'bs-green-tape', name: 'Green Labeling Tape [Dollarama]', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟢', par: 2, defaultOrderQty: 4, stock: null }
+{ id: 'bs-tacos-x4', group: 'Food & To-Go Containers', name: 'Tacos x4 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-tacos-x3', group: 'Food & To-Go Containers', name: 'Tacos x3 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-tacos-x2', group: 'Food & To-Go Containers', name: 'Tacos x2 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-tacos-x1', group: 'Food & To-Go Containers', name: 'Tacos x1 Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🌮', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-enchiladas', group: 'Food & To-Go Containers', name: 'Enchiladas Containers', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍱', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-chilaquiles', group: 'Food & To-Go Containers', name: 'Chilaquiles Containers + Lids', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍲', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-plates', group: 'Food & To-Go Containers', name: 'Plates', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍽️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-salsa-1oz', group: 'Food & To-Go Containers', name: 'Salsa Containers 1oz + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥣', par: 3, defaultOrderQty: 1, stock: null },
+{ id: 'bs-horchata', group: 'Food & To-Go Containers', name: 'Horchata Cups + Lids', unit: 'Sleeves', countUnit: 'Sleeves', orderUnit: 'Box', emoji: '🥤', par: 2, defaultOrderQty: 1, stock: null },
+{ id: 'bs-deli-togo', group: 'Food & To-Go Containers', name: 'Protein To Go Containers 500ml', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: 'cyl-deli', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-side-containers', group: 'Food & To-Go Containers', name: 'Side Containers + Lids (Rice & Beans) [Sunrise]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🍚', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-jars-250', group: 'Food & To-Go Containers', name: 'Jars Salsas 250ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-jars-500', group: 'Food & To-Go Containers', name: 'Jars Salsas 500ml [Canadian Tire]', unit: 'Cases', countUnit: 'Cases', orderUnit: 'Cases', emoji: '🫙', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-forks', group: 'Cutlery & Napkins', name: 'Forks', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🍴', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'bs-knives', group: 'Cutlery & Napkins', name: 'Knives', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🔪', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'bs-spoons', group: 'Cutlery & Napkins', name: 'Spoons', unit: 'Box', countUnit: 'Box', orderUnit: 'Box', stepMode: 'quarters', emoji: '🥄', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'bs-napkins', group: 'Cutlery & Napkins', name: 'White Napkins (24/Case)', unit: 'Packets', countUnit: 'Packets', orderUnit: 'Case', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: null },
+{ id: 'bs-gloves', group: 'Kitchen Gloves & Prep', name: 'Nitrile Gloves Box [Sunrise]', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Case', emoji: '🧤', par: 2, defaultOrderQty: 1, stock: null },
+{ id: 'bs-ziploc', group: 'Kitchen Gloves & Prep', name: 'Ziploc Bags (Kitchen)', unit: 'Boxes', countUnit: 'Boxes', orderUnit: 'Boxes', emoji: '🛍️', par: 2, defaultOrderQty: 2, stock: null },
+{ id: 'bs-green-tape', group: 'Kitchen Gloves & Prep', name: 'Green Labeling Tape [Dollarama]', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Rolls', emoji: '🟢', par: 2, defaultOrderQty: 4, stock: null },
+{ id: 'fs-trapos', group: 'Cleaning & Washroom Supplies', name: 'Cleaning Cloths', unit: 'Pack', countUnit: 'Pack', orderUnit: 'Pack', stepMode: 'quarters', emoji: '🧽', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-hand-soap', group: 'Cleaning & Washroom Supplies', name: 'Hand Soap', unit: 'Bottle', countUnit: 'Bottle', orderUnit: 'Bottle', stepMode: 'quarters', emoji: '🧼', par: 0.25, defaultOrderQty: 1, stock: null },
+{ id: 'fs-tp-rolls', group: 'Cleaning & Washroom Supplies', name: 'Toilet Paper (12/Pack)', unit: 'Rolls', countUnit: 'Rolls', orderUnit: 'Pack (12)', emoji: '🧻', par: 6, defaultOrderQty: 1, stock: null },
+{ id: 'fs-hand-towels', group: 'Cleaning & Washroom Supplies', name: 'Brown Hand Paper Towels', unit: 'Packs', countUnit: 'Packs', orderUnit: 'Case', emoji: '🧻', par: 4, defaultOrderQty: 1, stock: null },
+{ id: 'fs-trash-bags', group: 'Cleaning & Washroom Supplies', name: 'Black Garbage Bags', unit: 'Case', countUnit: 'Case', orderUnit: 'Case', stepMode: 'quarters', emoji: '🗑️', par: 0.25, defaultOrderQty: 1, stock: null }
 ]
 };
 let deptOrdersState = {
@@ -4471,11 +4471,13 @@ utensils: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 jar: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="15" rx="2"/><path d="M8 3h8"/><path d="M6 11h12"/></svg>',
 grain: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a1 1 0 0 1 1-1Z"/><path d="M8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"/></svg>',
 cleaning: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>',
-plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>'
+plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+deliCylinder: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:inline-block; vertical-align:middle;"><path d="M5.5 7.5L6.8 18.8C6.95 20.1 9.2 21 12 21C14.8 21 17.05 20.1 17.2 18.8L18.5 7.5" fill="rgba(186,230,253,0.22)" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="12" cy="6.2" rx="7.2" ry="2.5" fill="rgba(224,242,254,0.30)" stroke="currentColor" stroke-width="1.6"/><path d="M4.8 6.2V7.6C4.8 9 8 10.1 12 10.1C16 10.1 19.2 9 19.2 7.6V6.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8.6 11.4L9.2 18.2" stroke="rgba(255,255,255,0.55)" stroke-width="1.3" stroke-linecap="round"/></svg>'
 };
 function getSleekOutlineSvgForName(name) {
 const lower = (name || '').toLowerCase();
 if (lower.includes('add extra') || lower.includes('➕')) return sleekOutlineIcons.plus;
+if (lower.includes('protein to go') || lower.includes('deli container') || (lower.includes('500ml') && lower.includes('container'))) return sleekOutlineIcons.deliCylinder;
 if (lower.includes('beef') || lower.includes('pork') || lower.includes('chicken') || lower.includes('birria') || lower.includes('carnitas') || lower.includes('chorizo')) return sleekOutlineIcons.meat;
 if (lower.includes('bag') || lower.includes('bolsa') || lower.includes('ziploc')) return sleekOutlineIcons.bag;
 if (lower.includes('roll') || lower.includes('label') || lower.includes('sticker') || lower.includes('paper') || lower.includes('envelope') || lower.includes('tape') || lower.includes('pen') || lower.includes('marker')) return sleekOutlineIcons.receipt;
@@ -4487,6 +4489,10 @@ if (lower.includes('banana') || lower.includes('leaf') || lower.includes('leaves
 return sleekOutlineIcons.box;
 }
 function getCatalogIconDisplay(item) {
+const lowerName = String((item && item.name) || '').toLowerCase();
+if (item && (item.id === 'bs-deli-togo' || item.emoji === 'cyl-deli' || lowerName.includes('protein to go') || (lowerName.includes('500ml') && lowerName.includes('container')))) {
+return sleekOutlineIcons.deliCylinder;
+}
 if (document.body.classList.contains('studio-shell')) {
 return getSleekOutlineSvgForName(item.name);
 }
@@ -5037,6 +5043,13 @@ const _isLocalBuy = Boolean(_localBuyEl && _localBuyEl.checked);
 const _vegDueEl = document.getElementById('kitchen-veggie-delivery-date');
 const _deliveryDueDate = _vegDueEl ? String(_vegDueEl.value || '').trim() : '';
 const _hasCombinedItems = combinedOrder && Object.keys(combinedOrder).length > 0;
+if (_deliveryDueDate && _hasCombinedItems) {
+Object.keys(combinedOrder).forEach(k => {
+if (combinedOrder[k] && typeof combinedOrder[k] === 'object' && !combinedOrder[k].requestedDeliveryDate) {
+combinedOrder[k].requestedDeliveryDate = _deliveryDueDate;
+}
+});
+}
 sessionHistory.push({
 id: 'ord_' + _ordNow + '_' + Math.random().toString(36).slice(2, 6),
 dateKey: getLocalDateKey(),
@@ -5483,26 +5496,46 @@ const gridEl = document.getElementById(`grid-${deptKey}`);
 const listEl = document.getElementById(`list-${deptKey}`);
 if (!gridEl || !listEl) return;
 const items = departmentCatalogs[deptKey] || [];
-let gridHtml = '';
-items.forEach(item => {
+const buildItemBtnHtml = (item) => {
 const recent = (typeof findActiveOpenOrderForItem === 'function') ? findActiveOpenOrderForItem(item.name) : recentlyOrderedItems[item.name];
 const isConfirmedOrd = recent && (recent.status === 'ordered' || recent.status === 'partial_ordered');
 const recentPill = recent
 ? `<span class="${isConfirmedOrd ? 'ordered-confirmed-pill-flag' : 'requested-pill-flag'}">${isConfirmedOrd ? (currentLang === 'es' ? 'Pedido' : 'Ordered') : (currentLang === 'es' ? 'Solicitado' : 'Requested')}</span>`
 : '';
-const borderCol = '';
 const countVal = (deptIconTally[deptKey] && deptIconTally[deptKey][item.id]) ? deptIconTally[deptKey][item.id] : 0;
 const countDisplay = countVal > 0 ? 'inline-block' : 'none';
-gridHtml += `
-<div class="icon-btn" id="btn-${deptKey}-${item.id}" onclick="addDeptItemWithAnim('${deptKey}', '${item.id}', '${item.name.replace(/'/g, "\\'")}', '${item.unit}', this)" style="${borderCol}">
+return `
+<div class="icon-btn" id="btn-${deptKey}-${item.id}" onclick="addDeptItemWithAnim('${deptKey}', '${item.id}', '${item.name.replace(/'/g, "\\'")}', '${item.unit}', this)">
 ${recentPill}
 <span class="icon-emoji">${getCatalogIconDisplay(item)}</span>
 <span class="icon-label">${tItem(item.name)}</span>
 <span class="btn-counter" id="counter-${deptKey}-${item.id}" style="position:absolute; top:-5px; right:-5px; display:${countDisplay};">+${countVal}</span>
 </div>
 `;
+};
+const hasGroups = items.some(it => it && it.group);
+if (hasGroups) {
+const groupOrder = [];
+const groupMap = {};
+items.forEach(item => {
+const gName = (item && item.group) ? item.group : 'Other Supplies';
+if (!groupMap[gName]) {
+groupMap[gName] = [];
+groupOrder.push(gName);
+}
+groupMap[gName].push(item);
 });
-gridEl.innerHTML = gridHtml;
+gridEl.className = 'supply-section-wrap';
+gridEl.innerHTML = groupOrder.map(gName => `
+<div class="supply-section-block">
+<div class="supply-section-heading">${gName} <span style="opacity:0.65; font-weight:700;">(${groupMap[gName].length})</span></div>
+<div class="icon-grid">${groupMap[gName].map(buildItemBtnHtml).join('')}</div>
+</div>
+`).join('');
+} else {
+gridEl.className = 'icon-grid';
+gridEl.innerHTML = items.map(buildItemBtnHtml).join('');
+}
 renderDepartmentOrderRows(deptKey);
 }
 function addDeptItemWithAnim(deptKey, itemId, itemName, unit, btnEl, forceSeparate = false) {
@@ -5635,6 +5668,14 @@ singleUseAutoOrderToggles[catItem.id] = false;
 const _dpNow = Date.now();
 const _dueDateEl = document.getElementById(`delivery-date-${deptKey}`);
 const _deptDueDate = _dueDateEl ? String(_dueDateEl.value || '').trim() : '';
+const _deptItemsPayload = JSON.parse(JSON.stringify(itemsObj));
+if (_deptDueDate && _deptItemsPayload && typeof _deptItemsPayload === 'object') {
+Object.keys(_deptItemsPayload).forEach(k => {
+if (_deptItemsPayload[k] && typeof _deptItemsPayload[k] === 'object' && !_deptItemsPayload[k].requestedDeliveryDate) {
+_deptItemsPayload[k].requestedDeliveryDate = _deptDueDate;
+}
+});
+}
 sessionHistory.push({
 id: 'ord_' + _dpNow + '_' + Math.random().toString(36).slice(2, 6),
 dateKey: getLocalDateKey(),
@@ -5646,7 +5687,7 @@ orderStatus: 'requested',
 deliveryDueDate: _deptDueDate,
 createdAt: _dpNow,
 updatedAt: _dpNow,
-items: JSON.parse(JSON.stringify(itemsObj)),
+items: _deptItemsPayload,
 notes: notes
 });
 const submittedCopy = JSON.parse(JSON.stringify(itemsObj));

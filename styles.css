@@ -5711,3 +5711,119 @@ body.studio-shell.dark-studio .mm-action-btn.is-primary {
   opacity: 0.3;
   cursor: default;
 }
+
+
+/* =========================================================================
+   v279: COMPACT MOBILE ORDERS LAYOUT & SUPPLY FORM GROUPING
+   ========================================================================= */
+.co-btn-short-lbl { display: none; }
+.co-btn-full-lbl { display: inline; }
+
+@media (max-width: 640px) {
+  #history-combined-open-orders-top .history-card {
+    padding: 10px 10px !important;
+  }
+  .co-order-row {
+    padding: 7px 8px !important;
+    gap: 5px !important;
+    margin-bottom: 5px !important;
+  }
+  .co-order-row-main {
+    min-width: 0 !important;
+    width: 100% !important;
+    gap: 7px !important;
+  }
+  .co-order-row-top {
+    gap: 4px !important;
+  }
+  .co-order-item-title {
+    font-size: 13px !important;
+    line-height: 1.2 !important;
+  }
+  .co-auphan-link-pill {
+    padding: 1px 5px !important;
+    font-size: 9.5px !important;
+  }
+  .co-auphan-link-pill .co-auphan-link-txt {
+    display: none !important;
+  }
+  .co-order-row-meta {
+    font-size: 10.5px !important;
+    margin-top: 1px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .co-order-row-controls {
+    width: 100% !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    padding-left: 24px;
+    box-sizing: border-box;
+  }
+  .co-awaiting-row .co-order-row-controls {
+    padding-left: 0 !important;
+    flex-wrap: wrap !important;
+  }
+  .co-order-qty-box button {
+    width: 24px !important;
+    height: 26px !important;
+    font-size: 14px !important;
+  }
+  .co-order-qty-box input {
+    width: 36px !important;
+    height: 26px !important;
+    font-size: 12px !important;
+  }
+  .co-order-qty-unit {
+    padding: 0 4px !important;
+    font-size: 10.5px !important;
+    max-width: 58px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .co-order-actions {
+    gap: 3px !important;
+    flex-shrink: 0;
+  }
+  .co-order-btn {
+    padding: 4px 6px !important;
+    font-size: 10.5px !important;
+    white-space: nowrap;
+  }
+  .co-order-del-btn {
+    width: 24px !important;
+    height: 24px !important;
+    font-size: 11px !important;
+  }
+  .co-btn-full-lbl { display: none !important; }
+  .co-btn-short-lbl { display: inline !important; }
+}
+
+/* Supply form section headings & clear visual separation */
+.supply-section-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.supply-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.supply-section-block + .supply-section-block {
+  padding-top: 12px;
+  border-top: 1px solid var(--card-border);
+}
+.supply-section-heading {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

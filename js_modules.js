@@ -8608,7 +8608,16 @@ const _dtLabel = (typeof formatSessionDateAndTime === 'function')
 : (s.dateKey ? (s.dateKey + (s.time ? ', ' + s.time : '')) : (s.time || ''));
 const srcQtyDisplay = (it.requestedQty !== undefined && it.requestedQty !== null) ? Number(it.requestedQty) : (rem > 0 ? rem : ordQty);
 bucket.sources.push(`${s.staff || 'Staff'} · ${_dtLabel}: ${srcQtyDisplay} ${it.unit || ''}`.trim());
-const itemDelivDate = String(it.requestedDeliveryDate || (s.deliverySchedule && s.deliverySchedule.mode === 'scheduled' ? (classifyCombinedOrderSection(k, s.type || '') === 'meats' ? (s.deliverySchedule.meatDate || s.deliverySchedule.sharedDate || '') : (s.deliverySchedule.veggieDate || s.deliverySchedule.sharedDate || '')) : '') || '').trim();
+const itemDelivDate = String(
+it.requestedDeliveryDate
+|| (s.deliverySchedule && s.deliverySchedule.mode === 'scheduled'
+? (classifyCombinedOrderSection(k, s.type || '') === 'meats'
+? (s.deliverySchedule.meatDate || s.deliverySchedule.sharedDate || '')
+: (s.deliverySchedule.veggieDate || s.deliverySchedule.sharedDate || ''))
+: '')
+|| s.deliveryDueDate
+|| ''
+).trim();
 if (itemDelivDate && !bucket.requestedDeliveryDates.includes(itemDelivDate)) {
 bucket.requestedDeliveryDates.push(itemDelivDate);
 }
@@ -8718,13 +8727,18 @@ totalCount: allItems.length
 }
 
 function formatCleanOrderItemsOnlyText(itemsList) {
+const fmtLong = (dk) => (typeof ksFormatDeliveryDateLong === 'function' ? ksFormatDeliveryDateLong(dk) : dk);
 return (itemsList || []).map(it => {
 const cleanLabel = (typeof getSupplierEmailNameForHubItem === 'function')
 ? getSupplierEmailNameForHubItem(it.name, it.section || '')
 : String(((typeof tItem === 'function') ? tItem(it.name) : it.name) || '').replace(/\s*\[[^\]]+\]/g, '').trim();
 const qty = Number(it.qty || 0);
 const unit = String(it.unit || '').trim();
-return `${cleanLabel} — ${qty}${unit ? ' ' + unit : ''}`;
+const datesArr = Array.isArray(it.requestedDeliveryDates) && it.requestedDeliveryDates.length > 0
+? it.requestedDeliveryDates
+: (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : []);
+const dtTag = datesArr.length > 0 ? ` — Deliver on ${datesArr.map(fmtLong).join(' / ')}` : '';
+return `${cleanLabel} — ${qty}${unit ? ' ' + unit : ''}${dtTag}`;
 }).join('\n');
 }
 
@@ -8767,17 +8781,26 @@ function composeFullOrderEmailBody(itemsList, toEmail, vendorName) {
 const firstName = extractRecipientFirstName(toEmail, vendorName);
 const greeting = firstName ? `Hey ${firstName},` : 'Hi there,';
 const list = Array.isArray(itemsList) ? itemsList : [];
-const uniqueDates = Array.from(new Set(list.map(it => String((it && it.requestedDeliveryDate) || '').trim()).filter(Boolean)));
-const allSameScheduledDate = (uniqueDates.length === 1 && list.length > 0 && list.every(it => String((it && it.requestedDeliveryDate) || '').trim() === uniqueDates[0]));
+const getItemDates = (it) => {
+const arr = Array.isArray(it && it.requestedDeliveryDates) && it.requestedDeliveryDates.length > 0
+? it.requestedDeliveryDates
+: ((it && it.requestedDeliveryDate) ? [it.requestedDeliveryDate] : []);
+return Array.from(new Set(arr.map(x => String(x || '').trim()).filter(Boolean))).sort();
+};
+const allItemDateLists = list.map(getItemDates);
+const uniqueDates = Array.from(new Set(allItemDateLists.reduce((acc, a) => acc.concat(a), [])));
+const allSameScheduledDate = (uniqueDates.length === 1 && list.length > 0 && allItemDateLists.every(a => a.length === 1 && a[0] === uniqueDates[0]));
 const fmtLong = (dk) => (typeof ksFormatDeliveryDateLong === 'function' ? ksFormatDeliveryDateLong(dk) : dk);
-const fmtShort = (dk) => (typeof ksFormatDeliveryDateShort === 'function' ? ksFormatDeliveryDateShort(dk) : dk);
-const bulletLines = list.map(it => {
+const bulletLines = list.map((it, idx) => {
 const cleanLabel = (typeof getSupplierEmailNameForHubItem === 'function')
 ? getSupplierEmailNameForHubItem(it.name, it.section || '')
 : String(((typeof tItem === 'function') ? tItem(it.name) : it.name) || '').replace(/\s*\[[^\]]+\]/g, '').trim();
 const qty = Number(it.qty || 0);
 const unit = String(it.unit || '').trim();
-const dtTag = (!allSameScheduledDate && it && it.requestedDeliveryDate) ? ` (Requested delivery: ${fmtShort(it.requestedDeliveryDate)})` : '';
+const itemDates = allItemDateLists[idx] || [];
+const dtTag = (!allSameScheduledDate && itemDates.length > 0)
+? ` — Deliver on ${itemDates.map(fmtLong).join(' / ')}`
+: '';
 return `• ${cleanLabel}: ${qty}${unit ? ' ' + unit : ''}${dtTag}`;
 });
 const introLine = allSameScheduledDate
@@ -9354,7 +9377,10 @@ if (toInp) toInp.value = rec.email || '';
 if (ccInp) ccInp.value = rec.cc || '';
 if (subInp) {
 const todayLbl = getLocalDateKey();
-subInp.value = `Sombreros Order (${rec.vendorName || rec.label}) — ${todayLbl}`;
+const _uDates = Array.from(new Set((_histManualModalItems || []).map(it => String((it && it.requestedDeliveryDate) || '').trim()).filter(Boolean)));
+const _allSameDt = (_uDates.length === 1 && (_histManualModalItems || []).length > 0 && (_histManualModalItems || []).every(it => String((it && it.requestedDeliveryDate) || '').trim() === _uDates[0]));
+const _delivSub = _allSameDt ? `Deliver ${typeof ksFormatDeliveryDateShort === 'function' ? ksFormatDeliveryDateShort(_uDates[0], true) : _uDates[0]}` : todayLbl;
+subInp.value = `Sombreros Order (${rec.vendorName || rec.label}) — ${_delivSub}`;
 }
 if (bodyInp) {
 bodyInp.value = composeFullOrderEmailBody(_histManualModalItems, rec.email, rec.vendorName || rec.label);
@@ -9506,9 +9532,9 @@ const perHub = (typeof getLinkAuphanPerHub === 'function') ? getLinkAuphanPerHub
 const ratioTag = (perHub && Math.abs(perHub - 1) > 0.01) ? ` · ${perHub}${lnk.auphanUnit ? ' ' + lnk.auphanUnit : ''}/u` : '';
 const skuTip = lnk.auphanSku ? ` (SKU: ${lnk.auphanSku})` : '';
 const shortProd = aProd.length > 22 ? (aProd.slice(0, 21) + '…') : aProd;
-return `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); openAuphanLinkerForSingleItem('${escName}');" title="Linked to Auphan: ${escapeCashOutHtml(aProd)}${escapeCashOutHtml(skuTip)} — click to verify SKU or change ratio" style="display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.45); color:var(--green-zone); font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap;">🔗 ${escapeCashOutHtml(shortProd || 'Linked')}${escapeCashOutHtml(ratioTag)}</button>`;
+return `<button type="button" class="co-auphan-link-pill is-linked" onclick="event.preventDefault(); event.stopPropagation(); openAuphanLinkerForSingleItem('${escName}');" title="Linked to Auphan: ${escapeCashOutHtml(aProd)}${escapeCashOutHtml(skuTip)} — click to verify SKU or change ratio" style="display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.45); color:var(--green-zone); font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap;">🔗 <span class="co-auphan-link-txt">${escapeCashOutHtml(shortProd || 'Linked')}${escapeCashOutHtml(ratioTag)}</span></button>`;
 }
-return `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); openAuphanLinkerForSingleItem('${escName}');" title="Link this item to its Auphan POS product/SKU so deliveries auto-mark here" style="display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; background:rgba(32,227,178,0.08); border:1px dashed rgba(32,227,178,0.55); color:var(--brand-teal); font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap;">🔗 Link to Auphan</button>`;
+return `<button type="button" class="co-auphan-link-pill" onclick="event.preventDefault(); event.stopPropagation(); openAuphanLinkerForSingleItem('${escName}');" title="Link this item to its Auphan POS product/SKU so deliveries auto-mark here" style="display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; background:rgba(32,227,178,0.08); border:1px dashed rgba(32,227,178,0.55); color:var(--brand-teal); font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap;">🔗 <span class="co-auphan-link-txt">Link to Auphan</span></button>`;
 }
 
 function renderCombinedOpenOrdersTopCard() {
@@ -9599,34 +9625,36 @@ const ageBadgeNeedsHtml = _ageDaysNeeds > 0
 ? `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; background:${_ageDaysNeeds >= 3 ? 'rgba(185,28,28,0.14)' : (_ageDaysNeeds >= 2 ? 'rgba(161,98,7,0.14)' : 'var(--bg-layer-2)')}; color:${_ageDaysNeeds >= 3 ? 'var(--red-zone)' : (_ageDaysNeeds >= 2 ? 'var(--amber-zone)' : 'var(--text-secondary)')}; border:1px solid ${_ageDaysNeeds >= 3 ? 'rgba(185,28,28,0.35)' : (_ageDaysNeeds >= 2 ? 'rgba(161,98,7,0.35)' : 'var(--card-border)')};">${_ageDaysNeeds}d ago</span>`
 : '';
 
-return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:${rowBg}; border:1px solid ${rowBorder}; border-left:3.5px solid ${leftCol}; border-radius:9px; margin-bottom:7px;">
-<label style="display:flex; align-items:flex-start; gap:9px; min-width:190px; flex:1; cursor:pointer;">
+return `<div class="co-order-row" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:${rowBg}; border:1px solid ${rowBorder}; border-left:3.5px solid ${leftCol}; border-radius:9px; margin-bottom:7px;">
+<label class="co-order-row-main" style="display:flex; align-items:flex-start; gap:9px; min-width:190px; flex:1; cursor:pointer;">
 <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="toggleCombinedItemCheckbox('${escNk}', this.checked)" style="margin-top:3px; width:18px; height:18px; accent-color:var(--brand-teal); flex-shrink:0;">
 <div style="min-width:0; flex:1;">
-<div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-<strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
+<div class="co-order-row-top" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
+<strong class="co-order-item-title" style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
+${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
 ${ageBadgeNeedsHtml}
 ${newBadgeHtml}
 ${repeatOnOrderBadgeHtml}
-${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
 ${dupBadgeHtml}
 ${superTag}
 ${linkPillHtml}
 </div>
-<div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${escapeCashOutHtml(it.sources.join(' + '))}</div>
+<div class="co-order-row-meta" style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${escapeCashOutHtml(it.sources.join(' + '))}</div>
 </div>
 </label>
-<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" onclick="event.stopPropagation();">
-<div style="display:inline-flex; align-items:center; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:8px; overflow:hidden;">
+<div class="co-order-row-controls" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;" onclick="event.stopPropagation();">
+<div class="co-order-qty-box" style="display:inline-flex; align-items:center; background:var(--bg-layer-2); border:1px solid var(--card-border); border-radius:8px; overflow:hidden;">
 <button type="button" onclick="stepCombinedItemQty('${escNk}', -1)" style="width:27px; height:30px; background:transparent; border:none; color:var(--text-main); font-size:15px; font-weight:800; cursor:pointer;">−</button>
 <input type="number" step="any" min="0.5" inputmode="decimal" value="${it.qty}" aria-label="Quantity for ${escapeCashOutHtml(cleanLbl)}" title="Click to type quantity directly" onfocus="this.select()" onchange="setCombinedItemQtyDirect('${escNk}', this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" style="width:46px; height:30px; background:var(--bg-dark); border:none; border-left:1px solid var(--card-border); border-right:1px solid var(--card-border); color:var(--text-main); text-align:center; font-size:13px; font-weight:900; padding:0 3px;">
-<span style="padding:0 7px 0 5px; font-size:11.5px; font-weight:700; color:var(--text-secondary); white-space:nowrap;">${escapeCashOutHtml(it.unit)}</span>
+<span class="co-order-qty-unit" style="padding:0 7px 0 5px; font-size:11.5px; font-weight:700; color:var(--text-secondary); white-space:nowrap;">${escapeCashOutHtml(it.unit)}</span>
 <button type="button" onclick="stepCombinedItemQty('${escNk}', 1)" style="width:27px; height:30px; background:transparent; border:none; border-left:1px solid var(--card-border); color:var(--text-main); font-size:15px; font-weight:800; cursor:pointer;">+</button>
 </div>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'supplier', false, 'needs')" title="Lock quantity &amp; mark Ordered with Supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.52); color:#38BDF8; font-weight:700;">Ordered</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false, 'needs')" title="Lock quantity &amp; mark Buying Myself" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.52); color:#C084FC; font-weight:700;">Self</button>
-<button type="button" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'needs')" title="Mark full quantity delivered immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.52); color:var(--green-zone); font-weight:700;">✓ All Delivered</button>
-<button type="button" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this item from To Order" style="width:28px; height:28px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">✕</button>
+<div class="co-order-actions" style="display:inline-flex; align-items:center; gap:5px;">
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'supplier', false, 'needs')" title="Lock quantity &amp; mark Ordered with Supplier" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.52); color:#38BDF8; font-weight:700;">Ordered</button>
+<button type="button" class="co-order-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'self_buy', false, 'needs')" title="Lock quantity &amp; mark Buying Myself" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.52); color:#C084FC; font-weight:700;">Self</button>
+<button type="button" class="co-order-btn co-order-deliv-btn" onclick="applyActionToCombinedItems(['${escNk}'], 'received', false, 'needs')" title="Mark full quantity delivered immediately" style="padding:5px 9px; border-radius:7px; font-size:11px; cursor:pointer; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.52); color:var(--green-zone); font-weight:700;">✓ <span class="co-btn-full-lbl">All Delivered</span><span class="co-btn-short-lbl">Done</span></button>
+<button type="button" class="co-order-del-btn" onclick="removeCombinedOrderItemByKey('${escNk}')" title="Remove / cancel this item from To Order" style="width:28px; height:28px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:rgba(239,68,68,0.14); border:1.5px solid rgba(239,68,68,0.65); color:#EF4444; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">✕</button>
+</div>
 </div>
 </div>`;
 }).join('');
@@ -9786,19 +9814,19 @@ ${statusActionBtn}
 const _ageDaysAwait = Number(it.oldestWaitDays || 0);
 const ageBadgeAwaitHtml = `<span style="display:inline-flex; align-items:center; font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; background:${_ageDaysAwait >= 3 ? 'rgba(185,28,28,0.14)' : (_ageDaysAwait >= 2 ? 'rgba(161,98,7,0.14)' : 'var(--bg-layer-2)')}; color:${_ageDaysAwait >= 3 ? 'var(--red-zone)' : (_ageDaysAwait >= 2 ? 'var(--amber-zone)' : 'var(--text-secondary)')}; border:1px solid ${_ageDaysAwait >= 3 ? 'rgba(185,28,28,0.35)' : (_ageDaysAwait >= 2 ? 'rgba(161,98,7,0.35)' : 'var(--card-border)')};">${_ageDaysAwait === 0 ? 'Ordered Today' : ('Ordered ' + _ageDaysAwait + 'd ago')}</span>`;
 
-return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:${rowBg}; border:1px solid ${rowBorder}; border-left:4px solid ${leftAccent}; border-radius:9px; margin-bottom:7px;">
-<div style="min-width:190px; flex:1;">
-<div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-<strong style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
+return `<div class="co-order-row co-awaiting-row" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:9px 11px; background:${rowBg}; border:1px solid ${rowBorder}; border-left:4px solid ${leftAccent}; border-radius:9px; margin-bottom:7px;">
+<div class="co-order-row-main" style="min-width:190px; flex:1;">
+<div class="co-order-row-top" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
+<strong class="co-order-item-title" style="font-size:13.5px; color:var(--text-main);">${escapeCashOutHtml(cleanLbl)}</strong>
+${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
 ${ageBadgeAwaitHtml}
 ${statusTitleBadge}
-${typeof ksBuildDeliveryDatePillHtml === 'function' ? ksBuildDeliveryDatePillHtml(it.requestedDeliveryDates || (it.requestedDeliveryDate ? [it.requestedDeliveryDate] : [])) : ''}
 ${superTag}
 ${linkPillHtml}
 </div>
-<div style="font-size:11px; color:var(--text-secondary); margin-top:3px; line-height:1.4;">${subLineParts.join(' · ')}</div>
+<div class="co-order-row-meta" style="font-size:11px; color:var(--text-secondary); margin-top:3px; line-height:1.4;">${subLineParts.join(' · ')}</div>
 </div>
-<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+<div class="co-order-row-controls" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
 ${rightControlsHtml}
 </div>
 </div>`;
@@ -11588,7 +11616,12 @@ if (typeof tItem === 'function' && !tItem._v168NameWrapped) {
 window._v168OrigTItem = tItem;
 tItem = function(rawName) {
 const customStaff = getCustomStaffNameForHubItem(rawName);
-if (customStaff) return customStaff;
+if (customStaff) {
+if (/plastic\s+containers?\s*\+\s*lid.*to\s*-?\s*go/i.test(customStaff)) {
+return 'Protein To Go Containers 500ml';
+}
+return customStaff;
+}
 return window._v168OrigTItem.apply(this, arguments);
 };
 tItem._v168NameWrapped = true;
@@ -17084,9 +17117,9 @@ return dates.map(dk => {
 const isNextWk = ksIsNextWeekOrLater(dk);
 const lbl = ksFormatDeliveryDateShort(dk, true);
 if (isNextWk) {
-return `<span title="Scheduled for future week — do not order for tomorrow!" style="display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:900; color:#EDE9FE; background:rgba(124,58,237,0.88); border:1px solid #A78BFA; padding:1px 7px; border-radius:999px; letter-spacing:0.02em;">📅 NEXT WEEK: ${escapeCashOutHtml(lbl)}</span>`;
+return `<span title="Advance order — scheduled for delivery on ${escapeCashOutHtml(lbl)}" style="display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:900; color:#EDE9FE; background:rgba(124,58,237,0.92); border:1px solid #A78BFA; padding:1px 7px; border-radius:999px; letter-spacing:0.02em; white-space:nowrap;">📅 DELIVER NEXT WK: ${escapeCashOutHtml(lbl)}</span>`;
 }
-return `<span title="Chef requested delivery on ${escapeCashOutHtml(lbl)}" style="display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:800; color:var(--brand-teal); background:rgba(32,227,178,0.14); border:1px solid rgba(32,227,178,0.45); padding:1px 7px; border-radius:999px;">📅 For ${escapeCashOutHtml(lbl)}</span>`;
+return `<span title="Order specifically for delivery on ${escapeCashOutHtml(lbl)}" style="display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:900; color:#0F172A; background:var(--brand-teal); border:1px solid rgba(20,184,166,0.9); padding:1px 7px; border-radius:999px; white-space:nowrap;">📅 Deliver ${escapeCashOutHtml(lbl)}</span>`;
 }).join(' ');
 }
 
