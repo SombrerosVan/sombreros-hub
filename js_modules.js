@@ -28937,6 +28937,57 @@ function parseAuphanExpDateClientIso_(rawVal) {
   return '';
 }
 
+function extractExpiryDateFromNotesClient_(notesStr) {
+  const s = String(notesStr || '').trim();
+  if (!s) return '';
+  const months = {
+    jan: 1, january: 1, ene: 1, enero: 1, feb: 2, february: 2, febrero: 2,
+    mar: 3, march: 3, marzo: 3, apr: 4, april: 4, abr: 4, abril: 4,
+    may: 5, mayo: 5, jun: 6, june: 6, junio: 6, jul: 7, july: 7, julio: 7,
+    aug: 8, august: 8, ago: 8, agosto: 8, sep: 9, sept: 9, september: 9, septiembre: 9,
+    oct: 10, october: 10, octubre: 10, nov: 11, november: 11, noviembre: 11,
+    dec: 12, december: 12, dic: 12, diciembre: 12
+  };
+  const pad2 = n => String(Number(n)).padStart(2, '0');
+  const validY = y => y >= 2025 && y <= 2035;
+  const lastDay = (y, mo) => new Date(y, mo, 0).getDate();
+  let m = s.match(/\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/);
+  if (m && validY(Number(m[1])) && Number(m[2]) <= 12 && Number(m[3]) <= 31) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m = s.match(/\b([A-Za-z]{3,10})\.?\s+(\d{1,2}),?\s+(20\d{2}|\d{2})\b/);
+  if (m && months[m[1].toLowerCase()]) {
+    const y = m[3].length === 2 ? (2000 + Number(m[3])) : Number(m[3]);
+    if (validY(y) && Number(m[2]) <= 31) return `${y}-${pad2(months[m[1].toLowerCase()])}-${pad2(m[2])}`;
+  }
+  m = s.match(/\b(\d{1,2})[\s\-\/]+([A-Za-z]{3,10})\.?,?[\s\-\/]+(20\d{2}|\d{2})\b/);
+  if (m && months[m[2].toLowerCase()]) {
+    const y = m[3].length === 2 ? (2000 + Number(m[3])) : Number(m[3]);
+    if (validY(y) && Number(m[1]) <= 31) return `${y}-${pad2(months[m[2].toLowerCase()])}-${pad2(m[1])}`;
+  }
+  m = s.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2}|\d{2})\b/);
+  if (m) {
+    let a = Number(m[1]), b = Number(m[2]);
+    const y = m[3].length === 2 ? (2000 + Number(m[3])) : Number(m[3]);
+    if (validY(y)) {
+      let mo = a, d = b;
+      if (a > 12 && b <= 12) { mo = b; d = a; }
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${y}-${pad2(mo)}-${pad2(d)}`;
+    }
+  }
+  m = s.match(/\b([A-Za-z]{3,10})\.?[\s\-\/]+(20\d{2}|\d{2})\b/);
+  if (m && months[m[1].toLowerCase()]) {
+    const mo = months[m[1].toLowerCase()];
+    const y = m[2].length === 2 ? (2000 + Number(m[2])) : Number(m[2]);
+    if (validY(y)) return `${y}-${pad2(mo)}-${pad2(lastDay(y, mo))}`;
+  }
+  m = s.match(/(?:exp|expir|bb|best\s*before|cad|vence)[^\d]{0,8}(\d{1,2})[\/\-](20\d{2}|\d{2})\b/i);
+  if (m) {
+    const mo = Number(m[1]);
+    const y = m[2].length === 2 ? (2000 + Number(m[2])) : Number(m[2]);
+    if (validY(y) && mo >= 1 && mo <= 12) return `${y}-${pad2(mo)}-${pad2(lastDay(y, mo))}`;
+  }
+  return '';
+}
+
 function syncExpiryDatesFromAuphanReceiving_(entries, opts = {}) {
   if (!Array.isArray(entries) || entries.length === 0) return { added: 0, updated: 0, totalWithExp: 0 };
   if (!Array.isArray(expirationItems)) expirationItems = [];
@@ -28959,7 +29010,12 @@ function syncExpiryDatesFromAuphanReceiving_(entries, opts = {}) {
 
   entries.forEach(entry => {
     if (!entry) return;
-    const expIso = parseAuphanExpDateClientIso_(entry.expiryDate || entry.expiryDateRaw || entry.expDate || entry.exp_date || '');
+    let expIso = parseAuphanExpDateClientIso_(entry.expiryDate || entry.expiryDateRaw || entry.expDate || entry.exp_date || '');
+    let expSrc = entry.expirySource || (expIso ? 'exp_date' : '');
+    if (!expIso && entry.notes) {
+      expIso = extractExpiryDateFromNotesClient_(entry.notes);
+      if (expIso) expSrc = 'notes';
+    }
     if (!expIso) return;
     const prodName = String(entry.product || entry.name || '').trim();
     if (!prodName) return;
@@ -28989,7 +29045,7 @@ function syncExpiryDatesFromAuphanReceiving_(entries, opts = {}) {
         area: 'Auphan Receiving',
         shelfProfile: (typeof classifyProductShelfProfile === 'function') ? classifyProductShelfProfile(prodName) : 'standard',
         status: 'active',
-        source: 'auphan_receiving',
+        source: expSrc === 'notes' ? 'auphan_notes' : 'auphan_receiving',
         receiveId: String(entry.receiveId || ''),
         receiveDate: String(entry.receiveDate || ''),
         supplier: String(entry.supplier || ''),
