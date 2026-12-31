@@ -2650,6 +2650,8 @@ expirationDiscountProfiles,
 checklistProgressState,
 weeklyChecklistMeta,
 weeklyChecklistWeekKey,
+checklistStepAssignees,
+customChecklistSteps,
 checklistNotesState,
 checklistSubmissionsLog,
 checklistHistoryArchive,
@@ -2891,6 +2893,13 @@ if (!employeeColors['Patricia']) employeeColors['Patricia'] = '#EF4444';
 if (!employeeColors['Benedict']) employeeColors['Benedict'] = '#6366F1';
 if (Array.isArray(data.checklistHistoryArchive) && data.checklistHistoryArchive.length > 0) {
 mergeChecklistHistoryRecords(data.checklistHistoryArchive);
+}
+if (data.checklistStepAssignees && typeof data.checklistStepAssignees === 'object') {
+checklistStepAssignees = data.checklistStepAssignees;
+}
+if (data.customChecklistSteps && typeof data.customChecklistSteps === 'object') {
+customChecklistSteps = data.customChecklistSteps;
+if (typeof applyCustomChecklistStepsToModules_ === 'function') applyCustomChecklistStepsToModules_();
 }
 const curWeekKeyRestore = getCurrentWeekMondayKey();
 if (data.weeklyChecklistWeekKey === curWeekKeyRestore) {
@@ -10311,7 +10320,7 @@ _sopManualOpen = prevOpen;
 }
 
 function renderReceivingSopManualCard(customTargetEl) {
-const slot = customTargetEl || document.getElementById('training-sop-manuals-slot');
+const slot = customTargetEl;
 if (!slot) return;
 const isEs = _sopManualLang === 'es';
 const sectionsEs = [

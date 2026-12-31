@@ -1595,6 +1595,27 @@ let currentTrainingCategory = 'all';
 let checklistProgressState = {};
 let weeklyChecklistMeta = {}; // { [modId]: { [stepIdx]: { staff, day } } }
 let weeklyChecklistWeekKey = ''; // ISO Monday date string (YYYY-MM-DD) so weekly tasks persist Mon-Sun!
+let checklistStepAssignees = {}; // { [modId]: { [stepIdx]: "StaffName" } }
+let customChecklistSteps = {}; // { [modId]: { steps: [...], stepsEs: [...] } }
+let editingChecklistModId = null;
+let _checklistEditDraft = null;
+let _chkDragSrcIdx = null;
+let _weeklyOverviewStaffFilter = 'all';
+
+function applyCustomChecklistStepsToModules_() {
+if (!customChecklistSteps || typeof customChecklistSteps !== 'object') return;
+(trainingModules || []).forEach(mod => {
+const saved = customChecklistSteps[mod.id];
+if (!saved) return;
+if (Array.isArray(saved.steps) && saved.steps.length > 0) mod.steps = saved.steps.slice();
+if (Array.isArray(saved.stepsEs) && saved.stepsEs.length > 0) mod.stepsEs = saved.stepsEs.slice();
+});
+}
+
+function getAssignableStaffNames_() {
+const list = (Array.isArray(employees) ? employees : []).filter(n => n && n !== 'Open Shift');
+return Array.from(new Set(list));
+}
 function getCurrentWeekMondayKey(dateObj) {
 const d = new Date(dateObj || Date.now());
 const day = d.getDay(); // 0=Sun, 1=Mon, ...
@@ -3279,18 +3300,28 @@ ${doneTag}
 `;
 const isWeeklyMod = (mod.category === 'caja_weekly' || mod.category === 'kitchen_weekly');
 const wkMetaMap = (isWeeklyMod && weeklyChecklistMeta && weeklyChecklistMeta[mod.id]) ? weeklyChecklistMeta[mod.id] : {};
+const assignMap = (checklistStepAssignees && checklistStepAssignees[mod.id]) ? checklistStepAssignees[mod.id] : {};
 sec.items.forEach(item => {
 const metaInfo = (item.checked && wkMetaMap[item.stepIdx]) ? wkMetaMap[item.stepIdx] : null;
+const assignedTo = String(assignMap[item.stepIdx] || '').trim();
+const isMine = assignedTo && currentLoggedInUser && assignedTo.toLowerCase() === String(currentLoggedInUser).toLowerCase();
+const assigneeCol = assignedTo ? (typeof getEmployeeColor === 'function' ? getEmployeeColor(assignedTo) : 'var(--brand-teal)') : '';
+const assigneePill = assignedTo
+? `<span style="font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; white-space:nowrap; flex-shrink:0; background:${isMine ? 'rgba(20,184,166,0.18)' : 'var(--bg-layer-2)'}; border:1px solid ${isMine ? 'var(--brand-teal)' : 'var(--card-border)'}; color:${isMine ? 'var(--brand-teal)' : assigneeCol};">${isMine ? '★ Yours' : '👤 ' + assignedTo}</span>`
+: '';
 const metaPill = metaInfo
-? `<span style="font-size:10px; font-weight:700; color:var(--green-zone); margin-left:auto; white-space:nowrap; flex-shrink:0;">✓ ${metaInfo.staff} · ${metaInfo.day}</span>`
+? `<span style="font-size:10px; font-weight:700; color:var(--green-zone); white-space:nowrap; flex-shrink:0;">✓ ${metaInfo.staff} · ${metaInfo.day}</span>`
 : '';
 htmlOut += `
-<label class="sop-checkbox-item" style="justify-content:space-between;">
+<label class="sop-checkbox-item" style="justify-content:space-between; gap:8px; ${isMine && !item.checked ? 'border-left:3px solid var(--brand-teal); padding-left:8px; border-radius:6px; background:rgba(20,184,166,0.05);' : ''}">
 <div style="display:flex; align-items:flex-start; gap:10px; flex:1; min-width:0;">
 <input type="checkbox" id="chk-${mod.id}-${item.stepIdx}" ${item.checked ? 'checked' : ''} onchange="toggleSOPCheckbox('${mod.id}', ${item.stepIdx}, this.checked)">
 <span style="${item.checked ? 'text-decoration: line-through; color: var(--text-muted);' : ''}">${item.text}</span>
 </div>
+<div style="display:inline-flex; align-items:center; gap:5px; flex-shrink:0; margin-left:auto;">
+${assigneePill}
 ${metaPill}
+</div>
 </label>
 `;
 });
@@ -5940,6 +5971,7 @@ if (inp) inp.value = currentText;
 }
 function renderTrainingGuides() {
 renderManagerDailyRequestsBox();
+if (typeof renderWeeklyAssignmentsOverviewCard === 'function') renderWeeklyAssignmentsOverviewCard();
 const container = document.getElementById('training-cards-grid');
 if (!container) return;
 container.innerHTML = '';
@@ -5994,7 +6026,12 @@ return;
 const sections = parseChecklistSections(mod);
 const totalActionableSteps = sections.reduce((acc, s) => acc + s.total, 0);
 const completedCount = sections.reduce((acc, s) => acc + s.completed, 0);
-const stepsHtml = renderChecklistSectionsHTML(mod, null);
+const isEditingThis = (editingChecklistModId === mod.id && _checklistEditDraft && _checklistEditDraft.modId === mod.id);
+const stepsHtml = isEditingThis ? renderInlineChecklistEditorHTML(mod) : renderChecklistSectionsHTML(mod, null);
+const editBtnHtml = isEditingThis
+? `<button type="button" onclick="saveInlineChecklistEditor()" style="background:var(--green-zone); border:none; color:#0F172A; padding:4px 11px; border-radius:6px; font-size:10.5px; font-weight:900; cursor:pointer;">✓ Save</button>
+<button type="button" onclick="cancelInlineChecklistEditor()" style="background:none; border:1px solid var(--card-border); color:var(--text-muted); padding:4px 9px; border-radius:6px; font-size:10.5px; font-weight:700; cursor:pointer;">Cancel</button>`
+: `<button type="button" onclick="promptEditChecklist('${mod.id}')" style="background:none; border:1px solid var(--card-border); color:var(--text-secondary); padding:3px 9px; border-radius:6px; font-size:10.5px; font-weight:700; cursor:pointer;">✎ Edit Tasks</button>`;
 const catMeta = categoryBadgeMap[mod.category] || { labelEn: 'CHECKLIST', labelEs: 'CHECKLIST', color: 'var(--brand-teal)' };
 const badgeText = currentLang === 'es' ? catMeta.labelEs : catMeta.labelEn;
 const collapseTopBarHtml = submittedInfo
@@ -6011,11 +6048,11 @@ container.innerHTML += `
 <div class="training-card">
 <div style="padding: 16px;">
 ${collapseTopBarHtml}
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap:wrap;">
 <span style="font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: ${catMeta.color}; text-transform: uppercase;">${badgeText}</span>
-<div style="display: flex; gap: 6px;">
+<div style="display: flex; gap: 6px; align-items:center;">
 <button type="button" onclick="openFocusedVideoGuide('${mod.id}')" style="background:none; border:1px solid var(--card-border); color:var(--brand-teal); padding:3px 8px; border-radius:6px; font-size:10px; font-weight:700; cursor:pointer;">▶ Video Guide</button>
-<button type="button" onclick="promptEditChecklist('${mod.id}')" style="background:none; border:1px solid var(--card-border); color:var(--text-muted); padding:3px 8px; border-radius:6px; font-size:10px; cursor:pointer;">Edit Tasks</button>
+${editBtnHtml}
 </div>
 </div>
 <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 12px;">${displayTitle}</h3>
@@ -6422,26 +6459,361 @@ function promptEditChecklist(modId) {
 requireManagerPIN(() => {
 const mod = trainingModules.find(m => m.id === modId);
 if (!mod) return;
-const editorEl = document.getElementById('modal-editor-container');
-const isEs = currentLang === 'es' && mod.stepsEs;
-const currentSteps = (isEs ? mod.stepsEs : mod.steps).join('\n');
-editorEl.innerHTML = `
-<p style="font-size:11px; color:var(--text-muted); margin-bottom:6px;">One checklist task per line:</p>
-<textarea id="checklist-bulk-editor" class="notes-box" style="min-height:150px; margin-bottom:0; font-size:12px;">${currentSteps}</textarea>
-`;
-showModal({
-title: 'Edit Shift Checklist',
-text: mod.title,
-type: 'custom-editor',
-onConfirm: () => {
-const raw = document.getElementById('checklist-bulk-editor').value;
-const updated = raw.split('\n').map(s => s.trim()).filter(Boolean);
-if (isEs) mod.stepsEs = updated;
-else mod.steps = updated;
+const isEs = Boolean(currentLang === 'es' && Array.isArray(mod.stepsEs) && mod.stepsEs.length === mod.steps.length);
+const srcSteps = (isEs ? mod.stepsEs : mod.steps) || [];
+const otherSteps = (isEs ? mod.steps : (mod.stepsEs || mod.steps)) || [];
+const assignMap = (checklistStepAssignees && checklistStepAssignees[mod.id]) ? checklistStepAssignees[mod.id] : {};
+editingChecklistModId = mod.id;
+_checklistEditDraft = {
+modId: mod.id,
+isEs: isEs,
+rows: srcSteps.map((txt, i) => ({
+text: String(txt || ''),
+otherText: String(otherSteps[i] !== undefined ? otherSteps[i] : txt || ''),
+isHeader: isSectionHeaderStep(txt),
+assignee: String(assignMap[i] || '')
+}))
+};
+renderTrainingGuides();
+});
+}
+
+function cancelInlineChecklistEditor() {
+editingChecklistModId = null;
+_checklistEditDraft = null;
 renderTrainingGuides();
 }
+
+function updateInlineDraftText(rowIdx, val) {
+if (!_checklistEditDraft || !_checklistEditDraft.rows[rowIdx]) return;
+const r = _checklistEditDraft.rows[rowIdx];
+r.text = val;
+r.isHeader = isSectionHeaderStep(val);
+}
+
+function updateInlineDraftAssignee(rowIdx, staffName) {
+if (!_checklistEditDraft || !_checklistEditDraft.rows[rowIdx]) return;
+_checklistEditDraft.rows[rowIdx].assignee = staffName || '';
+}
+
+function addInlineDraftRowAt(insertIdx) {
+if (!_checklistEditDraft) return;
+_checklistEditDraft.rows.splice(insertIdx, 0, {
+text: '',
+otherText: '',
+isHeader: false,
+assignee: ''
+});
+renderTrainingGuides();
+setTimeout(() => {
+const inp = document.getElementById('chk-edit-inp-' + insertIdx);
+if (inp) inp.focus();
+}, 30);
+}
+
+function deleteInlineDraftRow(rowIdx) {
+if (!_checklistEditDraft) return;
+_checklistEditDraft.rows.splice(rowIdx, 1);
+renderTrainingGuides();
+}
+
+function moveInlineDraftRow(fromIdx, toIdx) {
+if (!_checklistEditDraft) return;
+const rows = _checklistEditDraft.rows;
+if (fromIdx < 0 || fromIdx >= rows.length || toIdx < 0 || toIdx >= rows.length || fromIdx === toIdx) return;
+const [moved] = rows.splice(fromIdx, 1);
+rows.splice(toIdx, 0, moved);
+renderTrainingGuides();
+}
+
+function onChkRowDragStart(e, idx) {
+_chkDragSrcIdx = idx;
+if (e.dataTransfer) {
+e.dataTransfer.effectAllowed = 'move';
+e.dataTransfer.setData('text/plain', String(idx));
+}
+if (e.currentTarget) e.currentTarget.style.opacity = '0.45';
+}
+
+function onChkRowDragOver(e) {
+e.preventDefault();
+if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+}
+
+function onChkRowDrop(e, targetIdx) {
+e.preventDefault();
+if (_chkDragSrcIdx !== null && _chkDragSrcIdx !== targetIdx) {
+moveInlineDraftRow(_chkDragSrcIdx, targetIdx);
+}
+_chkDragSrcIdx = null;
+}
+
+function onChkRowDragEnd(e) {
+if (e.currentTarget) e.currentTarget.style.opacity = '1';
+_chkDragSrcIdx = null;
+}
+
+function moveInlineDraftRowToOtherChecklist(rowIdx, targetModId) {
+if (!_checklistEditDraft || !targetModId || targetModId === _checklistEditDraft.modId) return;
+const row = _checklistEditDraft.rows[rowIdx];
+const targetMod = trainingModules.find(m => m.id === targetModId);
+if (!row || !targetMod) return;
+const taskTxt = String(row.text || '').trim();
+if (!taskTxt) return;
+const otherTxt = String(row.otherText || taskTxt).trim();
+
+// Append to target checklist
+if (!Array.isArray(targetMod.steps)) targetMod.steps = [];
+if (!Array.isArray(targetMod.stepsEs)) targetMod.stepsEs = targetMod.steps.slice();
+const newTargetIdx = targetMod.steps.length;
+if (_checklistEditDraft.isEs) {
+targetMod.steps.push(otherTxt);
+targetMod.stepsEs.push(taskTxt);
+} else {
+targetMod.steps.push(taskTxt);
+targetMod.stepsEs.push(otherTxt);
+}
+if (row.assignee) {
+if (!checklistStepAssignees[targetMod.id]) checklistStepAssignees[targetMod.id] = {};
+checklistStepAssignees[targetMod.id][newTargetIdx] = row.assignee;
+}
+customChecklistSteps[targetMod.id] = { steps: targetMod.steps.slice(), stepsEs: targetMod.stepsEs.slice() };
+
+// Remove from current draft
+_checklistEditDraft.rows.splice(rowIdx, 1);
+saveInlineChecklistEditor(true);
+if (typeof showTopToast === 'function') {
+showTopToast({
+title: '↪ Task Moved',
+message: `Moved "${taskTxt.slice(0, 42)}" to ${targetMod.title}.`,
+variant: 'ordered',
+durationMs: 2600
+});
+}
+}
+
+function saveInlineChecklistEditor(keepEditing = false) {
+if (!_checklistEditDraft) return;
+const mod = trainingModules.find(m => m.id === _checklistEditDraft.modId);
+if (!mod) return;
+const cleanRows = _checklistEditDraft.rows.filter(r => String(r.text || '').trim() !== '');
+const nextPrimary = cleanRows.map(r => String(r.text || '').trim());
+const nextOther = cleanRows.map(r => String(r.otherText || r.text || '').trim());
+if (_checklistEditDraft.isEs) {
+mod.stepsEs = nextPrimary;
+mod.steps = nextOther;
+} else {
+mod.steps = nextPrimary;
+mod.stepsEs = nextOther;
+}
+const nextAssign = {};
+cleanRows.forEach((r, idx) => {
+if (!r.isHeader && r.assignee) nextAssign[idx] = r.assignee;
+});
+checklistStepAssignees[mod.id] = nextAssign;
+customChecklistSteps[mod.id] = { steps: mod.steps.slice(), stepsEs: mod.stepsEs.slice() };
+
+if (!keepEditing) {
+editingChecklistModId = null;
+_checklistEditDraft = null;
+}
+if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+renderTrainingGuides();
+if (!keepEditing && typeof showTopToast === 'function') {
+showTopToast({
+title: '✓ Checklist Saved',
+message: `Updated tasks & assignments for ${mod.title}.`,
+variant: 'ordered',
+durationMs: 2400
+});
+}
+}
+
+function renderInlineChecklistEditorHTML(mod) {
+if (!_checklistEditDraft || _checklistEditDraft.modId !== mod.id) return '';
+const rows = _checklistEditDraft.rows || [];
+const staffList = getAssignableStaffNames_();
+const otherMods = (trainingModules || []).filter(m => m.id !== mod.id);
+const moveOptionsHtml = `<option value="">↪ Move to…</option>` + otherMods.map(m => {
+const shortT = String(m.title || m.id).replace(/\s*\([^)]*\)/g, '').slice(0, 26);
+return `<option value="${m.id}">${shortT}</option>`;
+}).join('');
+
+let html = `<div class="chk-inline-editor-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; border-radius:8px; background:rgba(20,184,166,0.10); border:1px solid rgba(20,184,166,0.35); margin-bottom:10px;">
+<span style="font-size:11.5px; font-weight:800; color:var(--brand-teal);">✎ Visual Edit Mode — Drag ☰ to reorder, assign staff, or move tasks across shifts</span>
+<button type="button" onclick="addInlineDraftRowAt(${rows.length})" style="padding:3px 9px; border-radius:6px; font-size:11px; font-weight:800; cursor:pointer; background:var(--brand-teal); border:none; color:#0F172A;">+ Add Task</button>
+</div>`;
+
+rows.forEach((r, idx) => {
+const safeVal = String(r.text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+if (r.isHeader) {
+html += `
+<div class="chk-edit-row chk-edit-header-row" draggable="true" ondragstart="onChkRowDragStart(event, ${idx})" ondragover="onChkRowDragOver(event)" ondrop="onChkRowDrop(event, ${idx})" ondragend="onChkRowDragEnd(event)">
+<span class="chk-drag-handle" title="Drag section">☰</span>
+<input type="text" id="chk-edit-inp-${idx}" value="${safeVal}" oninput="updateInlineDraftText(${idx}, this.value)" class="chk-edit-text-inp chk-edit-sec-inp" placeholder="Section header...">
+<button type="button" onclick="addInlineDraftRowAt(${idx + 1})" title="Add task under this section" class="chk-edit-mini-btn" style="color:var(--brand-teal); border-color:rgba(20,184,166,0.45);">+ Task</button>
+<button type="button" onclick="deleteInlineDraftRow(${idx})" title="Remove header" class="chk-edit-mini-btn" style="color:var(--red-zone);">✕</button>
+</div>`;
+} else {
+const staffOpts = `<option value="">👤 Anyone</option>` + staffList.map(st => `<option value="${st}" ${r.assignee === st ? 'selected' : ''}>👤 ${st}</option>`).join('');
+html += `
+<div class="chk-edit-row" draggable="true" ondragstart="onChkRowDragStart(event, ${idx})" ondragover="onChkRowDragOver(event)" ondrop="onChkRowDrop(event, ${idx})" ondragend="onChkRowDragEnd(event)">
+<span class="chk-drag-handle" title="Drag up or down to reorder">☰</span>
+<div class="chk-edit-updown">
+<button type="button" onclick="moveInlineDraftRow(${idx}, ${idx - 1})" ${idx === 0 ? 'disabled' : ''} title="Move up">▲</button>
+<button type="button" onclick="moveInlineDraftRow(${idx}, ${idx + 1})" ${idx === rows.length - 1 ? 'disabled' : ''} title="Move down">▼</button>
+</div>
+<span class="chk-edit-box-preview" aria-hidden="true">☐</span>
+<input type="text" id="chk-edit-inp-${idx}" value="${safeVal}" oninput="updateInlineDraftText(${idx}, this.value)" class="chk-edit-text-inp" placeholder="Checklist duty...">
+<select onchange="updateInlineDraftAssignee(${idx}, this.value)" title="Assign this chore to a specific staff member" class="chk-edit-select">${staffOpts}</select>
+<select onchange="if(this.value) moveInlineDraftRowToOtherChecklist(${idx}, this.value); this.value='';" title="Move this task to Morning / Midday / Evening / Weekly" class="chk-edit-select chk-edit-move-sel">${moveOptionsHtml}</select>
+<button type="button" onclick="deleteInlineDraftRow(${idx})" title="Delete task" class="chk-edit-mini-btn" style="color:var(--red-zone);">✕</button>
+</div>`;
+}
+});
+
+html += `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--card-border);">
+<button type="button" onclick="addInlineDraftRowAt(${rows.length})" style="padding:6px 12px; border-radius:7px; font-size:11.5px; font-weight:800; cursor:pointer; background:var(--bg-layer-2); border:1px dashed var(--brand-teal); color:var(--brand-teal);">+ Add New Task</button>
+<div style="display:flex; gap:7px;">
+<button type="button" onclick="cancelInlineChecklistEditor()" style="padding:7px 13px; border-radius:7px; font-size:12px; font-weight:700; cursor:pointer; background:none; border:1px solid var(--card-border); color:var(--text-secondary);">Cancel</button>
+<button type="button" onclick="saveInlineChecklistEditor()" style="padding:7px 16px; border-radius:7px; font-size:12px; font-weight:900; cursor:pointer; background:var(--green-zone); border:none; color:#0F172A;">✓ Save Checklist</button>
+</div>
+</div>`;
+return html;
+}
+
+function quickAssignWeeklyChecklistTask(modId, stepIdx, staffName) {
+if (!checklistStepAssignees[modId]) checklistStepAssignees[modId] = {};
+if (staffName) checklistStepAssignees[modId][stepIdx] = staffName;
+else delete checklistStepAssignees[modId][stepIdx];
+if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+renderTrainingGuides();
+}
+
+function setWeeklyOverviewStaffFilter(val) {
+_weeklyOverviewStaffFilter = val || 'all';
+renderWeeklyAssignmentsOverviewCard();
+}
+
+function renderWeeklyAssignmentsOverviewCard() {
+const slot = document.getElementById('weekly-assignments-overview-slot');
+if (!slot) return;
+const weeklyMods = (trainingModules || []).filter(m => m.category === 'caja_weekly' || m.category === 'kitchen_weekly');
+const allWeeklyTasks = [];
+weeklyMods.forEach(mod => {
+const sections = parseChecklistSections(mod);
+const assignMap = (checklistStepAssignees && checklistStepAssignees[mod.id]) ? checklistStepAssignees[mod.id] : {};
+const wkMetaMap = (weeklyChecklistMeta && weeklyChecklistMeta[mod.id]) ? weeklyChecklistMeta[mod.id] : {};
+sections.forEach(sec => {
+sec.items.forEach(item => {
+allWeeklyTasks.push({
+modId: mod.id,
+modLabel: mod.category === 'kitchen_weekly' ? 'Kitchen Weekly' : 'Cashier Weekly',
+stepIdx: item.stepIdx,
+text: item.text,
+checked: item.checked,
+assignee: String(assignMap[item.stepIdx] || '').trim(),
+meta: wkMetaMap[item.stepIdx] || null
 });
 });
+});
+});
+
+const isAdmin = (typeof isAdminUser === 'function') && isAdminUser(currentLoggedInUser);
+
+// Non-Admin Staff View: "Your Weekly Routine" (only their assigned weekly chores!)
+if (!isAdmin) {
+const myTasks = allWeeklyTasks.filter(t => t.assignee && currentLoggedInUser && t.assignee.toLowerCase() === String(currentLoggedInUser).toLowerCase());
+if (myTasks.length === 0) {
+slot.innerHTML = '';
+return;
+}
+const doneCnt = myTasks.filter(t => t.checked).length;
+const rowsHtml = myTasks.map(t => `
+<label class="sop-checkbox-item" style="justify-content:space-between; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid ${t.checked ? 'rgba(16,185,129,0.4)' : 'var(--card-border)'}; border-radius:8px; margin-bottom:5px;">
+<div style="display:flex; align-items:flex-start; gap:9px; flex:1; min-width:0;">
+<input type="checkbox" ${t.checked ? 'checked' : ''} onchange="toggleSOPCheckbox('${t.modId}', ${t.stepIdx}, this.checked)">
+<span style="${t.checked ? 'text-decoration:line-through; color:var(--text-muted);' : 'color:var(--text-main); font-weight:600;'}">${t.text}</span>
+</div>
+<span style="font-size:10px; font-weight:800; color:${t.checked ? 'var(--green-zone)' : 'var(--text-muted)'}; white-space:nowrap;">${t.checked && t.meta ? ('✓ ' + t.meta.day) : t.modLabel}</span>
+</label>`).join('');
+slot.innerHTML = `
+<div class="training-card" style="padding:14px 16px; border-left:4px solid var(--brand-teal);">
+<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+<div>
+<div style="font-size:10px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:var(--brand-teal);">Your Weekly Routine</div>
+<div style="font-size:15px; font-weight:900; color:var(--text-main);">Assigned to ${currentLoggedInUser} (${doneCnt}/${myTasks.length} Done)</div>
+</div>
+<span style="font-size:11px; font-weight:900; padding:3px 9px; border-radius:999px; background:${doneCnt === myTasks.length ? 'rgba(16,185,129,0.16)' : 'rgba(20,184,166,0.14)'}; color:${doneCnt === myTasks.length ? 'var(--green-zone)' : 'var(--brand-teal)'};">${doneCnt === myTasks.length ? '✓ All Done!' : (myTasks.length - doneCnt) + ' Left This Week'}</span>
+</div>
+${rowsHtml}
+</div>`;
+return;
+}
+
+// Admin View: Weekly Chores Assignment Overview & Quick-Assign
+const staffList = getAssignableStaffNames_();
+const statsByStaff = {};
+let unassignedCount = 0;
+let unassignedDone = 0;
+allWeeklyTasks.forEach(t => {
+if (!t.assignee) {
+unassignedCount++;
+if (t.checked) unassignedDone++;
+} else {
+if (!statsByStaff[t.assignee]) statsByStaff[t.assignee] = { total: 0, done: 0 };
+statsByStaff[t.assignee].total++;
+if (t.checked) statsByStaff[t.assignee].done++;
+}
+});
+const totalDone = allWeeklyTasks.filter(t => t.checked).length;
+
+const pillsHtml = [
+`<button type="button" onclick="setWeeklyOverviewStaffFilter('all')" class="co-subtle-toggle-btn ${_weeklyOverviewStaffFilter === 'all' ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">All (${totalDone}/${allWeeklyTasks.length})</button>`,
+...Object.keys(statsByStaff).sort().map(st => {
+const s = statsByStaff[st];
+const act = _weeklyOverviewStaffFilter === st;
+const allOk = s.done === s.total && s.total > 0;
+return `<button type="button" onclick="setWeeklyOverviewStaffFilter('${st.replace(/'/g, "\\'")}')" class="co-subtle-toggle-btn ${act ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px; ${allOk ? 'border-color:var(--green-zone); color:var(--green-zone);' : ''}">👤 ${st} (${s.done}/${s.total})</button>`;
+}),
+unassignedCount > 0 ? `<button type="button" onclick="setWeeklyOverviewStaffFilter('__unassigned__')" class="co-subtle-toggle-btn ${_weeklyOverviewStaffFilter === '__unassigned__' ? 'active-chip' : ''}" style="padding:4px 9px; font-size:11px;">Unassigned (${unassignedCount})</button>` : ''
+].filter(Boolean).join('');
+
+const visibleTasks = allWeeklyTasks.filter(t => {
+if (_weeklyOverviewStaffFilter === 'all') return true;
+if (_weeklyOverviewStaffFilter === '__unassigned__') return !t.assignee;
+return t.assignee === _weeklyOverviewStaffFilter;
+});
+
+const listHtml = visibleTasks.map(t => {
+const staffOpts = `<option value="">Unassigned</option>` + staffList.map(st => `<option value="${st}" ${t.assignee === st ? 'selected' : ''}>${st}</option>`).join('');
+const statusPill = t.checked
+? `<span style="font-size:10px; font-weight:800; color:var(--green-zone); white-space:nowrap;">✓ ${t.meta ? (t.meta.staff + ' · ' + t.meta.day) : 'Done'}</span>`
+: `<span style="font-size:10px; font-weight:800; color:var(--amber-zone); white-space:nowrap;">○ Pending</span>`;
+return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-left:3px solid ${t.checked ? 'var(--green-zone)' : (t.assignee ? 'var(--brand-teal)' : 'var(--amber-zone)')}; border-radius:7px; margin-bottom:5px; font-size:12px;">
+<div style="min-width:180px; flex:1;">
+<span style="${t.checked ? 'text-decoration:line-through; color:var(--text-muted);' : 'color:var(--text-main); font-weight:600;'}">${t.text}</span>
+<span style="font-size:10px; color:var(--text-muted); margin-left:6px;">(${t.modLabel})</span>
+</div>
+<div style="display:inline-flex; align-items:center; gap:7px; flex-shrink:0;">
+${statusPill}
+<select onchange="quickAssignWeeklyChecklistTask('${t.modId}', ${t.stepIdx}, this.value)" title="Assign this weekly task" class="chk-edit-select" style="padding:3px 6px; font-size:11px;">${staffOpts}</select>
+</div>
+</div>`;
+}).join('');
+
+slot.innerHTML = `
+<details class="training-card" style="padding:12px 15px; border-left:4px solid var(--brand-teal);" open>
+<summary style="list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<div>
+<div style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--brand-teal);">Admin Weekly Overview</div>
+<div style="font-size:14.5px; font-weight:900; color:var(--text-main);">Weekly Tasks by Staff (${totalDone}/${allWeeklyTasks.length} Completed)</div>
+</div>
+<span style="font-size:11px; color:var(--text-muted); font-weight:700;">Assign chores below ▾</span>
+</summary>
+<div style="display:flex; flex-wrap:wrap; gap:5px; margin:10px 0;">${pillsHtml}</div>
+<div style="max-height:310px; overflow-y:auto; padding-right:2px;">${listHtml || '<div style="font-size:12px; color:var(--text-muted); padding:8px;">No weekly tasks match this filter.</div>'}</div>
+</details>`;
 }
 function selectFeedbackCategory(catKey, btnEl) {
 selectedFeedbackCategory = catKey;

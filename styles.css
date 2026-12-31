@@ -5921,3 +5921,109 @@ body.studio-shell.dark-studio .mm-action-btn.is-primary {
   .bi-kpi-grid { grid-template-columns: 1fr; }
   .bi-canvas-wrap { height: 205px; }
 }
+
+
+/* =========================================================================
+   v282: VISUAL INLINE CHECKLIST EDITOR (DRAG HANDLE + ASSIGNEE + MOVE SHIFT)
+   ========================================================================= */
+.chk-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  margin-bottom: 5px;
+  flex-wrap: nowrap;
+}
+.chk-edit-header-row {
+  background: rgba(20, 184, 166, 0.08);
+  border-left: 3px solid var(--brand-teal);
+  margin-top: 10px;
+}
+.chk-drag-handle {
+  cursor: grab;
+  font-size: 15px;
+  color: var(--text-muted);
+  padding: 2px 4px;
+  user-select: none;
+  flex-shrink: 0;
+}
+.chk-drag-handle:active { cursor: grabbing; }
+.chk-edit-updown {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.chk-edit-updown button {
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  font-size: 8px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.chk-edit-updown button:disabled { opacity: 0.3; cursor: default; }
+.chk-edit-box-preview {
+  font-size: 15px;
+  color: var(--brand-teal);
+  flex-shrink: 0;
+}
+.chk-edit-text-inp {
+  flex: 1;
+  min-width: 120px;
+  background: var(--bg-dark);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: var(--text-main);
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+.chk-edit-sec-inp {
+  font-weight: 800;
+  color: var(--brand-teal);
+}
+.chk-edit-select {
+  background: var(--bg-layer-2);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: var(--text-main);
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 115px;
+}
+.chk-edit-move-sel {
+  color: var(--text-secondary);
+  max-width: 105px;
+}
+.chk-edit-mini-btn {
+  background: none;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .chk-edit-row {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .chk-edit-text-inp {
+    flex: 1 1 65%;
+  }
+  .chk-edit-select {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+}
