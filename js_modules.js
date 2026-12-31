@@ -8814,7 +8814,7 @@ introLine,
 ...bulletLines,
 '',
 'Thanks very much,',
-'Sombreros Mexican Products & Taqueria',
+'Sombreros Mexican Products & Kitchen',
 '1151 Homer St, Vancouver • (604) 879-3089'
 ].join('\n');
 }
@@ -9507,11 +9507,29 @@ applyActionToCombinedItems(_histManualModalItems.map(x => x.normKey), 'supplier'
 }
 const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const ccParam = ccAddr ? `&cc=${encodeURIComponent(ccAddr)}` : '';
-const url = isMobile
+const fallbackUrl = isMobile
 ? ('mail' + 'to:' + toAddr + '?subject=' + encodeURIComponent(subj) + ccParam + '&body=' + encodeURIComponent(bodyTxt))
 : ('ht' + 'tps:' + '/' + '/mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(toAddr) + ccParam + '&su=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(bodyTxt));
-if (isMobile) window.location.href = url;
-else window.open(url, '_blank', 'noopener,noreferrer');
+
+if (typeof callAppsScriptApi === 'function') {
+const win = !isMobile ? window.open('about:blank', '_blank') : null;
+if (typeof showTopToast === 'function') {
+showTopToast({ title: '✉ Creating Draft as orders@sombreros.ca…', message: `Preparing Gmail draft to ${toAddr}`, variant: 'ordered', durationMs: 2200 });
+}
+callAppsScriptApi('createOrderGmailDraft', { to: toAddr, cc: ccAddr, subject: subj, body: bodyTxt }, (res) => {
+const targetUrl = (res && res.ok && res.gmailUrl) ? res.gmailUrl : fallbackUrl;
+if (win && !win.closed) {
+win.location.href = targetUrl;
+} else if (isMobile) {
+window.location.href = targetUrl;
+} else {
+window.open(targetUrl, '_blank', 'noopener,noreferrer');
+}
+});
+} else {
+if (isMobile) window.location.href = fallbackUrl;
+else window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+}
 }
 });
 }
