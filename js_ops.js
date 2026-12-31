@@ -1018,25 +1018,58 @@ if (remainingToDistribute <= 0.001) return;
 const sessKey = getSessionStableKeyForAuphan(sess, idx);
 
 const sessCreated = Number(sess.createdAt || 0);
-if (recDateMs > 0 && sessCreated > 0 && recDateMs < (sessCreated - 6 * 3600 * 1000)) {
+const sessDateKey = String(sess.dateKey || '').slice(0, 10);
+if (recDateKey && sessDateKey) {
+if (recDateKey < sessDateKey) return;
+} else if (recDateMs > 0 && sessCreated > 0 && recDateMs < (sessCreated - 24 * 3600 * 1000)) {
 return;
 }
+
+const incId = String(entry.productId || '').trim();
+const incSku = String(entry.sku || '').trim();
+const incProdLow = String(entry.product || entry.name || '').trim().toLowerCase();
+const incProdNorm = (typeof normalizeAuphanText === 'function') ? normalizeAuphanText(incProdLow) : incProdLow;
 
 let touchedSession = false;
 Object.keys(sess.items).forEach(k => {
 if (remainingToDistribute <= 0.001) return;
 const kClean = tItem(k).toLowerCase();
 const kNorm = normalizeHubItemKeyForAuphan(k);
-const isNameMatch = (k === hubName || kClean === hubClean || (hubNormKey && kNorm === hubNormKey));
+let isNameMatch = (k === hubName || kClean === hubClean || (hubNormKey && kNorm === hubNormKey));
+let itemDivisor = divisor;
+if (!isNameMatch && typeof findAuphanLinkForHubItem === 'function') {
+const kLnkInfo = findAuphanLinkForHubItem(k);
+const kLnk = kLnkInfo && kLnkInfo.link;
+if (kLnk) {
+const lnkProdLow = String(kLnk.auphanProduct || '').trim().toLowerCase();
+const lnkProdNorm = (typeof normalizeAuphanText === 'function') ? normalizeAuphanText(lnkProdLow) : lnkProdLow;
+if (
+(incId && kLnk.auphanProductId && String(kLnk.auphanProductId) === incId) ||
+(incSku && kLnk.auphanSku && String(kLnk.auphanSku) === incSku) ||
+(incProdLow && lnkProdLow && lnkProdLow === incProdLow) ||
+(incProdNorm && lnkProdNorm && lnkProdNorm === incProdNorm)
+) {
+isNameMatch = true;
+const kPerHub = (typeof getLinkAuphanPerHub === 'function') ? getLinkAuphanPerHub(kLnk) : Number(kLnk.auphanPerHub || 1);
+if (kPerHub > 0) itemDivisor = kPerHub;
+}
+}
+}
 if (!isNameMatch) return;
+
+const itemEffQty = Math.round((rawQty / itemDivisor) * 100) / 100;
+const itemRemaining = itemDivisor !== divisor
+? Math.max(0, Math.round((itemEffQty - (alreadyUsedForSessions * (divisor / itemDivisor))) * 100) / 100)
+: remainingToDistribute;
+if (itemRemaining <= 0.001) return;
 
 const refKey = `${sessKey}__${k}`;
 const it = sess.items[k];
 if (!it || typeof it !== 'object') return;
-const orderedQty = Number(it.qty || effQty);
+const orderedQty = Number(it.qty || itemEffQty);
 if (orderedQty <= 0) return;
 
-const alreadyHasThisExactSync = Boolean(it.auphanMatchedInfo && it.auphanMatchedInfo.syncKey === syncKey && Number(it.auphanMatchedInfo.divisor || 1) === divisor);
+const alreadyHasThisExactSync = Boolean(it.auphanMatchedInfo && it.auphanMatchedInfo.syncKey === syncKey && Number(it.auphanMatchedInfo.divisor || 1) === itemDivisor);
 if (appliedSessionsMap[refKey] && alreadyHasThisExactSync && !isLegacyOrRatioChanged) return;
 
 let baseRec = Number(it.receivedQty || 0);
@@ -1044,7 +1077,7 @@ if (baseRec > 0 && baseRec < orderedQty) {
 const oldEff = Number((existingRec && existingRec.qty) || 0);
 if (it.auphanMatchedInfo && it.auphanMatchedInfo.syncKey === syncKey) {
 baseRec = Math.max(0, Math.round((baseRec - Number(it.auphanMatchedInfo.appliedQty || oldEff)) * 100) / 100);
-} else if (!it.auphanMatchedInfo && (isLegacyOrRatioChanged || prunedPhantomRef || (divisor > 1 && baseRec < orderedQty))) {
+} else if (!it.auphanMatchedInfo && (isLegacyOrRatioChanged || prunedPhantomRef || (itemDivisor > 1 && baseRec < orderedQty))) {
 // Cleanly clear stale pre-v166 partial (e.g., Avocado 0.42 from old 48/case default) before re-applying
 baseRec = 0;
 }
@@ -1053,10 +1086,10 @@ baseRec = 0;
 const needed = Math.max(0, Math.round((orderedQty - baseRec) * 100) / 100);
 if (needed <= 0) return;
 
-let proposedAdd = Math.min(needed, remainingToDistribute);
+let proposedAdd = Math.min(needed, itemRemaining);
 let newRec = Math.round((baseRec + proposedAdd) * 100) / 100;
 
-if (divisor > 1 && (baseRec + remainingToDistribute) >= orderedQty * 0.94) {
+if (itemDivisor > 1 && (baseRec + itemRemaining) >= orderedQty * 0.94) {
 newRec = orderedQty;
 proposedAdd = needed;
 }
@@ -4423,6 +4456,23 @@ b.innerText = String(requestedOrders.length);
 b.remove();
 }
 });
+const navExpEl = document.getElementById('nav-expiration');
+if (navExpEl) {
+navExpEl.style.position = 'relative';
+let eb = navExpEl.querySelector('.orders-unread-badge');
+const expBadgeCnt = _expiredCnt + _expReqCnt;
+if (expBadgeCnt > 0) {
+if (!eb) {
+eb = document.createElement('span');
+eb.className = 'orders-unread-badge';
+eb.style.cssText = 'position:absolute; top:4px; right:6px; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:#EF4444; color:#FFFFFF; font-size:10px; font-weight:900; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(239,68,68,0.5);';
+navExpEl.appendChild(eb);
+}
+eb.textContent = String(expBadgeCnt);
+} else if (eb) {
+eb.remove();
+}
+}
 if (typeof syncSidebarGroupNotificationBadges === 'function') syncSidebarGroupNotificationBadges();
 const ordersFeedEl = document.getElementById('admin-incoming-orders-feed');
 if (ordersFeedEl) {
@@ -10330,7 +10380,7 @@ const summary = grp.querySelector('summary');
 if (!summary) return;
 let total = 0;
 grp.querySelectorAll('.orders-unread-badge').forEach(badge => {
-const n = parseInt(badge.innerText || '0', 10);
+const n = parseInt((badge.textContent || badge.innerText || '0').trim(), 10);
 if (!isNaN(n) && n > 0) total += n;
 });
 let grpBadge = summary.querySelector('.mm-nav-group-alert-badge');
@@ -10342,7 +10392,7 @@ const chev = summary.querySelector('.mm-nav-chev-box');
 if (chev) summary.insertBefore(grpBadge, chev);
 else summary.appendChild(grpBadge);
 }
-grpBadge.innerText = String(total);
+grpBadge.textContent = String(total);
 } else if (grpBadge) {
 grpBadge.remove();
 }
