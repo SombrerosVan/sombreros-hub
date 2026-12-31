@@ -2655,6 +2655,7 @@ weeklyChecklistMeta,
 weeklyChecklistWeekKey,
 checklistStepAssignees,
 customChecklistSteps,
+customSopGuides: Array.isArray(window.customSopGuides) ? window.customSopGuides : [],
 checklistNotesState,
 checklistSubmissionsLog,
 checklistHistoryArchive,
@@ -2903,6 +2904,9 @@ checklistStepAssignees = data.checklistStepAssignees;
 if (data.customChecklistSteps && typeof data.customChecklistSteps === 'object') {
 customChecklistSteps = data.customChecklistSteps;
 if (typeof applyCustomChecklistStepsToModules_ === 'function') applyCustomChecklistStepsToModules_();
+}
+if (Array.isArray(data.customSopGuides)) {
+window.customSopGuides = data.customSopGuides;
 }
 const curWeekKeyRestore = getCurrentWeekMondayKey();
 if (data.weeklyChecklistWeekKey === curWeekKeyRestore) {
@@ -4419,6 +4423,7 @@ b.innerText = String(requestedOrders.length);
 b.remove();
 }
 });
+if (typeof syncSidebarGroupNotificationBadges === 'function') syncSidebarGroupNotificationBadges();
 const ordersFeedEl = document.getElementById('admin-incoming-orders-feed');
 if (ordersFeedEl) {
 if (!window.missingReRequestQueue) window.missingReRequestQueue = {};
@@ -10319,13 +10324,233 @@ renderReceivingSopManualCard();
 renderSopGuidesPage();
 }
 
+function syncSidebarGroupNotificationBadges() {
+document.querySelectorAll('details.mm-nav-group').forEach(grp => {
+const summary = grp.querySelector('summary');
+if (!summary) return;
+let total = 0;
+grp.querySelectorAll('.orders-unread-badge').forEach(badge => {
+const n = parseInt(badge.innerText || '0', 10);
+if (!isNaN(n) && n > 0) total += n;
+});
+let grpBadge = summary.querySelector('.mm-nav-group-alert-badge');
+if (total > 0) {
+if (!grpBadge) {
+grpBadge = document.createElement('span');
+grpBadge.className = 'mm-nav-group-alert-badge';
+const chev = summary.querySelector('.mm-nav-chev-box');
+if (chev) summary.insertBefore(grpBadge, chev);
+else summary.appendChild(grpBadge);
+}
+grpBadge.innerText = String(total);
+} else if (grpBadge) {
+grpBadge.remove();
+}
+});
+}
+
+let _sopActiveGuideId = null;
+let _sopLibraryCategory = 'all';
+let _sopLibrarySearch = '';
+
+function openSopLibraryGuide(guideId) {
+_sopActiveGuideId = guideId || null;
+renderSopGuidesPage();
+}
+
+function setSopLibraryCategory(cat) {
+_sopLibraryCategory = cat || 'all';
+renderSopGuidesPage();
+}
+
+function openAddCustomSopGuideModal() {
+const editorEl = document.getElementById('modal-editor-container');
+if (editorEl) {
+editorEl.style.display = 'block';
+editorEl.innerHTML = `
+<div style="display:flex; flex-direction:column; gap:9px;">
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Guide Title *</label>
+<input type="text" id="new-sop-title" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:13px;" placeholder="e.g. Opening Register & Cash Float Procedure">
+</div>
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Category</label>
+<select id="new-sop-cat" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 8px; font-size:12.5px;">
+<option value="inventory">Inventory &amp; Receiving</option>
+<option value="cashier">Cashier &amp; POS</option>
+<option value="kitchen">Kitchen &amp; Prep</option>
+<option value="operations">Store Operations</option>
+</select>
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Audience / Role</label>
+<input type="text" id="new-sop-role" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="All Staff / Cashier / Kitchen" value="All Staff">
+</div>
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Short Summary</label>
+<input type="text" id="new-sop-summary" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="1-sentence overview shown on the library card">
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Guide Content *</label>
+<textarea id="new-sop-body" class="notes-box" style="min-height:150px; margin-bottom:0; padding:8px 10px; font-size:12.5px; line-height:1.5;" placeholder="Paste or write step-by-step instructions here..."></textarea>
+</div>
+</div>`;
+}
+showModal({
+title: 'Add New Training Guide / SOP',
+text: 'Create a new guide inside your Training Guides library.',
+type: 'custom-editor',
+showCancel: true,
+confirmLabel: 'Save Guide ✓',
+onConfirm: () => {
+const title = String(document.getElementById('new-sop-title')?.value || '').trim();
+const body = String(document.getElementById('new-sop-body')?.value || '').trim();
+if (!title || !body) return;
+if (!Array.isArray(window.customSopGuides)) window.customSopGuides = [];
+window.customSopGuides.unshift({
+id: 'sop_custom_' + Date.now(),
+title,
+category: document.getElementById('new-sop-cat')?.value || 'operations',
+role: String(document.getElementById('new-sop-role')?.value || 'All Staff').trim(),
+summary: String(document.getElementById('new-sop-summary')?.value || '').trim() || body.slice(0, 110),
+body,
+updatedAt: Date.now(),
+author: currentLoggedInUser || 'Admin'
+});
+if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+renderSopGuidesPage();
+}
+});
+}
+
+function deleteCustomSopGuide(guideId) {
+if (!Array.isArray(window.customSopGuides)) return;
+window.customSopGuides = window.customSopGuides.filter(g => g.id !== guideId);
+_sopActiveGuideId = null;
+if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+renderSopGuidesPage();
+}
+
 function renderSopGuidesPage() {
 const pageSlot = document.getElementById('sop-guides-page-container');
 if (!pageSlot) return;
+
+// Reader View: Opened a specific guide
+if (_sopActiveGuideId === 'receiving-sop-manual') {
+pageSlot.innerHTML = `
+<div style="margin-bottom:12px;">
+<button type="button" onclick="openSopLibraryGuide(null)" class="sombreros-btn-outline-sm">← Back to All Training Guides</button>
+</div>
+<div id="sop-active-reader-slot"></div>`;
+const readerSlot = document.getElementById('sop-active-reader-slot');
 const prevOpen = _sopManualOpen;
 _sopManualOpen = true;
-renderReceivingSopManualCard(pageSlot);
+renderReceivingSopManualCard(readerSlot);
 _sopManualOpen = prevOpen;
+return;
+}
+
+if (_sopActiveGuideId) {
+const custom = (Array.isArray(window.customSopGuides) ? window.customSopGuides : []).find(g => g.id === _sopActiveGuideId);
+if (custom) {
+const isAdmin = typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser);
+const safeBody = escapeCashOutHtml(custom.body || '').replace(/\n/g, '<br>');
+pageSlot.innerHTML = `
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+<button type="button" onclick="openSopLibraryGuide(null)" class="sombreros-btn-outline-sm">← Back to All Training Guides</button>
+${isAdmin ? `<button type="button" onclick="deleteCustomSopGuide('${custom.id}')" class="sombreros-btn-outline-sm" style="color:var(--red-zone); border-color:rgba(239,68,68,0.45);">Delete Guide</button>` : ''}
+</div>
+<div class="training-card" style="padding:18px 20px; border-left:4px solid var(--brand-teal);">
+<div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--brand-teal); margin-bottom:4px;">${escapeCashOutHtml(custom.role || 'All Staff')}</div>
+<h3 style="margin:0 0 12px; font-size:18px; font-weight:900; color:var(--text-main);">${escapeCashOutHtml(custom.title)}</h3>
+<div style="font-size:13.5px; color:var(--text-secondary); line-height:1.65;">${safeBody}</div>
+</div>`;
+return;
+}
+_sopActiveGuideId = null;
+}
+
+// Library Index View (Scalable hub for dozens of guides!)
+const isAdmin = typeof isAdminUser === 'function' && isAdminUser(currentLoggedInUser);
+const builtInGuides = [
+{
+id: 'receiving-sop-manual',
+category: 'inventory',
+catLabel: 'Inventory & Receiving',
+accent: '#14B8A6',
+role: 'Cashier Manager · EN / ES',
+title: 'Receiving, Returns & Cost Verification SOP Manual',
+summary: '8-section official manual covering Auphan POS receiving, invoice cost verification, returns, damaged goods, and supplier credits.',
+action: `openSopLibraryGuide('receiving-sop-manual')`,
+cta: 'Open SOP Manual →'
+},
+{
+id: 'video-guides-link',
+category: 'videos',
+catLabel: 'Video Training',
+accent: '#38BDF8',
+role: 'All Staff',
+title: 'Shift Video Training Library',
+summary: 'Step-by-step walkthrough videos for Kitchen production, Cashier opening/closing, and store procedures.',
+action: `openFocusedVideoGuide(null)`,
+cta: 'Watch Videos →'
+}
+];
+
+const catLabels = { inventory: 'Inventory & Receiving', cashier: 'Cashier & POS', kitchen: 'Kitchen & Prep', operations: 'Store Operations', videos: 'Video Training' };
+const catColors = { inventory: '#14B8A6', cashier: '#F59E0B', kitchen: '#10B981', operations: '#A78BFA', videos: '#38BDF8' };
+
+const customCards = (Array.isArray(window.customSopGuides) ? window.customSopGuides : []).map(g => ({
+id: g.id,
+category: g.category || 'operations',
+catLabel: catLabels[g.category] || 'Store Operations',
+accent: catColors[g.category] || '#A78BFA',
+role: g.role || 'All Staff',
+title: g.title,
+summary: g.summary || '',
+action: `openSopLibraryGuide('${g.id}')`,
+cta: 'Open Guide →'
+}));
+
+const allGuides = builtInGuides.concat(customCards);
+const q = String(_sopLibrarySearch || '').trim().toLowerCase();
+const visible = allGuides.filter(g => {
+if (_sopLibraryCategory !== 'all' && g.category !== _sopLibraryCategory) return false;
+if (q && !(g.title.toLowerCase().includes(q) || g.summary.toLowerCase().includes(q) || g.catLabel.toLowerCase().includes(q))) return false;
+return true;
+});
+
+const catPill = (k, lbl) => `<button type="button" onclick="setSopLibraryCategory('${k}')" class="co-subtle-toggle-btn ${_sopLibraryCategory === k ? 'active-chip' : ''}" style="padding:4px 10px; font-size:11px;">${lbl}</button>`;
+
+const cardsHtml = visible.map(g => `
+<div class="sop-lib-card" onclick="${g.action}" style="border-left:4px solid ${g.accent};">
+<div>
+<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+<span style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:${g.accent};">${escapeCashOutHtml(g.catLabel)}</span>
+<span style="font-size:10px; font-weight:700; color:var(--text-muted);">${escapeCashOutHtml(g.role)}</span>
+</div>
+<div style="font-size:15px; font-weight:900; color:var(--text-main); margin-bottom:6px; line-height:1.25;">${escapeCashOutHtml(g.title)}</div>
+<div style="font-size:12px; color:var(--text-secondary); line-height:1.45;">${escapeCashOutHtml(g.summary)}</div>
+</div>
+<div style="font-size:11.5px; font-weight:800; color:${g.accent}; padding-top:4px;">${g.cta}</div>
+</div>`).join('');
+
+pageSlot.innerHTML = `
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+<input type="text" value="${escapeCashOutHtml(_sopLibrarySearch)}" oninput="_sopLibrarySearch = this.value; renderSopGuidesPage();" class="notes-box" style="flex:1; min-width:200px; min-height:36px; margin-bottom:0; padding:6px 11px; font-size:12.5px;" placeholder="Search training guides & SOPs…">
+${isAdmin ? `<button type="button" onclick="openAddCustomSopGuideModal()" class="sombreros-btn-outline-sm" style="border-color:var(--brand-teal); color:var(--brand-teal); font-weight:800;">+ Add New Guide</button>` : ''}
+</div>
+<div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+${catPill('all', `All Guides (${allGuides.length})`)}
+${catPill('inventory', 'Inventory & Receiving')}
+${catPill('cashier', 'Cashier & POS')}
+${catPill('kitchen', 'Kitchen & Prep')}
+${catPill('operations', 'Store Operations')}
+${catPill('videos', 'Video Training')}
+</div>
+<div class="sop-lib-grid">${cardsHtml || '<div style="font-size:12.5px; color:var(--text-muted); padding:16px;">No training guides match your filter yet.</div>'}</div>`;
 }
 
 function renderReceivingSopManualCard(customTargetEl) {
