@@ -28909,3 +28909,121 @@ function renderBusinessInsightsPage() {
     });
   }
 }
+
+
+// =========================================================================
+// v284: AUPHAN RECEIVING EXPIRY DATE AUTO-SYNC -> EXPIRATION CONTROL
+// =========================================================================
+function parseAuphanExpDateClientIso_(rawVal) {
+  const s = String(rawVal || '').trim();
+  if (!s || s === '-' || s === 'N/A') return '';
+  const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (mIso) return `${mIso[1]}-${String(Number(mIso[2])).padStart(2, '0')}-${String(Number(mIso[3])).padStart(2, '0')}`;
+  const months = {
+    jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03',
+    apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07',
+    aug: '08', august: '08', sep: '09', sept: '09', september: '09',
+    oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12'
+  };
+  const mText = s.match(/^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if (mText) {
+    const mm = months[mText[1].toLowerCase()];
+    if (mm) return `${mText[3]}-${mm}-${String(Number(mText[2])).padStart(2, '0')}`;
+  }
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime()) && dt.getFullYear() >= 2020 && dt.getFullYear() <= 2045) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function syncExpiryDatesFromAuphanReceiving_(entries, opts = {}) {
+  if (!Array.isArray(entries) || entries.length === 0) return { added: 0, updated: 0, totalWithExp: 0 };
+  if (!Array.isArray(expirationItems)) expirationItems = [];
+
+  const normProd = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const existingByKey = {};
+  expirationItems.forEach(it => {
+    if (!it) return;
+    const expK = String(it.expiryDate || '').slice(0, 10);
+    if (!expK) return;
+    const pKey = normProd(it.product) + '|' + expK;
+    existingByKey[pKey] = it;
+    const skuClean = String(it.sku || it.barcode || '').trim();
+    if (skuClean) existingByKey['sku:' + skuClean + '|' + expK] = it;
+  });
+
+  let added = 0;
+  let updated = 0;
+  let totalWithExp = 0;
+
+  entries.forEach(entry => {
+    if (!entry) return;
+    const expIso = parseAuphanExpDateClientIso_(entry.expiryDate || entry.expiryDateRaw || entry.expDate || entry.exp_date || '');
+    if (!expIso) return;
+    const prodName = String(entry.product || entry.name || '').trim();
+    if (!prodName) return;
+    totalWithExp++;
+
+    const sku = String(entry.sku || '').trim();
+    const pKey = normProd(prodName) + '|' + expIso;
+    const skuKey = sku ? ('sku:' + sku + '|' + expIso) : '';
+    const existing = (skuKey && existingByKey[skuKey]) || existingByKey[pKey] || null;
+
+    if (existing) {
+      let changed = false;
+      if (sku && !existing.barcode) { existing.barcode = sku; changed = true; }
+      if (sku && !existing.sku) { existing.sku = sku; changed = true; }
+      if (entry.supplier && !existing.supplier) { existing.supplier = entry.supplier; changed = true; }
+      if (entry.receiveDate && !existing.receiveDate) { existing.receiveDate = entry.receiveDate; changed = true; }
+      if (changed) updated++;
+    } else {
+      const safeKey = String(entry.syncKey || (prodName + '_' + expIso)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+      const newItem = {
+        id: 'exp_auphan_' + safeKey + '_' + expIso.replace(/-/g, ''),
+        product: prodName,
+        barcode: sku,
+        sku: sku,
+        qty: Math.max(1, Math.round(Number(entry.qty || 1))),
+        expiryDate: expIso,
+        area: 'Auphan Receiving',
+        shelfProfile: (typeof classifyProductShelfProfile === 'function') ? classifyProductShelfProfile(prodName) : 'standard',
+        status: 'active',
+        source: 'auphan_receiving',
+        receiveId: String(entry.receiveId || ''),
+        receiveDate: String(entry.receiveDate || ''),
+        supplier: String(entry.supplier || ''),
+        addedBy: 'Auphan POS',
+        addedAt: Date.now()
+      };
+      expirationItems.push(newItem);
+      existingByKey[pKey] = newItem;
+      if (skuKey) existingByKey[skuKey] = newItem;
+      added++;
+    }
+  });
+
+  if (added > 0 || updated > 0) {
+    expirationItems.sort((a, b) => String(a.expiryDate || '').localeCompare(String(b.expiryDate || '')));
+    if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+    if (document.getElementById('view-expiration')?.classList.contains('active') && typeof renderExpirationView === 'function') {
+      renderExpirationView();
+    }
+  }
+
+  if (!opts.silent && added > 0 && typeof showTopToast === 'function') {
+    showTopToast({
+      title: `📅 Synced ${added} Expiry Date${added === 1 ? '' : 's'}`,
+      message: `Imported ${added} new batch${added === 1 ? '' : 'es'} from Auphan Receiving into Expiration Control.`,
+      variant: 'ordered',
+      durationMs: 3200
+    });
+  }
+  return { added, updated, totalWithExp };
+}
+
+function syncAuphanExpiryDatesNow(daysBack = 30) {
+  if (typeof pullReceivingFromAuphanAPI === 'function') {
+    pullReceivingFromAuphanAPI(daysBack, false, { silent: false });
+  }
+}

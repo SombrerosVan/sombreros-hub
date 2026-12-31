@@ -898,6 +898,9 @@ return;
 }
 const entries = Array.isArray(res.items) ? res.items : [];
 auphanLastPulledReceiving = entries;
+if (typeof syncExpiryDatesFromAuphanReceiving_ === 'function') {
+try { syncExpiryDatesFromAuphanReceiving_(entries, { silent: isSilent, expDateColId: res.expDateColId || '' }); } catch (e) {}
+}
 applyAuphanLiveReceivingEntries(entries, `Auphan API (${res.startDate || '14d'})`, showSummaryModal, { silent: isSilent });
 };
 
