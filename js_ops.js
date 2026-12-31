@@ -2689,6 +2689,7 @@ weeklyChecklistWeekKey,
 checklistStepAssignees,
 customChecklistSteps,
 customSopGuides: Array.isArray(window.customSopGuides) ? window.customSopGuides : [],
+roscaPreOrders: Array.isArray(window.roscaPreOrders) ? window.roscaPreOrders : [],
 checklistNotesState,
 checklistSubmissionsLog,
 checklistHistoryArchive,
@@ -2940,6 +2941,9 @@ if (typeof applyCustomChecklistStepsToModules_ === 'function') applyCustomCheckl
 }
 if (Array.isArray(data.customSopGuides)) {
 window.customSopGuides = data.customSopGuides;
+}
+if (Array.isArray(data.roscaPreOrders)) {
+window.roscaPreOrders = data.roscaPreOrders;
 }
 const curWeekKeyRestore = getCurrentWeekMondayKey();
 if (data.weeklyChecklistWeekKey === curWeekKeyRestore) {
@@ -10347,6 +10351,7 @@ renderAdminCommandCenter = function() {
 const res = _origCC276.apply(this, arguments);
 try {
 renderAdminTopKitchenStockCard();
+if (typeof renderAdminRoscaPreOrdersCard === 'function') renderAdminRoscaPreOrdersCard();
 setTimeout(consolidateSecondaryAdminHomeWidgets_, 80);
 setTimeout(consolidateSecondaryAdminHomeWidgets_, 450);
 } catch (e) {}
@@ -10373,6 +10378,64 @@ _sopManualLang = lang === 'en' ? 'en' : 'es';
 _sopManualOpen = true;
 renderReceivingSopManualCard();
 renderSopGuidesPage();
+}
+
+function updateRoscaPreOrderStatus(orderId, nextStatus) {
+if (!Array.isArray(window.roscaPreOrders)) return;
+const target = window.roscaPreOrders.find(o => o && o.id === orderId);
+if (!target) return;
+target.status = nextStatus;
+target.updatedAt = Date.now();
+if (nextStatus === 'paid') target.paidAt = Date.now();
+if (nextStatus === 'picked_up') target.pickedUpAt = Date.now();
+if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+renderAdminRoscaPreOrdersCard();
+}
+
+function renderAdminRoscaPreOrdersCard() {
+const anchor = document.getElementById('admin-kitchen-stock-top-card');
+if (!anchor || !anchor.parentNode) return;
+let card = document.getElementById('admin-rosca-preorders-card');
+const list = (Array.isArray(window.roscaPreOrders) ? window.roscaPreOrders : []).filter(o => o && o.status !== 'cancelled');
+if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin' || list.length === 0) {
+if (card) card.style.display = 'none';
+return;
+}
+if (!card) {
+card = document.createElement('div');
+card.id = 'admin-rosca-preorders-card';
+card.className = 'levels-widget';
+card.style.cssText = 'max-width:100%; margin:0 0 12px 0; border-left:4px solid #F59E0B; padding:12px 14px;';
+anchor.parentNode.insertBefore(card, anchor);
+}
+card.style.display = '';
+const paidQty = list.filter(o => o.status === 'paid' || o.status === 'picked_up').reduce((s, o) => s + Number(o.qty || 1), 0);
+const pendingQty = list.filter(o => o.status === 'pending_etransfer').reduce((s, o) => s + Number(o.qty || 1), 0);
+const rowsHtml = list.map(o => {
+const isPaid = o.status === 'paid';
+const isDone = o.status === 'picked_up';
+const badge = isDone
+? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:var(--green-zone); padding:2px 7px; border-radius:999px;">✓ Picked Up</span>`
+: (isPaid
+? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:#38BDF8; padding:2px 7px; border-radius:999px;">✓ e-Transfer Paid</span>`
+: `<span style="font-size:10px; font-weight:900; color:var(--amber-zone); background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); padding:2px 7px; border-radius:999px;">⏳ Pending e-Transfer</span>`);
+const actions = isDone ? '' : (isPaid
+? `<button type="button" onclick="updateRoscaPreOrderStatus('${o.id}', 'picked_up')" style="padding:4px 9px; border-radius:6px; font-size:11px; font-weight:800; cursor:pointer; background:var(--green-zone); border:none; color:#0F172A;">✓ Picked Up</button>`
+: `<button type="button" onclick="updateRoscaPreOrderStatus('${o.id}', 'paid')" style="padding:4px 9px; border-radius:6px; font-size:11px; font-weight:800; cursor:pointer; background:#38BDF8; border:none; color:#0F172A;">✓ Mark Paid</button>
+   <button type="button" onclick="updateRoscaPreOrderStatus('${o.id}', 'cancelled')" style="padding:4px 7px; border-radius:6px; font-size:11px; font-weight:800; cursor:pointer; background:none; border:1px solid rgba(239,68,68,0.45); color:var(--red-zone);">✕</button>`);
+return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; margin-bottom:5px; font-size:12px;">
+<div>
+<strong style="color:var(--text-main);">${escapeCashOutHtml(o.name)}</strong> · <strong style="color:#F59E0B;">${o.qty}× ($${Number(o.total || 0).toFixed(0)})</strong> · <span style="color:var(--text-secondary);">${escapeCashOutHtml(o.pickupDay || '')}</span>
+<div style="font-size:10.5px; color:var(--text-muted);">${escapeCashOutHtml(o.refCode || '')} · ${escapeCashOutHtml(o.phone || '')} · ${escapeCashOutHtml(o.email || '')}${o.notes ? ' · ' + escapeCashOutHtml(o.notes) : ''}</div>
+</div>
+<div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">${badge}${actions}</div>
+</div>`;
+}).join('');
+card.innerHTML = `
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+<div style="font-size:13px; font-weight:900; color:#F59E0B;">👑 Rosca de Reyes Pre-Orders (${paidQty} Paid · ${pendingQty} Pending e-Transfer)</div>
+</div>
+${rowsHtml}`;
 }
 
 function syncSidebarGroupNotificationBadges() {
