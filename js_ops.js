@@ -10392,12 +10392,93 @@ if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
 renderAdminRoscaPreOrdersCard();
 }
 
+function openAddManualRoscaPreOrderModal() {
+const editorEl = document.getElementById('modal-editor-container');
+if (editorEl) {
+editorEl.style.display = 'block';
+editorEl.innerHTML = `
+<div style="display:flex; flex-direction:column; gap:9px;">
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Customer Name *</label>
+<input type="text" id="hub-rosca-name" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:13px;" placeholder="Full name">
+</div>
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Phone</label>
+<input type="text" id="hub-rosca-phone" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="(604) ...">
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Email</label>
+<input type="text" id="hub-rosca-email" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="email@...">
+</div>
+</div>
+<div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Qty ($35 ea)</label>
+<input type="number" id="hub-rosca-qty" min="1" max="20" value="1" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:13px; font-weight:800;">
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Pickup Day</label>
+<select id="hub-rosca-pickup" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 8px; font-size:12px;">
+<option value="Sunday, Jan 3">Sun, Jan 3</option>
+<option value="Monday, Jan 4">Mon, Jan 4</option>
+<option value="Tuesday, Jan 5">Tue, Jan 5</option>
+<option value="Wednesday, Jan 6 (Día de Reyes)">Wed, Jan 6</option>
+</select>
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Payment Status</label>
+<select id="hub-rosca-status" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 8px; font-size:12px;">
+<option value="paid">✓ Paid (Cash / Card / e-Transfer)</option>
+<option value="pending_etransfer">⏳ Pending e-Transfer</option>
+</select>
+</div>
+</div>
+<div>
+<label style="display:block; font-size:11px; font-weight:800; color:var(--text-secondary); margin-bottom:3px;">Notes (Optional)</label>
+<input type="text" id="hub-rosca-notes" class="notes-box" style="min-height:36px; margin-bottom:0; padding:6px 10px; font-size:12.5px;" placeholder="e.g. Paid in store with cash">
+</div>
+</div>`;
+}
+showModal({
+title: '👑 Add Rosca de Reyes Pre-Order',
+text: 'Log a phone or in-store Rosca de Reyes reservation.',
+type: 'custom-editor',
+showCancel: true,
+confirmLabel: 'Save Pre-Order ✓',
+onConfirm: () => {
+const name = String(document.getElementById('hub-rosca-name')?.value || '').trim();
+if (!name) return;
+const qty = Math.max(1, Math.min(20, parseInt(document.getElementById('hub-rosca-qty')?.value || '1', 10) || 1));
+if (!Array.isArray(window.roscaPreOrders)) window.roscaPreOrders = [];
+window.roscaPreOrders.unshift({
+id: 'rosca_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+refCode: 'ROSCA-' + String(Math.floor(1000 + Math.random() * 9000)),
+name,
+phone: String(document.getElementById('hub-rosca-phone')?.value || '').trim(),
+email: String(document.getElementById('hub-rosca-email')?.value || '').trim(),
+qty,
+unitPrice: 35,
+total: qty * 35,
+pickupDay: String(document.getElementById('hub-rosca-pickup')?.value || 'Sunday, Jan 3').trim(),
+notes: String(document.getElementById('hub-rosca-notes')?.value || '').trim(),
+status: String(document.getElementById('hub-rosca-status')?.value || 'paid'),
+createdAt: Date.now(),
+updatedAt: Date.now()
+});
+if (typeof saveSombrerosState === 'function') saveSombrerosState(true);
+renderAdminRoscaPreOrdersCard();
+}
+});
+}
+
 function renderAdminRoscaPreOrdersCard() {
 const anchor = document.getElementById('admin-kitchen-stock-top-card');
 if (!anchor || !anchor.parentNode) return;
 let card = document.getElementById('admin-rosca-preorders-card');
 const list = (Array.isArray(window.roscaPreOrders) ? window.roscaPreOrders : []).filter(o => o && o.status !== 'cancelled');
-if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin' || list.length === 0) {
+const isPromoWindow = Date.now() <= new Date('2027-01-10T23:59:59-08:00').getTime();
+if (!isAdminUser(currentLoggedInUser) || currentAdminWorkspaceMode !== 'admin' || (!isPromoWindow && list.length === 0)) {
 if (card) card.style.display = 'none';
 return;
 }
@@ -10411,13 +10492,17 @@ anchor.parentNode.insertBefore(card, anchor);
 card.style.display = '';
 const paidQty = list.filter(o => o.status === 'paid' || o.status === 'picked_up').reduce((s, o) => s + Number(o.qty || 1), 0);
 const pendingQty = list.filter(o => o.status === 'pending_etransfer').reduce((s, o) => s + Number(o.qty || 1), 0);
-const rowsHtml = list.map(o => {
+const pickedUpQty = list.filter(o => o.status === 'picked_up').reduce((s, o) => s + Number(o.qty || 1), 0);
+const totalQty = paidQty + pendingQty;
+const rowsHtml = list.length === 0
+? `<div style="font-size:12px; color:var(--text-muted); padding:8px 10px; background:var(--bg-dark); border:1px dashed var(--card-border); border-radius:8px;">No pre-orders yet — orders submitted on <strong>sombreros.ca</strong> appear here automatically, or tap <strong>+ Add Pre-Order</strong> to log a phone/in-store reservation.</div>`
+: list.map(o => {
 const isPaid = o.status === 'paid';
 const isDone = o.status === 'picked_up';
 const badge = isDone
 ? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:var(--green-zone); padding:2px 7px; border-radius:999px;">✓ Picked Up</span>`
 : (isPaid
-? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:#38BDF8; padding:2px 7px; border-radius:999px;">✓ e-Transfer Paid</span>`
+? `<span style="font-size:10px; font-weight:900; color:#0F172A; background:#38BDF8; padding:2px 7px; border-radius:999px;">✓ Paid</span>`
 : `<span style="font-size:10px; font-weight:900; color:var(--amber-zone); background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); padding:2px 7px; border-radius:999px;">⏳ Pending e-Transfer</span>`);
 const actions = isDone ? '' : (isPaid
 ? `<button type="button" onclick="updateRoscaPreOrderStatus('${o.id}', 'picked_up')" style="padding:4px 9px; border-radius:6px; font-size:11px; font-weight:800; cursor:pointer; background:var(--green-zone); border:none; color:#0F172A;">✓ Picked Up</button>`
@@ -10426,16 +10511,28 @@ const actions = isDone ? '' : (isPaid
 return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 9px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:8px; margin-bottom:5px; font-size:12px;">
 <div>
 <strong style="color:var(--text-main);">${escapeCashOutHtml(o.name)}</strong> · <strong style="color:#F59E0B;">${o.qty}× ($${Number(o.total || 0).toFixed(0)})</strong> · <span style="color:var(--text-secondary);">${escapeCashOutHtml(o.pickupDay || '')}</span>
-<div style="font-size:10.5px; color:var(--text-muted);">${escapeCashOutHtml(o.refCode || '')} · ${escapeCashOutHtml(o.phone || '')} · ${escapeCashOutHtml(o.email || '')}${o.notes ? ' · ' + escapeCashOutHtml(o.notes) : ''}</div>
+<div style="font-size:10.5px; color:var(--text-muted);">${escapeCashOutHtml(o.refCode || '')}${o.phone ? ' · ' + escapeCashOutHtml(o.phone) : ''}${o.email ? ' · ' + escapeCashOutHtml(o.email) : ''}${o.notes ? ' · ' + escapeCashOutHtml(o.notes) : ''}</div>
 </div>
 <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">${badge}${actions}</div>
 </div>`;
 }).join('');
 card.innerHTML = `
-<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-<div style="font-size:13px; font-weight:900; color:#F59E0B;">👑 Rosca de Reyes Pre-Orders (${paidQty} Paid · ${pendingQty} Pending e-Transfer)</div>
+<details ${list.length > 0 ? 'open' : ''}>
+<summary style="list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<div style="display:flex; align-items:center; flex-wrap:wrap; gap:7px;">
+<span style="font-size:13px; font-weight:900; color:#F59E0B;">👑 Rosca de Reyes Pre-Orders</span>
+<span style="font-size:10.5px; font-weight:900; padding:1px 8px; border-radius:999px; background:rgba(56,189,248,0.16); color:#38BDF8; border:1px solid rgba(56,189,248,0.45);">${paidQty} Paid</span>
+<span style="font-size:10.5px; font-weight:900; padding:1px 8px; border-radius:999px; background:rgba(245,158,11,0.16); color:#F59E0B; border:1px solid rgba(245,158,11,0.45);">${pendingQty} Pending</span>
+${pickedUpQty > 0 ? `<span style="font-size:10.5px; font-weight:900; padding:1px 8px; border-radius:999px; background:rgba(16,185,129,0.16); color:var(--green-zone); border:1px solid rgba(16,185,129,0.45);">${pickedUpQty} Picked Up</span>` : ''}
+<span style="font-size:10.5px; color:var(--text-muted); font-weight:700;">(${totalQty} total)</span>
 </div>
-${rowsHtml}`;
+<div style="display:inline-flex; align-items:center; gap:7px;">
+<button type="button" onclick="event.preventDefault(); event.stopPropagation(); openAddManualRoscaPreOrderModal();" style="padding:4px 10px; border-radius:7px; font-size:11px; font-weight:800; cursor:pointer; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.5); color:#F59E0B;">+ Add Pre-Order</button>
+<span style="font-size:12px; color:var(--text-muted); font-weight:800;">▾</span>
+</div>
+</summary>
+<div style="margin-top:9px;">${rowsHtml}</div>
+</details>`;
 }
 
 function syncSidebarGroupNotificationBadges() {
