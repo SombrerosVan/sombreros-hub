@@ -4451,7 +4451,7 @@ b.className = 'orders-unread-badge';
 b.style.cssText = 'position:absolute; top:4px; right:6px; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:#EF4444; color:#FFFFFF; font-size:10px; font-weight:900; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(239,68,68,0.5);';
 el.appendChild(b);
 }
-b.innerText = String(requestedOrders.length);
+b.textContent = String(requestedOrders.length);
 } else if (b) {
 b.remove();
 }
@@ -4460,7 +4460,8 @@ const navExpEl = document.getElementById('nav-expiration');
 if (navExpEl) {
 navExpEl.style.position = 'relative';
 let eb = navExpEl.querySelector('.orders-unread-badge');
-const expBadgeCnt = _expiredCnt + _expReqCnt;
+const _navExpStats = (typeof getExpirationStats === 'function') ? getExpirationStats() : { expiredCount: 0, requestsCount: 0 };
+const expBadgeCnt = Number(_navExpStats.expiredCount || 0) + Number(_navExpStats.requestsCount || 0);
 if (expBadgeCnt > 0) {
 if (!eb) {
 eb = document.createElement('span');

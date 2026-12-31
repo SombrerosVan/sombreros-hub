@@ -25011,13 +25011,14 @@ function handleProductPriceSearchEnter() {
   loadAndRenderSelectedProductPriceHistory(true);
 }
 
-function selectProductForPriceGraph(itemKey) {
+function selectProductForPriceGraph(itemKey, preselectSupplier) {
   const pool = getPriceGraphProductPool_();
   const found = pool.find(it => it.key === itemKey);
   if (!found) return;
   _pphSelectedItem = Object.assign({}, found, {
     preferFreshProduce: isBareFreshProduceQueryV214_(found.product) || /\b(kg|kilo|produce)\b/i.test(found.product + ' ' + (found.category || ''))
   });
+  _pphSupplierFilter = (preselectSupplier && preselectSupplier !== 'ALL') ? String(preselectSupplier).trim() : 'ALL';
   _pphSearchQuery = found.product;
   _miActiveTab = 'graph';
   const drop = document.getElementById('pph-search-results');
@@ -25041,7 +25042,10 @@ function selectQuickProductPresetForGraph(keyword) {
   }
 }
 
-function jumpToProductGraphFromSpike(prodName, prodId, sku) {
+function jumpToProductGraphFromSpike(prodName, prodId, sku, preselectSupplier) {
+  const targetSup = (preselectSupplier && preselectSupplier !== 'ALL')
+    ? String(preselectSupplier).trim()
+    : ((_miSpikesSupplier && _miSpikesSupplier !== 'ALL') ? String(_miSpikesSupplier).trim() : 'ALL');
   const pool = getPriceGraphProductPool_();
   const hit = pool.find(it =>
     (prodId && it.productId === prodId) ||
@@ -25049,7 +25053,7 @@ function jumpToProductGraphFromSpike(prodName, prodId, sku) {
     (prodName && it.product.toLowerCase() === String(prodName).toLowerCase())
   );
   if (hit) {
-    selectProductForPriceGraph(hit.key);
+    selectProductForPriceGraph(hit.key, targetSup);
     return;
   }
   _pphSelectedItem = {
@@ -25057,12 +25061,13 @@ function jumpToProductGraphFromSpike(prodName, prodId, sku) {
     productId: String(prodId || ''),
     sku: String(sku || ''),
     product: String(prodName || ''),
-    supplier: '',
+    supplier: targetSup !== 'ALL' ? targetSup : '',
     category: '',
     retailPrice: 0,
     avgCost: 0,
     stock: null
   };
+  _pphSupplierFilter = targetSup;
   _pphSearchQuery = _pphSelectedItem.product;
   _miActiveTab = 'graph';
   loadAndRenderSelectedProductPriceHistory(false);
@@ -25423,6 +25428,14 @@ function loadAndRenderSelectedProductPriceHistory(forceRefresh) {
   });
 }
 
+var _pphSupplierFilter = 'ALL';
+function setProductPriceSupplierFilter(supName) {
+  _pphSupplierFilter = supName || 'ALL';
+  if (window._pphLastRes) {
+    renderProductPriceChartFromData(window._pphLastRes);
+  }
+}
+
 function renderProductPriceChartFromData(res) {
   const summaryEl = document.getElementById('pph-kpi-summary');
   const canvas = document.getElementById('pph-history-canvas');
@@ -25436,14 +25449,56 @@ function renderProductPriceChartFromData(res) {
   const serverPts = (res && Array.isArray(res.points)) ? res.points : [];
 
   const seen = new Set();
-  const merged = [];
+  const mergedAll = [];
   serverPts.concat(localPts).forEach(p => {
     if (!p || !p.dateKey) return;
-    const sig = String(p.dateKey) + '|' + Number(p.supplierCost || 0).toFixed(2);
+    const supNorm = String(p.supplier || 'Cash Purchases').trim();
+    const sig = String(p.dateKey) + '|' + supNorm.toLowerCase() + '|' + Number(p.supplierCost || 0).toFixed(2);
     if (seen.has(sig)) return;
     seen.add(sig);
-    merged.push(p);
+    mergedAll.push(Object.assign({}, p, { supplier: supNorm }));
   });
+
+  // Save latest response for instant supplier switching without re-fetching
+  window._pphLastRes = res;
+
+  // Build supplier filter bar right above summary cards
+  const supCounts = {};
+  mergedAll.forEach(p => {
+    const s = String(p.supplier || 'Cash Purchases').trim() || 'Cash Purchases';
+    supCounts[s] = (supCounts[s] || 0) + 1;
+  });
+  const supNames = Object.keys(supCounts).sort((a, b) => (supCounts[b] - supCounts[a]) || a.localeCompare(b));
+  if (typeof window._pphSupplierFilter === 'undefined') window._pphSupplierFilter = 'ALL';
+  if (_pphSupplierFilter !== 'ALL' && !supNames.some(s => s.toLowerCase() === String(_pphSupplierFilter).toLowerCase())) {
+    _pphSupplierFilter = 'ALL';
+  }
+  let supBarEl = document.getElementById('pph-supplier-filter-bar');
+  if (!supBarEl && summaryEl && summaryEl.parentNode) {
+    supBarEl = document.createElement('div');
+    supBarEl.id = 'pph-supplier-filter-bar';
+    supBarEl.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px;';
+    summaryEl.parentNode.insertBefore(supBarEl, summaryEl);
+  }
+  if (supBarEl) {
+    if (supNames.length > 0) {
+      supBarEl.style.display = 'flex';
+      const activeLow = String(_pphSupplierFilter || 'ALL').toLowerCase();
+      const allBtn = `<button type="button" class="co-subtle-toggle-btn ${activeLow === 'all' ? 'active-chip' : ''}" style="padding:3px 9px; font-size:11px;" onclick="setProductPriceSupplierFilter('ALL')">All Suppliers (${mergedAll.length})</button>`;
+      const supBtns = supNames.map(s => {
+        const escS = s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const isAct = activeLow === s.toLowerCase();
+        return `<button type="button" class="co-subtle-toggle-btn ${isAct ? 'active-chip' : ''}" style="padding:3px 9px; font-size:11px;" onclick="setProductPriceSupplierFilter('${escS}')">${escapeCashOutHtml(s)} (${supCounts[s]})</button>`;
+      }).join('');
+      supBarEl.innerHTML = `<span style="font-size:10.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-right:2px;">Filter Supplier:</span>${allBtn}${supBtns}`;
+    } else {
+      supBarEl.style.display = 'none';
+    }
+  }
+
+  const merged = (_pphSupplierFilter && _pphSupplierFilter !== 'ALL')
+    ? mergedAll.filter(p => String(p.supplier || '').trim().toLowerCase() === String(_pphSupplierFilter).toLowerCase())
+    : mergedAll.slice();
 
   const usedFallbackOnly = merged.length === 0;
   const fallbackAvgCost = Number((res && res.currentAvgCost) || (item && item.avgCost) || 0);
@@ -26199,7 +26254,7 @@ function renderMarginIntelView() {
                   </div>
                   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11.5px; color:var(--text-muted);">
                     <div>$${Number(sp.firstCost).toFixed(2)} (${escapeCashOutHtml(sp.firstDate)}) ➔ <strong style="color:var(--amber-zone);">$${Number(sp.latestCost).toFixed(2)}</strong> (${escapeCashOutHtml(sp.latestDate)}) · <strong>${sp.invoiceCount} invoices</strong>${sp.spanDays > 0 ? (' over ' + sp.spanDays + 'd') : ''} ${mixedBadge}</div>
-                    <button type="button" class="co-subtle-toggle-btn" style="padding:3px 9px; font-size:10.5px;" onclick="jumpToProductGraphFromSpike('${escN}','${escId}','${escSku}')">📈 Graph</button>
+                    <button type="button" class="co-subtle-toggle-btn" style="padding:3px 9px; font-size:10.5px;" onclick="jumpToProductGraphFromSpike('${escN}','${escId}','${escSku}','${escapeCashOutHtml(sp.supplier || '').replace(/'/g, "\\'")}')">📈 Graph</button>
                   </div>
                 </div>`;
               }).join('')}</div>`
@@ -27251,14 +27306,56 @@ function renderInlineProductSupplierCostFromData_(res, fallbackItem) {
   const localPts = (typeof collectLocalPricePointsForItem_ === 'function') ? collectLocalPricePointsForItem_(fallbackItem) : [];
 
   const seen = new Set();
-  const merged = [];
+  const mergedAll = [];
   serverPts.concat(localPts).forEach(p => {
     if (!p || !p.dateKey) return;
-    const sig = String(p.dateKey) + '|' + Number(p.supplierCost || 0).toFixed(2);
+    const supNorm = String(p.supplier || 'Cash Purchases').trim();
+    const sig = String(p.dateKey) + '|' + supNorm.toLowerCase() + '|' + Number(p.supplierCost || 0).toFixed(2);
     if (seen.has(sig)) return;
     seen.add(sig);
-    merged.push(p);
+    mergedAll.push(Object.assign({}, p, { supplier: supNorm }));
   });
+
+  // Save latest response for instant supplier switching without re-fetching
+  window._pphLastRes = res;
+
+  // Build supplier filter bar right above summary cards
+  const supCounts = {};
+  mergedAll.forEach(p => {
+    const s = String(p.supplier || 'Cash Purchases').trim() || 'Cash Purchases';
+    supCounts[s] = (supCounts[s] || 0) + 1;
+  });
+  const supNames = Object.keys(supCounts).sort((a, b) => (supCounts[b] - supCounts[a]) || a.localeCompare(b));
+  if (typeof window._pphSupplierFilter === 'undefined') window._pphSupplierFilter = 'ALL';
+  if (_pphSupplierFilter !== 'ALL' && !supNames.some(s => s.toLowerCase() === String(_pphSupplierFilter).toLowerCase())) {
+    _pphSupplierFilter = 'ALL';
+  }
+  let supBarEl = document.getElementById('pph-supplier-filter-bar');
+  if (!supBarEl && summaryEl && summaryEl.parentNode) {
+    supBarEl = document.createElement('div');
+    supBarEl.id = 'pph-supplier-filter-bar';
+    supBarEl.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--card-border); border-radius:9px;';
+    summaryEl.parentNode.insertBefore(supBarEl, summaryEl);
+  }
+  if (supBarEl) {
+    if (supNames.length > 0) {
+      supBarEl.style.display = 'flex';
+      const activeLow = String(_pphSupplierFilter || 'ALL').toLowerCase();
+      const allBtn = `<button type="button" class="co-subtle-toggle-btn ${activeLow === 'all' ? 'active-chip' : ''}" style="padding:3px 9px; font-size:11px;" onclick="setProductPriceSupplierFilter('ALL')">All Suppliers (${mergedAll.length})</button>`;
+      const supBtns = supNames.map(s => {
+        const escS = s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const isAct = activeLow === s.toLowerCase();
+        return `<button type="button" class="co-subtle-toggle-btn ${isAct ? 'active-chip' : ''}" style="padding:3px 9px; font-size:11px;" onclick="setProductPriceSupplierFilter('${escS}')">${escapeCashOutHtml(s)} (${supCounts[s]})</button>`;
+      }).join('');
+      supBarEl.innerHTML = `<span style="font-size:10.5px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-right:2px;">Filter Supplier:</span>${allBtn}${supBtns}`;
+    } else {
+      supBarEl.style.display = 'none';
+    }
+  }
+
+  const merged = (_pphSupplierFilter && _pphSupplierFilter !== 'ALL')
+    ? mergedAll.filter(p => String(p.supplier || '').trim().toLowerCase() === String(_pphSupplierFilter).toLowerCase())
+    : mergedAll.slice();
 
   const fallbackAvgCost = Number((res && res.currentAvgCost) || (fallbackItem && fallbackItem.avgCost) || 0);
   if (merged.length === 0 && fallbackAvgCost > 0) {
