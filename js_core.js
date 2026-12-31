@@ -7231,9 +7231,66 @@ htmlOut += `<div style="margin-top:7px; padding:5px 8px; border-radius:6px; back
 }
 return htmlOut || `<div style="color:var(--text-muted); font-size:11px;">No task details recorded for this ticket.</div>`;
 }
+function getScheduledStaffForChecklistTicket(r) {
+if (!r || !r.dateKey || !Array.isArray(currentSchedule)) return [];
+const parts = String(r.dateKey).slice(0, 10).split('-').map(Number);
+if (parts.length !== 3) return [];
+const dt = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+if (isNaN(dt.getTime())) return [];
+const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
+const schedDay = currentSchedule.find(d => d && d.day === dayName);
+if (!schedDay) return [];
+const valid = (n) => {
+const s = String(n || '').trim();
+return (s && s !== 'Open Shift' && s !== 'Off' && s !== 'Closed') ? s : '';
+};
+const cat = String(r.category || r.modId || r.modTitle || '').toLowerCase();
+const out = [];
+if (r.dept === 'kitchen' || cat.includes('kitchen')) {
+(Array.isArray(schedDay.extra_shifts) ? schedDay.extra_shifts : []).forEach(ex => {
+const nm = valid(ex && (ex.staff || ex.employee || ex.name));
+const roleTxt = String((ex && (ex.role || ex.label || ex.shift)) || '').toLowerCase();
+if (nm && (roleTxt.includes('kitchen') || roleTxt.includes('cook') || roleTxt.includes('chef') || nm.toLowerCase() === 'oscar')) {
+out.push(nm);
+}
+});
+if (out.length === 0 && valid(schedDay.kitchen_staff)) out.push(valid(schedDay.kitchen_staff));
+if (out.length === 0) {
+// Fallback to kitchen staff from roster if Mon-Sat
+const dow = dt.getDay();
+if (dow !== 0) {
+const kStaff = (Array.isArray(employees) ? employees : []).filter(n => n && n !== 'Open Shift' && typeof employeeRoles === 'object' && employeeRoles && String(employeeRoles[n] || '').toLowerCase() === 'kitchen');
+if (kStaff.length > 0) out.push(kStaff[0]);
+}
+}
+} else if (cat.includes('morning') || cat.includes('opening')) {
+const am = valid(schedDay.am_cashier);
+if (am) out.push(am);
+} else if (cat.includes('evening') || cat.includes('closing')) {
+const pm = valid(schedDay.pm_cashier);
+if (pm) out.push(pm);
+} else {
+const am = valid(schedDay.am_cashier);
+const pm = valid(schedDay.pm_cashier);
+if (am) out.push(am);
+if (pm && !out.includes(pm)) out.push(pm);
+}
+return Array.from(new Set(out));
+}
+
+function isUnsubmittedStaffLabel_(staffStr) {
+const s = String(staffStr || '').trim();
+if (!s) return true;
+return s === 'Not Submitted' || s === 'Unsubmitted (In Progress)' || s === 'In Progress' || s === 'Team (Weekly)' || s.includes('Not Submitted') || s.includes('Unsubmitted');
+}
+
 function renderCompactHistoryDocketTicket(r, showDatePrefix = false) {
-const isSpecialStaff = ['Not Submitted', 'Unsubmitted (In Progress)', 'In Progress', 'Team (Weekly)'].includes(r.staff);
-const staffCol = isSpecialStaff ? 'var(--amber-zone)' : getEmployeeColor(String(r.staff || '').split(',')[0].trim());
+const isSpecialStaff = isUnsubmittedStaffLabel_(r.staff);
+const scheduledPeople = isSpecialStaff && !r.isWeekly ? getScheduledStaffForChecklistTicket(r) : [];
+const staffCol = isSpecialStaff ? 'var(--red-zone)' : getEmployeeColor(String(r.staff || '').split(',')[0].trim());
+const staffDisplayHtml = (isSpecialStaff && scheduledPeople.length > 0)
+? `<strong style="color:var(--red-zone);">${r.staff}</strong> · <span style="color:var(--amber-zone); font-weight:800;">On Shift: ${scheduledPeople.join(', ')}</span>`
+: `<strong style="color:${staffCol};">${r.staff}</strong>`;
 const barCol = r.pct >= 90 ? 'var(--green-zone)' : (r.pct >= 60 ? 'var(--amber-zone)' : 'var(--red-zone)');
 const shortTitle = String(r.modTitle || '')
 .replace(/^Cashier\s+/i, '')
@@ -7253,7 +7310,7 @@ return `
 ${dateBit}${shortTitle}${autoTag}${noteDot}
 </div>
 <div style="font-size:11px; color:var(--text-muted); margin-top:1px;">
-<strong style="color:${staffCol};">${r.staff}</strong> · ${r.time}
+${staffDisplayHtml} · ${r.time}
 </div>
 </div>
 <div style="display:flex; align-items:center; gap:6px; flex-shrink:0; font-variant-numeric:tabular-nums;">
@@ -7434,22 +7491,52 @@ return;
 }
 if (chkHistActiveTab === 'staff') {
 const staffMap = {};
-records.forEach(r => {
-if (!r.staff || ['Not Submitted', 'Unsubmitted (In Progress)', 'In Progress', 'Team (Weekly)'].includes(r.staff)) return;
-const people = r.staff.split(',').map(s => s.trim()).filter(Boolean);
-people.forEach(person => {
+const ensureStaffBucket = (person) => {
 if (!staffMap[person]) {
-staffMap[person] = { name: person, records: [], pctSum: 0, totalMissed: 0, taskMissMap: {} };
+staffMap[person] = { name: person, records: [], pctSum: 0, totalMissed: 0, unsubmittedCount: 0, taskMissMap: {} };
 }
-staffMap[person].records.push(r);
-staffMap[person].pctSum += Number(r.pct || 0);
-staffMap[person].totalMissed += (r.missedTasks || []).length;
+return staffMap[person];
+};
+records.forEach(r => {
+const isUnsub = isUnsubmittedStaffLabel_(r.staff);
+let people = [];
+if (isUnsub) {
+if (r.isWeekly) return;
+people = getScheduledStaffForChecklistTicket(r);
+if (people.length === 0) return;
+} else {
+people = String(r.staff || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+people.forEach(person => {
+const bucket = ensureStaffBucket(person);
+bucket.records.push(r);
+bucket.pctSum += isUnsub ? 0 : Number(r.pct || 0);
+if (isUnsub) bucket.unsubmittedCount += 1;
+bucket.totalMissed += (r.missedTasks || []).length;
 (r.missedTasks || []).forEach(mt => {
-staffMap[person].taskMissMap[mt] = (staffMap[person].taskMissMap[mt] || 0) + 1;
+bucket.taskMissMap[mt] = (bucket.taskMissMap[mt] || 0) + 1;
 });
 });
 });
-const staffArr = Object.values(staffMap).sort((a, b) => (a.pctSum / Math.max(1, a.records.length)) - (b.pctSum / Math.max(1, b.records.length)));
+// Also include any scheduled non-admin staff who had 0 submissions in this range
+(Array.isArray(currentSchedule) ? currentSchedule : []).forEach(dayObj => {
+if (!dayObj) return;
+[dayObj.am_cashier, dayObj.pm_cashier, dayObj.kitchen_staff].forEach(n => {
+const nm = String(n || '').trim();
+if (nm && nm !== 'Open Shift' && nm !== 'Off' && nm !== 'Closed' && !isAdminUser(nm)) {
+ensureStaffBucket(nm);
+}
+});
+(Array.isArray(dayObj.extra_shifts) ? dayObj.extra_shifts : []).forEach(ex => {
+const nm = String((ex && (ex.staff || ex.employee || ex.name)) || '').trim();
+if (nm && nm !== 'Open Shift' && !isAdminUser(nm)) ensureStaffBucket(nm);
+});
+});
+const staffArr = Object.values(staffMap).sort((a, b) => {
+const avgA = a.records.length > 0 ? (a.pctSum / a.records.length) : 0;
+const avgB = b.records.length > 0 ? (b.pctSum / b.records.length) : 0;
+return avgA - avgB;
+});
 if (staffArr.length === 0) {
 contentEl.innerHTML = `
 <div class="foh-dock-card" style="padding:22px; text-align:center;">
@@ -7460,9 +7547,12 @@ contentEl.innerHTML = `
 return;
 }
 contentEl.innerHTML = staffArr.map(st => {
-const avg = Math.round(st.pctSum / Math.max(1, st.records.length));
+const avg = st.records.length > 0 ? Math.round(st.pctSum / st.records.length) : 0;
 const col = getEmployeeColor(st.name);
 const scoreCol = avg >= 90 ? 'var(--green-zone)' : (avg >= 70 ? 'var(--amber-zone)' : 'var(--red-zone)');
+const unsubBadge = st.unsubmittedCount > 0
+? `<span class="exp-pill exp-pill-expired" style="font-size:9.5px; margin-left:6px;">⚠ ${st.unsubmittedCount} not submitted</span>`
+: (st.records.length === 0 ? `<span class="exp-pill exp-pill-expired" style="font-size:9.5px; margin-left:6px;">0 submitted</span>` : '');
 const repeatedTasks = Object.entries(st.taskMissMap).filter(([, cnt]) => cnt >= 2).sort((a, b) => b[1] - a[1]);
 const flagBadge = repeatedTasks.length > 0
 ? `<span class="exp-pill exp-pill-expired" style="font-size:9.5px; margin-left:6px;">⚠ ${repeatedTasks.length} repeat miss${repeatedTasks.length === 1 ? '' : 'es'}</span>`
@@ -7472,13 +7562,15 @@ const repeatBox = repeatedTasks.length > 0
 <strong>⚠ Repeatedly skipped:</strong> ${repeatedTasks.map(([t, c]) => `${t} (${c}×)`).join(' · ')}
 </div>`
 : '';
-const ticketsHtml = st.records.map(r => renderCompactHistoryDocketTicket(r, true)).join('');
+const ticketsHtml = st.records.length > 0
+? st.records.map(r => renderCompactHistoryDocketTicket(r, true)).join('')
+: `<div style="font-size:11.5px; color:var(--text-muted); padding:6px 2px;">No submitted checklists logged for ${st.name} in this date range.</div>`;
 return `
 <div class="chk-staff-accordion" style="border-left:3.5px solid ${col};">
 <button type="button" class="chk-staff-head" onclick="this.parentElement.classList.toggle('is-open')">
 <div style="min-width:0; flex:1;">
 <div style="font-size:14px; font-weight:800; color:${col}; display:flex; align-items:center; flex-wrap:wrap;">
-<span>${st.name}</span>${flagBadge}
+<span>${st.name}</span>${unsubBadge}${flagBadge}
 </div>
 <div style="font-size:11px; color:var(--text-muted); margin-top:1px;">
 ${st.records.length} ticket${st.records.length === 1 ? '' : 's'} · ${st.totalMissed} missed task${st.totalMissed === 1 ? '' : 's'}

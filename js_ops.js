@@ -5548,6 +5548,7 @@ adminMatrixBox.innerHTML = '';
 }
 if (isAdmin) {
 renderManagerDailyRequestsBox();
+if (typeof renderWeeklyAssignmentsOverviewCard === 'function') renderWeeklyAssignmentsOverviewCard();
 renderSubmissionsLog();
 const container = document.getElementById('training-cards-grid');
 if (!container) return;
@@ -5567,7 +5568,8 @@ filtered.forEach(mod => {
 if (!checklistProgressState[mod.id]) checklistProgressState[mod.id] = {};
 const displayTitle = (currentLang === 'es' && mod.titleEs) ? mod.titleEs : mod.title;
 const submittedInfo = completedChecklistsToday[mod.id];
-if (submittedInfo && !submittedInfo.expanded) {
+const isEditingThis = (typeof editingChecklistModId !== 'undefined' && editingChecklistModId === mod.id && typeof _checklistEditDraft !== 'undefined' && _checklistEditDraft && _checklistEditDraft.modId === mod.id);
+if (submittedInfo && !submittedInfo.expanded && !isEditingThis) {
 container.innerHTML += `
 <div class="training-card" style="border: 1.5px solid var(--green-zone); border-left: 6px solid var(--green-zone); background: rgba(16, 185, 129, 0.10); margin-bottom: 12px;">
 <div style="padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -5587,16 +5589,20 @@ return;
 const sections = parseChecklistSections(mod);
 const totalActionableSteps = sections.reduce((acc, s) => acc + s.total, 0);
 const completedCount = sections.reduce((acc, s) => acc + s.completed, 0);
-const stepsHtml = renderChecklistSectionsHTML(mod, null);
+const stepsHtml = (isEditingThis && typeof renderInlineChecklistEditorHTML === 'function') ? renderInlineChecklistEditorHTML(mod) : renderChecklistSectionsHTML(mod, null);
+const editBtnHtml = isEditingThis
+? `<button type="button" onclick="saveInlineChecklistEditor()" style="background:var(--green-zone); border:none; color:#0F172A; padding:4px 11px; border-radius:6px; font-size:10.5px; font-weight:900; cursor:pointer;">✓ Save</button>
+<button type="button" onclick="cancelInlineChecklistEditor()" style="background:none; border:1px solid var(--card-border); color:var(--text-muted); padding:4px 9px; border-radius:6px; font-size:10.5px; font-weight:700; cursor:pointer;">Cancel</button>`
+: `<button type="button" onclick="promptEditChecklist('${mod.id}')" style="background:none; border:1px solid var(--card-border); color:var(--text-secondary); padding:3px 9px; border-radius:6px; font-size:10.5px; font-weight:700; cursor:pointer;">✎ Edit Tasks</button>`;
 const catMeta = categoryBadgeMap[mod.category] || { labelEn: 'CHECKLIST', labelEs: 'CHECKLIST', color: 'var(--brand-teal)' };
 container.innerHTML += `
 <div class="training-card">
 <div style="padding: 16px;">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap:wrap;">
 <span style="font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: ${catMeta.color}; text-transform: uppercase;">${currentLang === 'es' ? catMeta.labelEs : catMeta.labelEn}</span>
-<div style="display: flex; gap: 6px;">
+<div style="display: flex; gap: 6px; align-items:center;">
 <button type="button" onclick="openFocusedVideoGuide('${mod.id}')" style="background:none; border:1px solid var(--card-border); color:var(--brand-teal); padding:3px 8px; border-radius:6px; font-size:10px; font-weight:700; cursor:pointer;">▶ Video</button>
-<button type="button" onclick="promptEditChecklist('${mod.id}')" style="background:none; border:1px solid var(--card-border); color:var(--text-muted); padding:3px 8px; border-radius:6px; font-size:10px; cursor:pointer;">Edit Tasks</button>
+${editBtnHtml}
 </div>
 </div>
 <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 12px;">${displayTitle}</h3>
